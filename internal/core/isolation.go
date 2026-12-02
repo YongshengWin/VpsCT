@@ -23,6 +23,11 @@ import (
 const proxyConfigRoot = "/etc/ctlvps-proxy"
 const proxyStateRoot = "/var/lib/ctlvps-proxy"
 
+// officialLogRoot is the fixed proxy log directory. v0.1.9 has no operator
+// knob for it. The leaf is root-owned 0755 and each log file is 0600; the
+// proxy account is granted that file, not write access to /var/log.
+const officialLogRoot = "/var/log/ctlvps"
+
 func SingBoxSlice(private bool) string {
 	if private {
 		return "ctlvps-proxy-private.slice"
@@ -70,7 +75,7 @@ func secureDir(path string, uid, gid int, mode fs.FileMode) error {
 		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("unsafe proxy directory %s", cur)
 		}
-		if i < len(parts)-1 && st.Mode().Perm()&0022 != 0 {
+		if i < len(parts)-1 && st.Mode().Perm()&0022 != 0 && !distroSyslogParent(path, cur, st.Mode()) {
 			return fmt.Errorf("writable proxy parent %s", cur)
 		}
 	}
@@ -78,6 +83,26 @@ func secureDir(path string, uid, gid int, mode fs.FileMode) error {
 		return e
 	}
 	return os.Chmod(path, mode)
+}
+
+// distroSyslogParent is the one ancestor secureDir does not treat as an
+// unsafe writable parent. Debian and Ubuntu keep /var/log root-owned and
+// group-writable (commonly 0775 root:adm or root:syslog) so the syslog daemon
+// can create files there. That bit does not give the proxy account write
+// access: only officialLogRoot is exempt, the owner must already be root, and
+// other-write (0777), a non-root owner, a symlink, or any other group-writable
+// ancestor is still rejected. Callers must not chmod /var/log to paper over this.
+func distroSyslogParent(secured, parent string, mode fs.FileMode) bool {
+	if filepath.Clean(parent) != "/var/log" {
+		return false
+	}
+	secured = filepath.Clean(secured)
+	if secured != officialLogRoot && !strings.HasPrefix(secured, officialLogRoot+"/") {
+		return false
+	}
+	perm := mode.Perm()
+	// Group-write only, and no permission bit outside the 0775 set.
+	return perm&0002 == 0 && perm&0020 != 0 && perm&^0775 == 0
 }
 
 func proxyFile(path string, data []byte, gid int) (bool, error) {
