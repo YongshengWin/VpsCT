@@ -100,6 +100,15 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 			ports["udp"][f.Config.ListenPort] = true
 		}
 	}
+	var allChains, allRules []*ingressEntry
+	for _, e := range doc.Nftables {
+		if e.Chain != nil {
+			allChains = append(allChains, e.Chain)
+		}
+		if e.Rule != nil {
+			allRules = append(allRules, e.Rule)
+		}
+	}
 	var owned []*ingressEntry
 	target := false
 	foreignSeen, ownedAfterForeign := false, false
@@ -128,7 +137,11 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 					chainRules = append(chainRules, r.Rule)
 				}
 			}
-			if constrained && (len(ports["tcp"])+len(ports["udp"]) > 0) && !compatInputDisjoint(c, chainRules, ports, compat[c.Family]) {
+			// Tailscale's iptables-nft INPUT hook is policy accept plus a jump to
+			// ts-input. That chain is proved separately; an arbitrary jump or
+			// an unknown constrained chain still fails closed.
+			proved := tailscaleInputCompatible(c, chainRules, allChains, allRules) || compatInputDisjoint(c, chainRules, ports, compat[c.Family])
+			if constrained && len(ports["tcp"])+len(ports["udp"]) > 0 && !proved {
 				return "", errForeignIngress
 			}
 		}

@@ -2,6 +2,7 @@ package nft
 
 import (
 	"encoding/json"
+	"net"
 	"strconv"
 	"strings"
 )
@@ -198,4 +199,285 @@ func destinationSetDisjoint(raw json.RawMessage, ports map[int]bool) bool {
 		return true
 	}
 	return false
+}
+
+// tailscaleInputCompatible recognizes the iptables-nft rules tailscaled
+// installs on filter INPUT: policy accept and an unconditional jump to the
+// regular chain ts-input, on both ip and ip6. ts-input accepts the tunnel,
+// loopback and the magicsock UDP port, returns the ChromeOS CGNAT exception,
+// and drops spoofed 100.64.0.0/10 that did not arrive on the tunnel. Packets
+// that miss those rules return to INPUT's accept policy, so a public node
+// port is not blocked. The proof is the rules themselves: a jump to any other
+// chain, a base-chain ts-input, or a drop/reject that can match a source
+// outside 100.64.0.0/10 still fails closed. Foreign rules are not rewritten.
+func tailscaleInputCompatible(chain *ingressEntry, hookRules, chains, rules []*ingressEntry) bool {
+	if chain == nil || chain.Policy != "accept" || chain.Table != "filter" || chain.Name != "INPUT" {
+		return false
+	}
+	if chain.Family != "ip" && chain.Family != "ip6" {
+		return false
+	}
+	if len(hookRules) == 0 {
+		return false
+	}
+	for _, rule := range hookRules {
+		if !unconditionalJump(rule, "ts-input") {
+			return false
+		}
+	}
+	var tsChain *ingressEntry
+	for _, c := range chains {
+		if c == nil || c.Family != chain.Family || c.Table != chain.Table || c.Name != "ts-input" {
+			continue
+		}
+		if tsChain != nil {
+			return false
+		}
+		tsChain = c
+	}
+	if tsChain == nil || tsChain.Hook != "" || tsChain.Policy != "" {
+		return false
+	}
+	for _, rule := range rules {
+		if rule != nil && rule.Family == chain.Family && rule.Table == chain.Table && rule.Chain == "ts-input" && !tailscaleInputRuleSafe(rule) {
+			return false
+		}
+	}
+	return true
+}
+
+// unconditionalJump is a counter (as emitted by iptables-nft) followed by a
+// jump, or a bare jump. Any match makes the jump conditional and unproved.
+func unconditionalJump(rule *ingressEntry, target string) bool {
+	if rule == nil || len(rule.Expr) == 0 || len(rule.Expr) > 2 {
+		return false
+	}
+	expr := rule.Expr[0]
+	if len(rule.Expr) == 2 {
+		if _, ok := rule.Expr[0]["counter"]; !ok || len(rule.Expr[0]) != 1 {
+			return false
+		}
+		expr = rule.Expr[1]
+	}
+	if len(expr) != 1 {
+		return false
+	}
+	raw, ok := expr["jump"]
+	if !ok {
+		return false
+	}
+	var jump struct {
+		Target string `json:"target"`
+	}
+	return json.Unmarshal(raw, &jump) == nil && jump.Target == target
+}
+
+// tailscaleInputRuleSafe accepts only read-only matches, one counter and one
+// terminal verdict. accept and return never drop a public client. drop and
+// reject are allowed only when every source match is inside 100.64.0.0/10, so
+// they cannot select a public address. Unknown expressions, jumps and
+// destination-port drops without that source constraint fail closed.
+func tailscaleInputRuleSafe(rule *ingressEntry) bool {
+	if rule == nil || len(rule.Expr) == 0 {
+		return false
+	}
+	var (
+		sawCounter bool
+		verdict    string
+		sources    []net.IPNet
+	)
+	for _, expression := range rule.Expr {
+		if len(expression) != 1 || verdict != "" {
+			return false
+		}
+		for kind, raw := range expression {
+			switch kind {
+			case "match":
+				source, ok := tailscaleMatch(raw)
+				if !ok {
+					return false
+				}
+				if source != nil {
+					sources = append(sources, *source)
+				}
+			case "counter":
+				if sawCounter {
+					return false
+				}
+				sawCounter = true
+			case "accept", "return", "drop", "reject":
+				verdict = kind
+			default:
+				return false
+			}
+		}
+	}
+	if verdict == "" {
+		return false
+	}
+	if verdict == "accept" || verdict == "return" {
+		return true
+	}
+	if len(sources) == 0 {
+		return false
+	}
+	for _, source := range sources {
+		if !prefixWithinCGNAT(source) {
+			return false
+		}
+	}
+	return true
+}
+
+// tailscaleMatch permits the predicates iptables-nft emits for ts-input.
+// A non-nil prefix is an IPv4 source constraint used by the drop proof.
+func tailscaleMatch(raw json.RawMessage) (*net.IPNet, bool) {
+	var match struct {
+		Op    string                     `json:"op"`
+		Left  map[string]json.RawMessage `json:"left"`
+		Right json.RawMessage            `json:"right"`
+	}
+	if json.Unmarshal(raw, &match) != nil || len(match.Left) != 1 || len(match.Right) == 0 {
+		return nil, false
+	}
+	if payload, ok := match.Left["payload"]; ok {
+		var field struct {
+			Protocol string `json:"protocol"`
+			Field    string `json:"field"`
+		}
+		if json.Unmarshal(payload, &field) != nil || match.Op != "==" {
+			return nil, false
+		}
+		switch {
+		case field.Protocol == "ip" && field.Field == "saddr":
+			prefix, ok := parseIPv4Prefix(match.Right)
+			return prefix, ok
+		case field.Protocol == "ip6" && (field.Field == "saddr" || field.Field == "daddr"):
+			return nil, ipv6PrefixLiteral(match.Right)
+		case field.Protocol == "ip" && field.Field == "daddr":
+			_, ok := parseIPv4Prefix(match.Right)
+			return nil, ok
+		case (field.Protocol == "tcp" || field.Protocol == "udp") && field.Field == "dport":
+			return nil, exactPort(match.Right)
+		default:
+			return nil, false
+		}
+	}
+	if meta, ok := match.Left["meta"]; ok {
+		var key struct {
+			Key string `json:"key"`
+		}
+		if json.Unmarshal(meta, &key) != nil {
+			return nil, false
+		}
+		switch key.Key {
+		case "iifname":
+			if match.Op != "==" && match.Op != "!=" {
+				return nil, false
+			}
+			var name string
+			return nil, json.Unmarshal(match.Right, &name) == nil && validIfname(name)
+		case "l4proto":
+			var proto string
+			return nil, match.Op == "==" && json.Unmarshal(match.Right, &proto) == nil && (proto == "tcp" || proto == "udp")
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+func exactPort(raw json.RawMessage) bool {
+	var port int
+	return json.Unmarshal(raw, &port) == nil && port >= 1 && port <= 65535
+}
+
+func parseIPv4Prefix(raw json.RawMessage) (*net.IPNet, bool) {
+	var host string
+	if json.Unmarshal(raw, &host) == nil {
+		if strings.Contains(host, "/") {
+			ip, network, err := net.ParseCIDR(host)
+			if err != nil || ip.To4() == nil {
+				return nil, false
+			}
+			return network, true
+		}
+		ip := net.ParseIP(host).To4()
+		if ip == nil {
+			return nil, false
+		}
+		return &net.IPNet{IP: ip, Mask: net.CIDRMask(32, 32)}, true
+	}
+	var prefix struct {
+		Prefix struct {
+			Addr string `json:"addr"`
+			Len  int    `json:"len"`
+		} `json:"prefix"`
+	}
+	if json.Unmarshal(raw, &prefix) != nil || prefix.Prefix.Addr == "" || prefix.Prefix.Len < 0 || prefix.Prefix.Len > 32 {
+		return nil, false
+	}
+	ip := net.ParseIP(prefix.Prefix.Addr).To4()
+	if ip == nil {
+		return nil, false
+	}
+	mask := net.CIDRMask(prefix.Prefix.Len, 32)
+	return &net.IPNet{IP: ip.Mask(mask), Mask: mask}, true
+}
+
+func ipv6PrefixLiteral(raw json.RawMessage) bool {
+	var host string
+	if json.Unmarshal(raw, &host) == nil {
+		if strings.Contains(host, "/") {
+			ip, _, err := net.ParseCIDR(host)
+			return err == nil && ip.To4() == nil && ip.To16() != nil
+		}
+		ip := net.ParseIP(host)
+		return ip != nil && ip.To4() == nil
+	}
+	var prefix struct {
+		Prefix struct {
+			Addr string `json:"addr"`
+			Len  int    `json:"len"`
+		} `json:"prefix"`
+	}
+	if json.Unmarshal(raw, &prefix) != nil || prefix.Prefix.Len < 0 || prefix.Prefix.Len > 128 {
+		return false
+	}
+	ip := net.ParseIP(prefix.Prefix.Addr)
+	return ip != nil && ip.To4() == nil
+}
+
+// prefixWithinCGNAT reports whether every address of prefix is inside
+// 100.64.0.0/10. A wider or shifted network is not a proof.
+func prefixWithinCGNAT(prefix net.IPNet) bool {
+	ones, bits := prefix.Mask.Size()
+	if bits != 32 || ones < 10 || ones > 32 || len(prefix.IP) != net.IPv4len {
+		return false
+	}
+	cgnat := net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+	first := prefix.IP.Mask(prefix.Mask)
+	if !cgnat.Contains(first) {
+		return false
+	}
+	last := make(net.IP, len(first))
+	copy(last, first)
+	for i := range last {
+		last[i] |= ^prefix.Mask[i]
+	}
+	return cgnat.Contains(last)
+}
+
+func validIfname(name string) bool {
+	if name == "" || len(name) > 15 {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_' || r == '.' || r == '-' || r == ':':
+		default:
+			return false
+		}
+	}
+	return true
 }

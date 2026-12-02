@@ -15,7 +15,7 @@ import (
 type Paths struct {
 	BinDir  string // /opt/ctlvps/bin
 	ConfDir string // /etc/ctlvps
-	LogDir  string // /var/log/ctlvps
+	LogDir  string // /var/log/ctlvps (officialLogRoot)
 	CertDir string // /var/lib/ctlvps-agent/certs
 	DataDir string // /var/lib/ctlvps-agent (acme storage etc.)
 }
@@ -25,7 +25,7 @@ func DefaultPaths(stateDir string) Paths {
 	return Paths{
 		BinDir:  "/opt/ctlvps/bin",
 		ConfDir: "/etc/ctlvps",
-		LogDir:  "/var/log/ctlvps",
+		LogDir:  officialLogRoot,
 		CertDir: filepath.Join(stateDir, "certs"),
 		DataDir: stateDir,
 	}
