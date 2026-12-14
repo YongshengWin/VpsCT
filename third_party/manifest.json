@@ -1576,19 +1576,19 @@
   {
     "ecosystem": "npm",
     "name": "react-router",
-    "version": "7.18.3",
+    "version": "7.18.6",
     "license": "MIT",
     "notices": [
-      "third_party/npm/react-router_7.18.3/LICENSE.md"
+      "third_party/npm/react-router_7.18.6/LICENSE.md"
     ]
   },
   {
     "ecosystem": "npm",
     "name": "react-router-dom",
-    "version": "7.18.3",
+    "version": "7.18.6",
     "license": "MIT",
     "notices": [
-      "third_party/npm/react-router-dom_7.18.3/LICENSE.md"
+      "third_party/npm/react-router-dom_7.18.6/LICENSE.md"
     ]
   },
   {

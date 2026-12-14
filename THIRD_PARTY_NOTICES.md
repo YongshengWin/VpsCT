@@ -189,8 +189,8 @@ VpsCT 的许可证适用于本项目原创代码，不替代第三方组件各�
 | npm | react | 18.3.1 | MIT; [LICENSE](third_party/npm/react_18.3.1/LICENSE) |
 | npm | react-dom | 18.3.1 | MIT; [LICENSE](third_party/npm/react-dom_18.3.1/LICENSE) |
 | npm | react-is | 18.3.1 | MIT; [LICENSE](third_party/npm/react-is_18.3.1/LICENSE) |
-| npm | react-router | 7.18.3 | MIT; [LICENSE.md](third_party/npm/react-router_7.18.3/LICENSE.md) |
-| npm | react-router-dom | 7.18.3 | MIT; [LICENSE.md](third_party/npm/react-router-dom_7.18.3/LICENSE.md) |
+| npm | react-router | 7.18.6 | MIT; [LICENSE.md](third_party/npm/react-router_7.18.6/LICENSE.md) |
+| npm | react-router-dom | 7.18.6 | MIT; [LICENSE.md](third_party/npm/react-router-dom_7.18.6/LICENSE.md) |
 | npm | react-smooth | 4.0.4 | MIT; [LICENSE](third_party/npm/react-smooth_4.0.4/LICENSE) |
 | npm | react-transition-group | 4.4.5 | BSD-3-Clause; [LICENSE](third_party/npm/react-transition-group_4.4.5/LICENSE) |
 | npm | recharts | 2.15.4 | MIT; [LICENSE](third_party/npm/recharts_2.15.4/LICENSE) |
