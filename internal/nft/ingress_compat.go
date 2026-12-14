@@ -2,6 +2,7 @@ package nft
 
 import (
 	"encoding/json"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -198,4 +199,225 @@ func destinationSetDisjoint(raw json.RawMessage, ports map[int]bool) bool {
 		return true
 	}
 	return false
+}
+
+// tailscaleInputCompatible recognizes the iptables-nft rules tailscaled
+// installs on filter INPUT: policy accept and an unconditional jump to the
+// regular chain ts-input, on both ip and ip6. ts-input accepts the tunnel,
+// loopback and the magicsock UDP port, returns the ChromeOS CGNAT exception,
+// and drops spoofed 100.64.0.0/10 that did not arrive on the tunnel. Packets
+// that miss those rules return to INPUT's accept policy, so a public node
+// port is not blocked. The proof is the rules themselves: a jump to any other
+// chain, a base-chain ts-input, or a drop/reject that can match a source
+// outside 100.64.0.0/10 still fails closed. Foreign rules are not rewritten.
+func tailscaleInputCompatible(chain *ingressEntry, hookRules []*ingressEntry, objects []ingressObject) bool {
+	if chain == nil || chain.Hook != "input" || chain.Policy != "accept" || chain.Table != "filter" || chain.Name != "INPUT" {
+		return false
+	}
+	if chain.Family != "ip" && chain.Family != "ip6" {
+		return false
+	}
+	if len(hookRules) == 0 {
+		return false
+	}
+	for _, rule := range hookRules {
+		if !unconditionalJump(rule, "ts-input") {
+			return false
+		}
+	}
+	found := false
+	for _, obj := range objects {
+		if c := obj.Chain; c != nil && c.Family == chain.Family && c.Table == chain.Table && c.Name == "ts-input" {
+			if found || c.Hook != "" || c.Policy != "" {
+				return false
+			}
+			found = true
+		}
+		if rule := obj.Rule; rule != nil && rule.Family == chain.Family && rule.Table == chain.Table && rule.Chain == "ts-input" && !tailscaleInputRuleSafe(rule) {
+			return false
+		}
+	}
+	return found
+}
+
+// unconditionalJump is a counter (as emitted by iptables-nft) followed by a
+// jump, or a bare jump. Any match makes the jump conditional and unproved.
+func unconditionalJump(rule *ingressEntry, target string) bool {
+	if rule == nil || len(rule.Expr) == 0 || len(rule.Expr) > 2 {
+		return false
+	}
+	expr := rule.Expr[0]
+	if len(rule.Expr) == 2 {
+		if _, ok := rule.Expr[0]["counter"]; !ok || len(rule.Expr[0]) != 1 {
+			return false
+		}
+		expr = rule.Expr[1]
+	}
+	if len(expr) != 1 {
+		return false
+	}
+	raw, ok := expr["jump"]
+	if !ok {
+		return false
+	}
+	var jump struct {
+		Target string `json:"target"`
+	}
+	return json.Unmarshal(raw, &jump) == nil && jump.Target == target
+}
+
+// tailscaleInputRuleSafe accepts only read-only matches, an optional counter and one
+// terminal verdict. accept and return never drop a public client. drop and
+// reject are allowed only when every source match is inside 100.64.0.0/10, so
+// they cannot select a public address. Unknown expressions, jumps and
+// destination-port drops without that source constraint fail closed.
+func tailscaleInputRuleSafe(rule *ingressEntry) bool {
+	if rule == nil || len(rule.Expr) == 0 {
+		return false
+	}
+	var sawCounter, sawSource bool
+	onlyCGNAT := true
+	for i, expression := range rule.Expr {
+		if len(expression) != 1 {
+			return false
+		}
+		for kind, raw := range expression {
+			switch kind {
+			case "match":
+				source, ok := tailscaleMatch(raw, rule.Family)
+				if !ok {
+					return false
+				}
+				if source != nil {
+					sawSource = true
+					onlyCGNAT = onlyCGNAT && prefixWithinCGNAT(*source)
+				}
+			case "counter":
+				if sawCounter {
+					return false
+				}
+				sawCounter = true
+			case "accept", "return":
+				return i == len(rule.Expr)-1
+			case "drop", "reject":
+				return i == len(rule.Expr)-1 && sawSource && onlyCGNAT
+			default:
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// tailscaleMatch permits the predicates iptables-nft emits for ts-input.
+// A non-nil prefix is an IPv4 source constraint used by the drop proof.
+func tailscaleMatch(raw json.RawMessage, family string) (*netip.Prefix, bool) {
+	var match struct {
+		Op    string                     `json:"op"`
+		Left  map[string]json.RawMessage `json:"left"`
+		Right json.RawMessage            `json:"right"`
+	}
+	if json.Unmarshal(raw, &match) != nil || len(match.Left) != 1 || len(match.Right) == 0 {
+		return nil, false
+	}
+	if payload, ok := match.Left["payload"]; ok {
+		var field struct {
+			Protocol string `json:"protocol"`
+			Field    string `json:"field"`
+		}
+		if json.Unmarshal(payload, &field) != nil || match.Op != "==" {
+			return nil, false
+		}
+		switch {
+		case field.Protocol == family && (field.Field == "saddr" || field.Field == "daddr"):
+			prefix := tailscalePrefix(match.Right)
+			if !prefix.IsValid() || prefix.Addr().Is4In6() || prefix.Addr().Is4() != (family == "ip") {
+				return nil, false
+			}
+			if family == "ip" && field.Field == "saddr" {
+				return &prefix, true
+			}
+			return nil, true
+		case (field.Protocol == "tcp" || field.Protocol == "udp") && field.Field == "dport":
+			return nil, exactPort(match.Right)
+		default:
+			return nil, false
+		}
+	}
+	if meta, ok := match.Left["meta"]; ok {
+		var key struct {
+			Key string `json:"key"`
+		}
+		if json.Unmarshal(meta, &key) != nil {
+			return nil, false
+		}
+		switch key.Key {
+		case "iifname":
+			if match.Op != "==" && match.Op != "!=" {
+				return nil, false
+			}
+			var name string
+			return nil, json.Unmarshal(match.Right, &name) == nil && validIfname(name)
+		case "l4proto":
+			var proto string
+			return nil, match.Op == "==" && json.Unmarshal(match.Right, &proto) == nil && (proto == "tcp" || proto == "udp")
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+func exactPort(raw json.RawMessage) bool {
+	var port int
+	return json.Unmarshal(raw, &port) == nil && port >= 1 && port <= 65535
+}
+
+// nft reports an address as a host, a CIDR string or an explicit prefix.
+// An invalid value or a missing prefix length cannot establish a restriction.
+func tailscalePrefix(raw json.RawMessage) netip.Prefix {
+	var literal string
+	if json.Unmarshal(raw, &literal) == nil {
+		if strings.Contains(literal, "/") {
+			prefix, _ := netip.ParsePrefix(literal)
+			return prefix
+		}
+		addr, err := netip.ParseAddr(literal)
+		if err != nil || addr.Zone() != "" {
+			return netip.Prefix{}
+		}
+		return netip.PrefixFrom(addr, addr.BitLen())
+	}
+	var obj struct {
+		Prefix struct {
+			Addr netip.Addr `json:"addr"`
+			Len  *int       `json:"len"`
+		} `json:"prefix"`
+	}
+	if json.Unmarshal(raw, &obj) != nil || obj.Prefix.Len == nil || obj.Prefix.Addr.Zone() != "" {
+		return netip.Prefix{}
+	}
+	return netip.PrefixFrom(obj.Prefix.Addr, *obj.Prefix.Len)
+}
+
+var tailscaleCGNAT = netip.MustParsePrefix("100.64.0.0/10")
+
+// For aligned CIDR blocks, containment requires a matching network address
+// and a prefix at least as specific as the enclosing block.
+func prefixWithinCGNAT(prefix netip.Prefix) bool {
+	return prefix.Bits() >= tailscaleCGNAT.Bits() && tailscaleCGNAT.Contains(prefix.Addr())
+}
+
+func validIfname(name string) bool {
+	if name == "" || len(name) > 15 {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_' || r == '.' || r == '-' || r == ':':
+		default:
+			return false
+		}
+	}
+	return true
 }
