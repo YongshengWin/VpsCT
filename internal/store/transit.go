@@ -195,6 +195,7 @@ func (s *Store) previewTransit(ctx context.Context, q querier, in TransitRequest
 	if err != nil {
 		return v, n, landing, err
 	}
+	landState.allowFirstSingBoxInstall()
 	landing = landState.server
 	if landing.IPv4Only && in.Family != "ipv4" {
 		return v, n, landing, fmt.Errorf("%w: 落地服务器仅允许 IPv4，请选择 IPv4 中转", ErrTransitRequest)

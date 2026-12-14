@@ -232,27 +232,37 @@ func (s *Store) routeFreePort(ctx context.Context, q querier, id int64, wanted i
 		}
 		return wanted, nil
 	}
+	if network != "tcp" && network != "udp" && network != "both" {
+		return 0, fmt.Errorf("%w: 转发传输类型须为 TCP、UDP 或两者", ErrForwardRequest)
+	}
 	config, err := s.natPortConfig(ctx, q, id)
 	if err != nil {
 		return 0, err
 	}
-	ports := []int{}
+	used, err := s.usedListenPorts(ctx, q, id)
+	if err != nil {
+		return 0, err
+	}
+	blocked, err := unavailablePortsForNetworks(ctx, q, id, natForwardNetworks(network))
+	if err != nil {
+		return 0, err
+	}
+	var ports []int
 	if config != nil {
+		pools, err := config.Pools()
+		if err != nil {
+			return 0, err
+		}
+		ports = pools[network]
+		// A public port can also be a different mapping's local entry.
+		// Match natCheckLocalPort even when the transports differ.
 		pairs, err := config.Expand()
 		if err != nil {
 			return 0, err
 		}
-		tcp, udp := map[int]bool{}, map[int]bool{}
 		for _, pair := range pairs {
-			if pair.Network == "tcp" {
-				tcp[pair.PublicPort] = true
-			} else {
-				udp[pair.PublicPort] = true
-			}
-		}
-		for _, pair := range pairs {
-			if pair.Network == "tcp" && pair.PublicPort >= 1025 && (network == "tcp" || udp[pair.PublicPort]) {
-				ports = append(ports, pair.PublicPort)
+			if pair.LocalPort != pair.PublicPort {
+				used[pair.LocalPort] = true
 			}
 		}
 	} else {
@@ -261,11 +271,7 @@ func (s *Store) routeFreePort(ctx context.Context, q querier, id int64, wanted i
 		}
 	}
 	for _, port := range ports {
-		var used bool
-		if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_listener_reservations WHERE server_id=? AND listen_port=?)`, id, port).Scan(&used); err != nil {
-			return 0, err
-		}
-		if !used {
+		if port >= 1025 && !used[port] && !blocked[port] {
 			return port, nil
 		}
 	}
@@ -405,9 +411,24 @@ func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteReque
 		}
 	}
 	for i, server := range routeServers(in) {
-		f := routeForward(in, i == 1)
-		if err = f.Validate(); err != nil {
+		// Persist the same canonical CIDRs and target that scanForward reads.
+		// Otherwise even an omitted source_cidrs (null vs []) prevents the
+		// first enable when reconciliation compares the two configurations.
+		raw, err := json.Marshal(routeForward(in, i == 1))
+		if err != nil {
+			return v, err
+		}
+		f, err := networkconfig.DecodeForward(raw)
+		if err != nil {
 			return v, fmt.Errorf("%w: %s", ErrAccessRoute, err)
+		}
+		if i == 0 {
+			in.SourceCIDRs = f.SourceCIDRs
+		}
+		if i == 0 && in.IXServerID != 0 {
+			in.IXHost = f.TargetHost
+		} else {
+			in.LandingHost = f.TargetHost
 		}
 		var p NetworkReadiness
 		var e error

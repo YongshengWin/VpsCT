@@ -287,6 +287,9 @@ func (s *Store) checkEgressConsumers(ctx context.Context, tx *sql.Tx, id int64) 
 			if err != nil {
 				return err
 			}
+			if after == 0 { // No node bindings, only forward consumers.
+				state.allowFirstSingBoxInstall()
+			}
 			if !state.view.Ready || state.view.ForwardVersion != agentproto.NetworkForwardVersion {
 				return ErrNetworkNotReady
 			}

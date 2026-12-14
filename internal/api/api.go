@@ -426,6 +426,7 @@ func (a *API) routes() {
 	a.handle("GET /api/v1/servers/{id}/forwards", adminAccess, a.listPortForwards)
 	a.handle("POST /api/v1/servers/{id}/forwards", adminAccess, a.savePortForward("create"))
 	a.handle("POST /api/v1/servers/{id}/forwards/preview", adminAccess, a.previewPortForward(true))
+	a.handle("GET /api/v1/forwards/{id}", adminAccess, a.getPortForward)
 	a.handle("POST /api/v1/forwards/{id}/preview", adminAccess, a.previewPortForward(false))
 	a.handle("PUT /api/v1/forwards/{id}", adminAccess, a.savePortForward("update"))
 	a.handle("DELETE /api/v1/forwards/{id}", adminAccess, a.savePortForward("delete"))

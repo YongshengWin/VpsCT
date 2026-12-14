@@ -4,6 +4,7 @@ import (
 	"maps"
 	"reflect"
 
+	"ctlvps/internal/domain"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/store"
 )
@@ -31,6 +32,70 @@ func agentIPv6DeployRequestSchema(body map[string]any, preview bool) map[string]
 		result["required"] = []string{"protocol", "ingress_family", "network"}
 	}
 	return result
+}
+
+func agentForwardRequestSchema(preview, create, remove bool) map[string]any {
+	props := map[string]any{
+		"expected_revision": map[string]any{"type": "integer", "minimum": 1, "maximum": store.MaxForwardRevisions - 1, "description": "从单条转发读取的 revision。"},
+	}
+	required := []string{"expected_revision"}
+	shape := map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+	if create {
+		props["expected_revision"] = map[string]any{"const": 0}
+		shape["description"] = "零节点服务器无需占位节点。首次启用转发时 agent 自动安装锁定版本的 sing-box，已安装的版本不匹配时拒绝启用。"
+	}
+	if preview {
+		required = append(required, "action")
+		if create {
+			props["action"] = map[string]any{"const": "create"}
+		} else {
+			props["action"] = map[string]any{"enum": []string{"update", "delete"}}
+		}
+	} else {
+		required = append(required, "operation_id", "expected_impact")
+		props["operation_id"] = map[string]any{"type": "string", "pattern": "^[a-f0-9]{32}$", "description": "每次操作使用固定编号，超时先查询原编号。"}
+		props["expected_impact"] = map[string]any{"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "使用 ready=true 的预览返回的 impact.token，提交时省略 action。"}
+	}
+	if !remove {
+		props["name"] = map[string]any{"type": "string", "minLength": 1, "description": "去除首尾空白后最多 128 字节。"}
+		props["enabled"] = map[string]any{"type": "boolean"}
+		props["config"] = agentForwardConfigSchema(preview && create)
+		fields := []string{"name", "enabled", "config"}
+		if preview && !create {
+			shape["if"] = map[string]any{"properties": map[string]any{"action": map[string]any{"const": "update"}}}
+			shape["then"] = map[string]any{"required": fields}
+			shape["else"] = map[string]any{"properties": map[string]any{"name": false, "enabled": false, "config": false}}
+		} else {
+			required = append(required, fields...)
+		}
+	}
+	shape["required"] = required
+	return shape
+}
+
+func agentForwardConfigSchema(autoPort bool) map[string]any {
+	shape := agentJSONTypeSchema(reflect.TypeFor[networkconfig.Forward](), map[reflect.Type]bool{}, 0)
+	shape["additionalProperties"] = false
+	shape["required"] = []string{"listen_mode", "listen_port", "network", "target_host", "target_port", "source_mode"}
+	p := agentSchemaProperties(shape)
+	p["listen_mode"] = map[string]any{"type": "string", "enum": []string{"all", "address"}, "description": "address 须同时指定 listen_address 和 listen_interface_id。"}
+	port := map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "使用预览确认的实际监听端口。创建时若曾传 0，必须回填 resolved_listen_port。"}
+	if autoPort {
+		port["minimum"] = 0
+		port["description"] = "传 0 自动选择可用端口，NAT 仅从已确认的匹配传输映射池选择。提交时将预览返回的 resolved_listen_port 回填到 config.listen_port，端口已绑定到 impact.token。"
+	}
+	p["listen_port"] = port
+	p["network"] = map[string]any{"type": "string", "enum": []string{"tcp", "udp", "both"}}
+	p["target_host"] = map[string]any{"type": "string", "description": "单个 IP 或域名，使用中转出口时须为字面量 IP。私网目标需要本机授权。"}
+	p["target_port"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 65535}
+	p["egress_profile_id"] = map[string]any{"type": "integer", "minimum": 0, "maximum": int64(1<<53 - 1), "description": "同一服务器的出口 ID，支持 direct、socks5、ssh、wireguard、ss2022、node。须同时指定 egress_revision，均省略或为 0 时使用宿主机路由。"}
+	p["egress_revision"] = map[string]any{"type": "integer", "minimum": 0, "maximum": int64(1<<53 - 1), "description": "与出口 ID 配对的不可变版本。"}
+	p["source_mode"] = map[string]any{"type": "string", "enum": []string{"all", "cidr"}, "description": "all 明确允许全部来源，source_cidrs 须为空。cidr 只允许命中所列网段的来源，空列表拒绝全部来源。"}
+	p["source_cidrs"] = map[string]any{"type": "array", "maxItems": 64, "uniqueItems": true, "items": map[string]any{"type": "string", "description": "规范 IPv4 或 IPv6 CIDR，禁止 /0。"}}
+	p["max_tcp_connections"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 4096, "description": "使用 TCP 时为 1–4096，否则为 0。"}
+	p["max_udp_sessions"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 4096, "description": "使用 UDP 时至少为 1，启用时每条最多 1024，服务器合计最多 8192。仅 TCP 时为 0。"}
+	p["udp_idle_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 600, "description": "使用 UDP 时为 2–600 秒，否则为 0。"}
+	return shape
 }
 
 func agentAccessRouteRequestSchema(create bool) map[string]any {
@@ -70,6 +135,16 @@ func agentAccessRouteUpdateSchema(commit bool) map[string]any {
 func agentRouteResponseSchema(handler string) map[string]any {
 	var shape map[string]any
 	switch handler {
+	case "previewPortForward":
+		shape = agentJSONTypeSchema(reflect.TypeFor[store.NetworkReadiness](), map[reflect.Type]bool{}, 0)
+		agentSchemaProperties(shape)["resolved_listen_port"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "仅创建预览自动选端口时返回。提交时必须回填 config.listen_port。"}
+	case "savePortForward", "getNetworkOperation", "retryNetworkOperation":
+		shape = agentJSONTypeSchema(reflect.TypeFor[store.NetworkOperation](), map[reflect.Type]bool{}, 0)
+		shape["description"] = "202 仅表示操作已入队。按 id 查询 status，核对 resource_id 和 resource_revision，等待 applied。"
+	case "getPortForward":
+		shape = agentJSONTypeSchema(reflect.TypeFor[domain.PortForward](), map[reflect.Type]bool{}, 0)
+		agentSchemaProperties(shape)["config"] = agentForwardConfigSchema(false)
+		shape["description"] = "核对 server_id、revision 和实际保存的 config。应用状态按操作 id 查询。"
 	case "getServer":
 		shape = agentJSONTypeSchema(reflect.TypeFor[ServerView](), map[reflect.Type]bool{}, 0)
 		agentSchemaProperties(shape)["tls_transport_block_reason"] = map[string]any{"type": "string", "description": "空字符串允许新普通 TLS 组合，非空时说明服务器需要满足的条件。"}

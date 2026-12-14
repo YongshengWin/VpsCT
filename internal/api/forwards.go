@@ -26,6 +26,22 @@ func (a *API) listPortForwards(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (a *API) getPortForward(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.PathInt64(r, "id")
+	if err != nil {
+		return err
+	}
+	f, err := a.Store.GetPortForward(r.Context(), id)
+	if err != nil {
+		return networkOperationError(err)
+	}
+	if _, err = a.Store.GetServer(r.Context(), f.ServerID); err != nil {
+		return networkOperationError(err)
+	}
+	httpx.OK(w, f)
+	return nil
+}
+
 func readPortForwardRequest(r *http.Request, action string, preview, create bool) (store.PortForwardRequest, error) {
 	var out store.PortForwardRequest
 	id, err := httpx.PathInt64(r, "id")

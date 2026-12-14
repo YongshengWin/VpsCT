@@ -90,6 +90,55 @@ func advanceRoute(t *testing.T, s *Store, r AccessRoute) AccessRoute {
 	return got
 }
 
+func TestAccessRouteFirstInstall(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		relay, raw bool
+	}{
+		{"direct", false, false}, {"relay", true, false},
+		{"raw_direct", false, true}, {"raw_relay", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTest(t)
+			entry, _ := emptyForwardServer(t, s, "203.0.113.11")
+			in := AccessRouteRequest{ID: strings.Repeat("f", 32), Name: tc.name, EntryServerID: entry.ID,
+				LandingHost: "203.0.113.30", Network: "tcp", SourceMode: "all"}
+			if tc.relay {
+				ix, _ := emptyForwardServer(t, s, "203.0.113.20")
+				in.IXServerID = ix.ID
+			}
+			if tc.raw {
+				in.LandingPort = 443
+			} else {
+				landing, _, _ := readyNetworkFixture(t, s)
+				in.LandingNodeID = landing.NodeID
+			}
+			r := createTestRoute(t, s, in)
+			if r.Request.EntryPort == 0 || (tc.relay && r.Request.IXPort == 0) || (r.SubscriptionID == nil) != tc.raw {
+				t.Fatal("invalid route listener or subscription")
+			}
+			if !tc.raw {
+				applyRouteSource(t, s, r)
+			}
+			if tc.relay {
+				r = advanceRoute(t, s, r)
+				if r.Stage != "pending_ix" {
+					t.Fatal(r.Stage, r.Message)
+				}
+				acknowledgeRouteServer(t, s, in.IXServerID)
+			}
+			r = advanceRoute(t, s, r)
+			if r.Stage != "pending_entry" {
+				t.Fatal(r.Stage, r.Message)
+			}
+			acknowledgeRouteServer(t, s, in.EntryServerID)
+			if r = advanceRoute(t, s, r); r.Stage != "applied" {
+				t.Fatal(r.Stage, r.Message)
+			}
+		})
+	}
+}
+
 func TestAccessRouteCreationIsAtomicReviewedAndIdempotent(t *testing.T) {
 	s := openTest(t)
 	ctx := context.Background()

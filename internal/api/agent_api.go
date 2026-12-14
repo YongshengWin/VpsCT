@@ -87,6 +87,11 @@ func (a *API) registerAgentOperation(pattern string, policy accessPolicy, h http
 	id := agentOperationID(pattern)
 	contract := agentContracts[name]
 	contract.RequestBody = agentDescribeRequestBody(name, contract.RequestBody)
+	// These handler factories share Go types across routes, but only the
+	// server-scoped creation preview may allocate a listening port.
+	if name == "previewPortForward" || name == "savePortForward" {
+		contract.RequestBody = agentForwardRequestSchema(name == "previewPortForward", group == "servers", method == http.MethodDelete)
+	}
 	if name == "putSettings" {
 		contract.RequestBody = agentSettingsContract()
 	}
@@ -223,7 +228,7 @@ func (a *API) agentOpenAPI(w http.ResponseWriter, r *http.Request) error {
 		responses := map[string]any{"2XX": map[string]any{"description": description, "content": map[string]any{contentType: map[string]any{"schema": map[string]any{}}}}, "default": map[string]any{"description": "接口错误；429 时遵循 Retry-After，写入失败须先查询现状。", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/APIError"}}}}}
 		if schema := agentRouteResponseSchema(op.Handler); schema != nil {
 			status := "200"
-			if op.Handler == "createAccessRoute" || op.Handler == "updateAccessRoute" || op.Handler == "stopAccessRoute" || op.Handler == "retryAccessRoute" {
+			if op.Handler == "createAccessRoute" || op.Handler == "updateAccessRoute" || op.Handler == "stopAccessRoute" || op.Handler == "retryAccessRoute" || op.Handler == "savePortForward" || op.Handler == "retryNetworkOperation" {
 				status = "202"
 			}
 			delete(responses, "2XX")
