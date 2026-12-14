@@ -186,7 +186,7 @@ export function TopologyWorkspace({
 
   const [selected, setSelected] = React.useState<Selection>(null);
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
-  const [createForServer, setCreateForServer] = React.useState<Server | null>(null);
+  const [createForServer, setCreateForServer] = React.useState<{ server: Server; mode: "node" | "raw" } | null>(null);
   const [transitForServer, setTransitForServer] = React.useState<Server | null>(null);
   const [stoppingRoute, setStoppingRoute] = React.useState<AccessRoute | null>(null);
 
@@ -671,7 +671,10 @@ export function TopologyWorkspace({
         <Button size="sm" variant="outline" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setTransitForServer(defaultEntryServer)}>
           <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" /> 节点接落地
         </Button>
-        <Button size="sm" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer(defaultEntryServer)}>
+        <Button size="sm" variant="outline" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "raw" })}>
+          <Network className="h-3.5 w-3.5" aria-hidden="true" /> 多跳转发链
+        </Button>
+        <Button size="sm" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "node" })}>
           <Plus className="h-3.5 w-3.5" aria-hidden="true" /> 创建组网
         </Button>
         {onClose && (
@@ -706,8 +709,15 @@ export function TopologyWorkspace({
             <ArrowRightLeft className="h-4 w-4" aria-hidden="true" /> 节点接落地
           </Button>
           <Button
+            variant="outline"
             disabled={!defaultEntryServer}
-            onClick={() => defaultEntryServer && setCreateForServer(defaultEntryServer)}
+            onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "raw" })}
+          >
+            <Network className="h-4 w-4" aria-hidden="true" /> 多跳转发链
+          </Button>
+          <Button
+            disabled={!defaultEntryServer}
+            onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "node" })}
           >
             <Plus className="h-4 w-4" aria-hidden="true" /> 创建组网
           </Button>
@@ -763,10 +773,10 @@ export function TopologyWorkspace({
               {columns.length === 0 ? (
                 <div className="rounded-xl border border-dashed bg-card/90 px-5 py-8 text-center">
                   <p className="text-sm font-medium text-foreground">
-                    {filterServerId > 0 ? "当前服务器还没有跨机组网或节点出口连线" : "当前还没有跨机组网或自定义出口"}
+                    {filterServerId > 0 ? "当前服务器暂无拓扑连线" : "暂无拓扑连线"}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    目前本机节点均为直接出网。点击右上角「创建组网」或「节点接落地」后，连线会自动出现在画布中。
+                    通过「多跳转发链」直接转发到目标地址，或为已有节点创建组网、接落地。
                   </p>
                 </div>
               ) : (
@@ -1016,8 +1026,11 @@ export function TopologyWorkspace({
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2 pt-1">
-                      <Button size="sm" onClick={() => setCreateForServer(srv)}>
+                      <Button size="sm" onClick={() => setCreateForServer({ server: srv, mode: "node" })}>
                         <Route className="h-3.5 w-3.5" aria-hidden="true" /> 以此机为入口创建组网
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setCreateForServer({ server: srv, mode: "raw" })}>
+                        <Network className="h-3.5 w-3.5" aria-hidden="true" /> 以此机添加端口转发
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => setTransitForServer(srv)}>
                         <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" /> 接另一台受管 VPS 落地
@@ -1132,9 +1145,10 @@ export function TopologyWorkspace({
 
       {createForServer && (
         <RouteEditor
-          key={createForServer.id}
-          server={createForServer}
+          key={createForServer.server.id}
+          server={createForServer.server}
           servers={servers}
+          mode={createForServer.mode}
           onClose={() => setCreateForServer(null)}
           onSaved={() => {
             setCreateForServer(null);

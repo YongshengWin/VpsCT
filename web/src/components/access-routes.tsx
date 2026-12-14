@@ -1,15 +1,16 @@
 import { nodeSelectFilters } from "@/lib/node-select-filters";
 import * as React from "react";
+import { ArrowRight, ChevronDown, Plus, Search } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, get, post, put } from "@/lib/api";
 import type { Node, Server } from "@/lib/types";
-import { networkOperationID, networkRequestUncertain, type EgressProfile, type NetworkReadiness } from "@/lib/network";
+import { networkEndpoint, networkOperationID, networkRequestUncertain, type EgressProfile, type NetworkReadiness } from "@/lib/network";
 import { Badge, Button, Card, CardHeader, CardTitle, CardContent, Dialog, Field, Input, Select, Tabs, Textarea } from "@/components/ui";
 import { NetworkChecks } from "@/components/network-operations";
 import { NetworkImpactPreview } from "@/components/network-impact";
 import { useToast } from "@/components/toast";
-import { copyText } from "@/lib/utils";
+import { cn, copyText } from "@/lib/utils";
 
 export type AccessRouteRequest = {
   operation_id: string; name: string; entry_server_id: number; ix_server_id: number; landing_node_id: number;
@@ -43,7 +44,105 @@ const initial = (server: Server, rawMode: boolean): AccessRouteRequest => ({
   source_cidrs: [],
 });
 
-// 代理组网区块：专注 2~3 台机器拉取落地节点（100% 产出可用节点与订阅；若落地节点自身已接 SOCKS5/受管 VPS 出口则自动叠加生效）。
+type RuleTone = "success" | "secondary" | "warning" | "destructive";
+const dotColors = {
+  success: "bg-emerald-500", secondary: "bg-muted-foreground/50", warning: "bg-amber-500", destructive: "bg-rose-500",
+};
+
+export function RuleHeading({ name, protocol, hops, tone, status }: {
+  name: string; protocol: "tcp" | "udp" | "both"; hops?: number; tone: RuleTone; status: string;
+}) {
+  return <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:[&>span]:px-2">
+    <h3 className="mr-1 flex min-w-0 items-center gap-2 font-medium">
+      <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dotColors[tone])} />
+      <span className="wrap-anywhere">{name}</span>
+    </h3>
+    {hops && <Badge variant="secondary">{hops}跳</Badge>}
+    <Badge variant="outline">{protocol === "both" ? "TCP+UDP" : protocol.toUpperCase()}</Badge>
+    <Badge variant={tone}>{status}</Badge>
+  </div>;
+}
+
+export function RuleSearch({ label, value, onChange, children }: {
+  label: string; value: string; onChange: (value: string) => void; children?: React.ReactNode;
+}) {
+  return <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2", children && "rounded-xl border bg-muted/25 px-3 py-2")}>
+    {children}
+    <div className="relative w-full sm:w-64">
+      <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" className="h-8 pl-8 placeholder:text-xs sm:h-8 sm:text-xs" aria-label={label} placeholder={label} value={value} onChange={e => onChange(e.target.value)} />
+    </div>
+  </div>;
+}
+
+export function matchesRoute(r: AccessRoute, keyword: string, serverName: (id: number) => string) {
+  if (!keyword) return true;
+  const q = r.request;
+  return [
+    r.name, serverName(q.entry_server_id), networkEndpoint(q.advertise_host, q.entry_port),
+    q.ix_server_id ? serverName(q.ix_server_id) : "", q.ix_server_id ? networkEndpoint(q.ix_host, q.ix_port) : "",
+    r.landing_server_name, r.landing_node_name, networkEndpoint(q.landing_host, q.landing_port),
+  ].join(" ").toLowerCase().includes(keyword);
+}
+
+export function RouteCard({ route: r, serverName, onEdit, onStop, onRetry, retryPending, children }: {
+  route: AccessRoute; serverName: (id: number) => string;
+  onEdit: () => void; onStop: () => void; onRetry: () => void; retryPending: boolean; children?: React.ReactNode;
+}) {
+  const q = r.request;
+  const relay = q.ix_server_id > 0;
+  const raw = q.landing_node_id === 0;
+  const retired = r.stage === "retired";
+  const stopping = r.stage.startsWith("stopping_");
+  const failed = r.stage === "blocked" || [r.entry_status, r.ix_status].some(s => s?.endsWith("_failed"));
+  const tone = retired ? "secondary" : failed ? "destructive" : r.stage === "applied" ? "success" : "warning";
+  const message = r.message?.replaceAll("国内入口", "入口").replaceAll("国内", "入口").replaceAll("IX", "中转").replaceAll("专线", "线路");
+  const segment = (label: string, serverId: number, forwardId: number, status: string) => (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>{label}回执 {ACCESS_ROUTE_STATUSES[status] ?? "等待"}</span>
+      {forwardId > 0 && <Link className="text-primary underline-offset-2 hover:underline" to={`/servers/${serverId}?tab=routes&route_view=ports`}>转发 #{forwardId}</Link>}
+    </div>
+  );
+  return <article className="min-w-0 space-y-2.5 rounded-xl border bg-card p-3 sm:p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <RuleHeading name={r.name} protocol={q.network} hops={relay ? 3 : 2} tone={tone} status={ACCESS_ROUTE_STAGES[r.stage] ?? r.stage} />
+      {!retired && <div className="flex flex-wrap items-center gap-1.5 max-sm:[&>*]:px-2">
+        {children}
+        {!stopping && <>
+          <Button size="sm" variant="outline" onClick={onEdit}>编辑</Button>
+          <Button size="sm" variant="outline" onClick={onStop}>停止</Button>
+        </>}
+        {r.stage !== "applied" && <Button size="sm" variant="link" disabled={retryPending} onClick={onRetry}>重试</Button>}
+      </div>}
+    </div>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm font-medium wrap-anywhere">
+      <span>{serverName(q.entry_server_id)} <span className="font-mono text-primary">:{q.entry_port}</span></span>
+      {relay && <>
+        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span>{serverName(q.ix_server_id)} <span className="font-mono text-primary">:{q.ix_port}</span></span>
+      </>}
+      <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {raw ? <span className="font-mono">{networkEndpoint(q.landing_host, q.landing_port)}</span>
+        : <span>{r.landing_server_name || "落地服务器"}（{r.landing_node_name || `节点 #${q.landing_node_id}`}）</span>}
+    </div>
+    <details className="group text-xs text-muted-foreground">
+      <summary className="flex cursor-pointer items-center justify-between gap-2">
+        <span className={cn("truncate group-open:wrap-anywhere group-open:whitespace-normal", failed && "text-destructive")}>{message || "等待服务器回执"}</span>
+        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
+          分段详情<ChevronDown aria-hidden="true" className="h-3.5 w-3.5 group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="mt-2 space-y-2 border-t pt-2 leading-relaxed wrap-anywhere">
+        {segment("入口", q.entry_server_id, r.entry_forward_id, r.entry_status)}
+        {relay && segment("中转", q.ix_server_id, r.ix_forward_id, r.ix_status)}
+        <p>客户端接入 <span className="font-mono">{networkEndpoint(q.advertise_host, q.entry_port)}</span>{!raw && "，沿用落地节点的协议和认证参数"}。</p>
+        <p>各段独立统计流量{!raw && "，不重复扣除分享配额"}。收到应用回执后，仍需从客户端验证连通性。</p>
+        <p>转发到私网时，请由对应服务器的 root 为转发编号和固定目标地址、端口配置本机授权。agent 上报后会自动继续。</p>
+      </div>
+    </details>
+  </article>;
+}
+
 export function AccessRoutes({ server }: { server: Server }) {
   const toast = useToast(), qc = useQueryClient(), navigate = useNavigate();
   const [open, setOpen] = React.useState(false), [editing, setEditing] = React.useState<AccessRoute | null>(null), [stop, setStop] = React.useState<AccessRoute | null>(null);
@@ -51,60 +150,42 @@ export function AccessRoutes({ server }: { server: Server }) {
   const servers = useQuery({ queryKey: ["servers"], queryFn: () => get<Server[]>("/api/v1/servers") });
   const name = (id: number) => servers.data?.find(s => s.id === id)?.name ?? `服务器 #${id}`;
   const nodeRoutes = React.useMemo(() => (routes.data ?? []).filter(r => r.request.landing_node_id > 0), [routes.data]);
+  const [search, setSearch] = React.useState("");
+  const keyword = nodeRoutes.length > 5 ? search.trim().toLowerCase() : "";
+  const filteredRoutes = nodeRoutes.filter(r => matchesRoute(r, keyword, name));
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["access-routes"] }); void qc.invalidateQueries({ queryKey: ["server-forwards"] }); void qc.invalidateQueries({ queryKey: ["subscriptions"] }); };
   const remove = useMutation({ mutationFn: (r: AccessRoute) => api(`/api/v1/access-routes/${r.id}`, { method: "DELETE", json: { expected_revision: r.revision } }), onSuccess: () => { setStop(null); refresh(); toast.success("正在停止组网，按顺序清理转发"); }, onError: e => toast.fromError(e) });
   const retry = useMutation({ mutationFn: (r: AccessRoute) => post(`/api/v1/access-routes/${r.id}/retry`, { expected_revision: r.revision }), onSuccess: refresh, onError: e => toast.fromError(e) });
   const copy = useMutation({ mutationFn: async (r: AccessRoute) => { const n = await get<{ uri: string }>(`/api/v1/access-routes/${r.id}/node`); if (!n.uri) throw new Error("单节点链接无法保留此线路的连接参数，请点「查看订阅」选择兼容格式"); if (!await copyText(n.uri)) throw new Error("复制失败，请允许浏览器访问剪贴板后重试"); }, onSuccess: () => toast.success("已复制组网接入节点"), onError: e => toast.fromError(e) });
-  return <Card>
+  return <Card className="[&_h2]:wrap-anywhere">
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div>
         <CardTitle>跨机接入组网</CardTitle>
-        <p className="mt-1 text-sm text-muted-foreground">入口与中转免装节点，自动串联拉取受管或外部落地节点并生成订阅；若落地节点已配置出口落地（如住宅 SOCKS5），将自动叠加生效。</p>
+        <p className="mt-1 text-sm text-muted-foreground">通过入口和可选中转接入落地节点，自动生成订阅。</p>
       </div>
-      <Button onClick={() => setOpen(true)}>创建组网</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {nodeRoutes.length > 5 && <RuleSearch label="搜索名称、服务器、端口或节点" value={search} onChange={setSearch} />}
+        <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" aria-hidden="true" />创建组网</Button>
+      </div>
     </CardHeader>
-    <CardContent className="space-y-3">
+    <CardContent className="space-y-2.5">
+      {keyword && !filteredRoutes.length && <p role="status" className="py-3 text-center text-sm text-muted-foreground">没有匹配的组网</p>}
       {routes.isError && <p role="alert" className="text-sm text-destructive">组网加载失败：{routes.error.message}</p>}
       {routes.isPending && <p className="text-sm text-muted-foreground">正在加载组网…</p>}
       {routes.isSuccess && nodeRoutes.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-muted/20 p-4 text-sm">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            暂无跨机接入组网。选一台前置机（可选加一台中转机）拉取落地节点，完成后直接生成可复制的新节点和订阅。
+            暂无组网。选择入口服务器和落地节点即可开始。
           </p>
           <Button size="sm" variant="outline" onClick={() => setOpen(true)}>立即创建组网</Button>
         </div>
       )}
-      {nodeRoutes.map(r => (
-        <div key={r.id} className="space-y-3 rounded-lg border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium">{r.name}</h3>
-            <Badge variant={r.stage === "applied" ? "outline" : "secondary"}>{ACCESS_ROUTE_STAGES[r.stage] ?? r.stage}</Badge>
-          </div>
-          <p className="wrap-break-word text-sm">
-            {name(r.request.entry_server_id)} → {r.request.ix_server_id > 0 && <>{name(r.request.ix_server_id)} → </>}{r.landing_server_name ?? "落地服务器"}（{r.landing_node_name ?? `节点 #${r.request.landing_node_id}`}）
-          </p>
-          <p className="text-sm text-muted-foreground">{r.message.replaceAll("国内入口", "入口").replaceAll("国内", "入口").replaceAll("IX", "中转").replaceAll("专线", "线路")}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            {r.stage !== "retired" && <>
-              <Button size="sm" disabled={r.stage !== "applied" || copy.isPending} onClick={() => copy.mutate(r)}>复制节点</Button>
-              {r.subscription_id && <Link to={`/subscriptions/${r.subscription_id}/edit`}><Button variant="outline" size="sm">查看订阅</Button></Link>}
-              {!r.stage.startsWith("stopping_") && <Button variant="outline" size="sm" onClick={() => setEditing(r)}>编辑</Button>}
-              {!r.stage.startsWith("stopping_") && <Button variant="outline" size="sm" onClick={() => setStop(r)}>停止并清理</Button>}
-              {r.stage !== "applied" && <Button variant="link" size="sm" disabled={retry.isPending} onClick={() => retry.mutate(r)}>重试配置</Button>}
-            </>}
-          </div>
-          <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">查看分段状态和连接设置</summary>
-            <div className="mt-3 space-y-2">
-              <p>入口：{ACCESS_ROUTE_STATUSES[r.entry_status] ?? "等待"}{r.request.ix_server_id > 0 && <> · 中转：{ACCESS_ROUTE_STATUSES[r.ix_status] ?? "等待"}</>} · {r.request.network === "both" ? "TCP + UDP" : "仅 TCP"}</p>
-              <p className="break-all">客户端连接 {r.request.advertise_host}:{r.request.entry_port}，沿用落地节点的协议和认证参数。</p>
-              <p>每段独立统计转发用量，不重复扣除落地分享配额。</p>
-              <Link className="mr-4 text-primary underline" to={`/servers/${r.request.entry_server_id}?tab=routes&route_view=ports`}>入口到{r.request.ix_server_id ? "中转" : "落地"}：转发 #{r.entry_forward_id}</Link>
-              {r.ix_forward_id > 0 && <Link className="text-primary underline" to={`/servers/${r.request.ix_server_id}?tab=routes&route_view=ports`}>中转到落地：转发 #{r.ix_forward_id}</Link>}
-              <p>使用私网目标时，请由对应机器的 root 为上述转发 ID 和固定目标地址、端口配置本机授权，等待 agent 上报后自动继续。没有进行端到端测试时，“已应用”仅代表配置回执确认。</p>
-            </div>
-          </details>
-        </div>
+      {filteredRoutes.map(r => (
+        <RouteCard key={r.id} route={r} serverName={name} onEdit={() => setEditing(r)} onStop={() => setStop(r)}
+          onRetry={() => retry.mutate(r)} retryPending={retry.isPending}>
+          <Button size="sm" disabled={r.stage !== "applied" || copy.isPending} onClick={() => copy.mutate(r)}>复制节点</Button>
+          {r.subscription_id && <Link className="inline-flex h-9 items-center rounded-full border bg-card px-3.5 text-xs font-semibold hover:bg-accent sm:h-8" to={`/subscriptions/${r.subscription_id}/edit`}>查看订阅</Link>}
+        </RouteCard>
       ))}
     </CardContent>
     {open && <RouteEditor key={server.id} server={server} servers={servers.data ?? []} mode="node" onClose={() => setOpen(false)} onSaved={r => { setOpen(false); refresh(); if (r.request.entry_server_id !== server.id) navigate(`/servers/${r.request.entry_server_id}?tab=routes`); }} />}
@@ -258,7 +339,7 @@ export function RouteEditor({
       </div>
     )}
     {routeKind === "chain" && !isRaw ? (
-      <fieldset disabled={busy} className="space-y-4">
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="space-y-2.5 rounded-xl border bg-muted/25 p-3.5 text-xs">
           <p className="text-muted-foreground">用任意已有节点（含外部机场节点）当前置去拉另一个落地节点，自动生成链式订阅节点（Clash / Mihomo / Surge / sing-box 自动拼接 dialer-proxy）。</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -294,7 +375,7 @@ export function RouteEditor({
         </div>
       </fieldset>
     ) : review ? <div className="space-y-4 text-sm">
-      <h3 className="font-medium">{review.candidate.name}</h3>
+      <h3 className="font-medium wrap-anywhere">{review.candidate.name}</h3>
       <div className="space-y-2 rounded-lg border p-3">
         <p className="break-all">客户端 → 入口：{review.candidate.advertise_host}:{review.candidate.entry_port}</p>
         {review.candidate.ix_server_id > 0 && <p className="break-all">入口 → 中转：{review.candidate.ix_host}:{review.candidate.ix_port}</p>}
@@ -303,12 +384,12 @@ export function RouteEditor({
       </div>
       <p>{review.candidate.ix_server_id ? "系统先配置中转段，再开放入口" : "系统确认条件后配置入口直达目标"}{isRaw ? "。客户端直接连接入口地址与端口即可。" : "，并自动生成接入订阅。"}{selectedNode && selectedNode.source !== "deployed" ? "外部落地不由本面板管理，其可用性需客户端验证；上游端点变化后线路会暂停，需重新配置。" : ""}</p>
       {review.waiting_authorization && <p role="status" className="rounded-lg border p-3">私网目标需要本机授权。创建后会显示对应转发 ID；由 root 配置对应授权并等待 agent 上报后自动继续，期间不开放客户端入口。</p>}
-      <details open={!review.ready}><summary className="cursor-pointer font-medium">入口 → {review.candidate.ix_server_id ? "中转" : "目标"}：检查结果</summary><NetworkChecks view={review.entry} /></details>
-      {review.candidate.ix_server_id > 0 && <details open={!review.ready}><summary className="cursor-pointer font-medium">中转 → 目标：检查结果</summary><NetworkChecks view={review.ix} /></details>}
+      <details open={!review.ready || !review.entry.installed_core_version}><summary className="cursor-pointer font-medium">入口 → {review.candidate.ix_server_id ? "中转" : "目标"}：检查结果</summary><NetworkChecks view={review.entry} /></details>
+      {review.candidate.ix_server_id > 0 && <details open={!review.ready || !review.ix.installed_core_version}><summary className="cursor-pointer font-medium">中转 → 目标：检查结果</summary><NetworkChecks view={review.ix} /></details>}
       {review.entry.impact && <NetworkImpactPreview impact={review.entry.impact} />}{review.candidate.ix_server_id > 0 && review.ix.impact && <NetworkImpactPreview impact={review.ix.impact} />}
       <p className="text-muted-foreground">参与转发的服务器共享代理进程可能重启，影响其中现有连接。配置应用后，还需通过客户端验证连通性。</p>
       {save.isError && <p role="alert" className="text-destructive">{save.error.message}{uncertain ? "。结果尚未确认，请重试同一请求，避免重复创建。" : "。请返回修改并重新检查。"}</p>}
-    </div> : <fieldset disabled={busy} className="space-y-4">
+    </div> : <fieldset disabled={busy} className="min-w-0 space-y-4 wrap-anywhere">
       {/* 顶部：两台 / 三台二选一 + 实时链路预览条 */}
       <div className="space-y-3 rounded-xl border bg-muted/25 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

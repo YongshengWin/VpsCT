@@ -98,6 +98,7 @@ export interface EgressView {
   offset: number;
 }
 export interface NetworkReadiness {
+  resolved_listen_port?: number;
  network?: NodeNetworkPolicy;
  unavailable_port?: UnavailablePort;
 	impact?: NetworkImpact;
@@ -145,6 +146,10 @@ export interface NetworkOperation {
   updated_at: string;
 }
 export interface NetworkImpactForward { forward_id: number; name: string; revision: number; listen_port: number; enabled: boolean; retired: boolean; egress_profile_id?: number; egress_revision?: number; egress_enabled: boolean; effect: NetworkImpact["nodes"][number]["effect"]; restart_possible: boolean }
+export function networkEndpoint(host: string, port: number) {
+  return `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
+}
+
 export interface ForwardConfig {
   listen_mode: "all" | "address";
   listen_address?: string;

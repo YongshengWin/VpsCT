@@ -605,7 +605,7 @@ export function InfiniteTopologyCanvas({
   const [isPanning, setIsPanning] = React.useState(false);
   const [draggingNodeId, setDraggingNodeId] = React.useState<string | null>(null);
 
-  const [createForServer, setCreateForServer] = React.useState<Server | null>(null);
+  const [createForServer, setCreateForServer] = React.useState<{ server: Server; mode: "node" | "raw" } | null>(null);
   const [editingRoute, setEditingRoute] = React.useState<AccessRoute | null>(null);
   const [transitForServer, setTransitForServer] = React.useState<{ server: Server; nodeId?: number } | null>(null);
   const [stoppingRoute, setStoppingRoute] = React.useState<AccessRoute | null>(null);
@@ -1868,7 +1868,7 @@ export function InfiniteTopologyCanvas({
             setManualPos({});
           }}
           onClose={onClose}
-          onCreateRoute={() => mobileActiveServer && setCreateForServer(mobileActiveServer)}
+          onCreateRoute={() => mobileActiveServer && setCreateForServer({ server: mobileActiveServer, mode: "node" })}
           onCreateTransit={() => mobileActiveServer && setTransitForServer({ server: mobileActiveServer })}
           hasEntryServer={Boolean(mobileActiveServer)}
         />
@@ -2293,11 +2293,23 @@ export function InfiniteTopologyCanvas({
             </Button>
             <Button
               size="sm"
+              variant="outline"
               className="justify-start rounded-xl"
               disabled={!defaultEntryServer}
               onClick={() => {
                 setMobileMenuOpen(false);
-                if (defaultEntryServer) setCreateForServer(defaultEntryServer);
+                if (defaultEntryServer) setCreateForServer({ server: defaultEntryServer, mode: "raw" });
+              }}
+            >
+              <Network className="h-3.5 w-3.5" aria-hidden="true" /> 多跳转发链
+            </Button>
+            <Button
+              size="sm"
+              className="justify-start rounded-xl"
+              disabled={!defaultEntryServer}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (defaultEntryServer) setCreateForServer({ server: defaultEntryServer, mode: "node" });
               }}
             >
               <Plus className="h-3.5 w-3.5" /> 创建组网
@@ -2321,14 +2333,14 @@ export function InfiniteTopologyCanvas({
       {/* 桌面端左上角悬浮 HUD：退出 + 标题 + 范围切换 */}
       <div
         data-topo-interactive="true"
-        className="pointer-events-auto absolute left-4 top-4 z-30 hidden flex-wrap items-center gap-2 rounded-2xl border bg-card/88 p-1.5 shadow-md backdrop-blur-md md:flex"
+        className="pointer-events-auto absolute left-4 top-4 z-30 hidden max-w-[calc(100%-26rem)] flex-wrap items-center gap-2 rounded-2xl border bg-card/88 p-1.5 shadow-md backdrop-blur-md md:flex"
       >
         <Button size="sm" variant="outline" className="rounded-xl" onClick={onClose}>
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> 退出全屏
         </Button>
-        <div className="hidden items-center gap-1.5 px-2 text-xs font-semibold sm:flex">
+        <div className="hidden min-w-0 items-center gap-1.5 px-2 text-xs font-semibold xl:flex">
           <Waypoints className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>{focusServer ? `${focusServer.name} · 拓扑画布` : "网络拓扑画布"}</span>
+          <span className="max-w-44 truncate">{focusServer ? `${focusServer.name} · 拓扑画布` : "网络拓扑画布"}</span>
         </div>
         <Tabs
           variant="pill"
@@ -2392,7 +2404,10 @@ export function InfiniteTopologyCanvas({
         <Button size="sm" variant="outline" className="rounded-xl" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setTransitForServer({ server: defaultEntryServer })}>
           <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" /> 节点接落地
         </Button>
-        <Button size="sm" className="rounded-xl" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer(defaultEntryServer)}>
+        <Button size="sm" variant="outline" className="rounded-xl" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "raw" })}>
+          <Network className="h-3.5 w-3.5" aria-hidden="true" /> 多跳转发链
+        </Button>
+        <Button size="sm" className="rounded-xl" disabled={!defaultEntryServer} onClick={() => defaultEntryServer && setCreateForServer({ server: defaultEntryServer, mode: "node" })}>
           <Plus className="h-3.5 w-3.5" aria-hidden="true" /> 创建组网
         </Button>
       </div>
@@ -2548,8 +2563,11 @@ export function InfiniteTopologyCanvas({
                   );
                 })()}
                 <div className="flex flex-col gap-2 pt-1">
-                  <Button size="sm" onClick={() => setCreateForServer(srv)}>
+                  <Button size="sm" onClick={() => setCreateForServer({ server: srv, mode: "node" })}>
                     <Route className="h-3.5 w-3.5" aria-hidden="true" /> 以此机为入口创建组网
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setCreateForServer({ server: srv, mode: "raw" })}>
+                    <Network className="h-3.5 w-3.5" aria-hidden="true" /> 以此机添加端口转发
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setTransitForServer({ server: srv })}>
                     <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" /> 接另一台受管 VPS 落地
@@ -2872,10 +2890,10 @@ export function InfiniteTopologyCanvas({
       {/* 画布外层同级子弹窗（独立于画布 stageRef，避免画布平移/pointerCapture 拦截弹窗点击与滚轮） */}
       {createForServer && (
         <RouteEditor
-          key={createForServer.id}
-          server={createForServer}
+          key={createForServer.server.id}
+          server={createForServer.server}
           servers={servers}
-          mode="node"
+          mode={createForServer.mode}
           onClose={() => setCreateForServer(null)}
           onSaved={() => {
             setCreateForServer(null);
