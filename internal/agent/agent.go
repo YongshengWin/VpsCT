@@ -69,7 +69,10 @@ type Agent struct {
 	udpSessions   agentproto.ForwardUDPStatus // guarded by mu
 	bootID        string
 	selfSHA       string
-	applyFailure  applyFailureLog       // guarded by stateMu; retries still run every poll
+	applyFailure  applyFailureLog           // guarded by stateMu; retries still run every poll
+	portConflicts []agentproto.PortConflict // guarded by mu; cleared when apply succeeds
+	conflictRev   int64
+	conflictHash  string
 	natReady      bool                  // this process has installed verified whole or partial NAT intent
 	natStatus     *agentproto.NATStatus // observed authority, guarded by mu
 	natAppliedKey string                // exact selected configuration verified by this process
@@ -531,6 +534,12 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	hb.NodeApplicationRevision, hb.NodeApplicationHash = a.State.NodeApplicationRevision, a.State.NodeApplicationHash
 	hb.NodeApplications = append([]agentproto.NodeApplication(nil), a.State.NodeApplications...)
 	hb.NodeApplicationSequence = a.State.NodeApplicationSequence
+	if len(a.portConflicts) > 0 && a.State.ApplyError != "" {
+		hb.PortConflicts = append([]agentproto.PortConflict(nil), a.portConflicts...)
+		if hb.AppliedRevision < a.conflictRev {
+			hb.AppliedRevision, hb.AppliedHash = a.conflictRev, a.conflictHash
+		}
+	}
 	if agentwork.Pending() {
 		hb.ApplyStatus = "pending"
 	} else if hb.ApplyError != "" {
@@ -928,6 +937,12 @@ func (a *Agent) convergeDesired(ctx context.Context, force bool, local *agentpro
 		}
 		a.State.ApplyError = err.Error()
 		if !errors.Is(err, agentwork.ErrPending) {
+			conflicts := a.detectPortConflicts(ds)
+			rep.PortConflicts = conflicts
+			a.mu.Lock()
+			a.portConflicts = conflicts
+			a.conflictRev, a.conflictHash = ds.Revision, ds.Hash
+			a.mu.Unlock()
 			if a.applyFailure.record(ds.Revision, ds.Hash, err.Error(), time.Now()) {
 				a.Logger.Error("apply failed", "revision", ds.Revision, "code", applyFailureCode(err.Error()), "err", err)
 			}
@@ -938,6 +953,8 @@ func (a *Agent) convergeDesired(ctx context.Context, force bool, local *agentpro
 		a.State.ApplyError = ""
 		a.mu.Lock()
 		a.desired = ds
+		a.portConflicts = nil
+		a.conflictRev, a.conflictHash = 0, ""
 		a.mu.Unlock()
 		a.Logger.Info("applied", "revision", ds.Revision, "details", details)
 	}

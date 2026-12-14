@@ -29,25 +29,33 @@ type ingressEntry struct {
 	Expr    []map[string]json.RawMessage `json:"expr"`
 }
 
+type ingressObject struct {
+	Chain *ingressEntry `json:"chain"`
+	Rule  *ingressEntry `json:"rule"`
+}
+
 var errForeignIngress = errors.New("[ingress_policy_unsupported] 无法证明其他入站防火墙规则与节点端口兼容，请检查主机防火墙并手动放行；不会修改外部规则")
 
 // IngressRules modifies only our tagged rules in the administrator's input
 // chain. A separate accept base chain cannot override an existing drop chain.
 // Other firewall managers are deliberately not rewritten.
-
 func IngressRules(snapshot []byte, nodes []agentproto.NodeSpec) (string, error) {
-	return ingressResourceRules(snapshot, nodes, nil, nil)
+	return IngressResourceRules(snapshot, nodes, nil)
+}
+
+// IngressResourceRules computes the tagged allowances for active node and
+// fixed forward listeners from a single nftables snapshot.
+func IngressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards []agentproto.ForwardSpec) (string, error) {
+	return ingressResourceRules(snapshot, nodes, forwards, nil)
 }
 
 func ingressRules(snapshot []byte, nodes []agentproto.NodeSpec, compat map[string]string) (string, error) {
 	return ingressResourceRules(snapshot, nodes, nil, compat)
 }
+
 func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards []agentproto.ForwardSpec, compat map[string]string) (string, error) {
 	var doc struct {
-		Nftables []struct {
-			Chain *ingressEntry `json:"chain"`
-			Rule  *ingressEntry `json:"rule"`
-		} `json:"nftables"`
+		Nftables []ingressObject `json:"nftables"`
 	}
 	if err := json.Unmarshal(snapshot, &doc); err != nil {
 		return "", err
@@ -80,7 +88,7 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 			for _, network := range networks {
 				ports[network][n.ListenPort] = true
 			}
-		case "vless", "vmess", "trojan", "anytls", "snell":
+		case "vless", "vmess", "trojan", "anytls", "snell", "socks5":
 			ports["tcp"][n.ListenPort] = true
 		default:
 			return "", fmt.Errorf("无法确定节点协议 %q 的入站端口", n.Protocol)
@@ -128,7 +136,12 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 					chainRules = append(chainRules, r.Rule)
 				}
 			}
-			if constrained && (len(ports["tcp"])+len(ports["udp"]) > 0) && !compatInputDisjoint(c, chainRules, ports, compat[c.Family]) {
+			// Tailscale's iptables-nft INPUT hook is policy accept plus a jump to
+			// ts-input. That chain is proved separately; an arbitrary jump or
+			// an unknown constrained chain still fails closed.
+			if constrained && len(ports["tcp"])+len(ports["udp"]) > 0 &&
+				!tailscaleInputCompatible(c, chainRules, doc.Nftables) &&
+				!compatInputDisjoint(c, chainRules, ports, compat[c.Family]) {
 				return "", errForeignIngress
 			}
 		}
@@ -195,7 +208,7 @@ func (m *Manager) EnsureResourceIngress(ctx context.Context, nodes []agentproto.
 	if err != nil {
 		return err
 	}
-	script, err := ingressResourceRules(snapshot, nodes, forwards, nil)
+	script, err := IngressResourceRules(snapshot, nodes, forwards)
 	if errors.Is(err, errForeignIngress) {
 		compat := map[string]string{}
 		for family, bin := range map[string]string{"ip": "iptables", "ip6": "ip6tables"} {

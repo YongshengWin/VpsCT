@@ -93,6 +93,16 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 						return err
 					}
 					spec.WireGuard = &agentproto.WireGuardEgress{Config: cfg, Credentials: secret}
+				case "node":
+					cfg, err := networkconfig.DecodeProxyNode([]byte(raw))
+					if err != nil {
+						return err
+					}
+					secret, err := s.egressCredentials(ctx, tx, serverID, f.Config.EgressProfileID, f.Config.EgressRevision)
+					if err != nil {
+						return err
+					}
+					spec.ProxyNode = &agentproto.ProxyNodeEgress{Config: cfg, Credentials: secret}
 				default:
 					return ErrNetworkConflict
 				}

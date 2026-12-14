@@ -8,13 +8,14 @@ import (
 func TestQuickNodeChain(t *testing.T) {
 	c := newTestAPI(t)
 	c.do("POST", "/api/v1/auth/setup", map[string]any{"setup_token": testSetupToken, "username": "admin", "password": "password123"}, 200)
-	imp := c.do("POST", "/api/v1/nodes/import", map[string]any{"text": "ss://YWVzLTI1Ni1nY206cGFzcw==@vmiss.example:8388#Vmiss\nss://YWVzLTI1Ni1nY206cGFzcw==@zouter.example:8388#Zouter"}, 200)
+	imp := c.do("POST", "/api/v1/nodes/import", map[string]any{"text": "ss://YWVzLTI1Ni1nY206cGFzcw==@vmiss.example:8388#Vmiss\nss://YWVzLTI1Ni1nY206cGFzcw==@zouter.example:8388#Zouter\nss://YWVzLTI1Ni1nY206cGFzcw==@dmit.example:8388#DMIT"}, 200)
 	created := imp["created"].([]any)
-	if len(created) != 2 {
+	if len(created) != 3 {
 		t.Fatalf("import: %v", imp)
 	}
 	vmiss := created[0].(map[string]any)
 	zouter := created[1].(map[string]any)
+	dmit := created[2].(map[string]any)
 
 	out := c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": vmiss["id"], "landing_id": zouter["id"]}, 201)
 	if out["name"] != "Vmiss → Zouter" || out["source"] != "chain" || out["chain_front_name"] != "Vmiss" {
@@ -70,6 +71,19 @@ func TestQuickNodeChain(t *testing.T) {
 	if custom["name"] != "返程" {
 		t.Fatalf("custom chain name: %v", custom)
 	}
+
+	// 原地修改已有链式节点的前置节点与名称，必须保留原节点 ID。
+	updated := c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": dmit["id"], "landing_id": out["id"], "name": "  DMIT → Zouter  "}, 200)
+	if updated["id"] != out["id"] || updated["name"] != "DMIT → Zouter" || updated["chain_front_name"] != "DMIT" {
+		t.Fatalf("in-place update chain front: %v", updated)
+	}
+	// 前置与落地端点相同或嵌套链式节点均应返回 400。
+	c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": zouter["id"], "landing_id": out["id"]}, 400)
+	c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": custom["id"], "landing_id": out["id"]}, 400)
+	// 新建一条与目标冲突的链式后再原地切换，应返回 409。
+	conflictChain := c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": vmiss["id"], "landing_id": zouter["id"]}, 201)
+	c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": vmiss["id"], "landing_id": out["id"]}, 409)
+	c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": 0, "landing_id": conflictChain["id"]}, 204)
 
 	c.do("POST", "/api/v1/nodes/chain", map[string]any{"front_id": 0, "landing_id": out["id"]}, 204)
 }

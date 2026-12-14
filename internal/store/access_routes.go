@@ -45,6 +45,7 @@ type AccessRouteRequest struct {
 	SourceMode          string   `json:"source_mode"`
 	SourceCIDRs         []string `json:"source_cidrs"`
 	ExpectedImpact      string   `json:"expected_impact,omitempty"`
+	ExpectedRevision    int64    `json:"expected_revision,omitempty"`
 }
 
 type AccessRoute struct {
@@ -117,7 +118,9 @@ func (s *Store) AccessRoutes(ctx context.Context, serverID int64) ([]AccessRoute
 		return nil, err
 	}
 	for i := range out {
-		_ = s.db.QueryRowContext(ctx, `SELECT n.name,COALESCE(sv.name,'外部节点') FROM nodes n LEFT JOIN servers sv ON sv.id=n.server_id WHERE n.id=?`, out[i].Request.LandingNodeID).Scan(&out[i].LandingNodeName, &out[i].LandingServerName)
+		if out[i].Request.LandingNodeID > 0 {
+			_ = s.db.QueryRowContext(ctx, `SELECT n.name,COALESCE(sv.name,'外部节点') FROM nodes n LEFT JOIN servers sv ON sv.id=n.server_id WHERE n.id=?`, out[i].Request.LandingNodeID).Scan(&out[i].LandingNodeName, &out[i].LandingServerName)
+		}
 		out[i].EntryStatus = s.transitServerStatus(ctx, out[i].Request.EntryServerID)
 		if out[i].Request.IXServerID != 0 {
 			out[i].IXStatus = s.transitServerStatus(ctx, out[i].Request.IXServerID)
@@ -131,7 +134,11 @@ func routeHash(v any) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
-func (in AccessRouteRequest) fingerprint() string { in.ExpectedImpact = ""; return routeHash(in) }
+func (in AccessRouteRequest) fingerprint() string {
+	in.ExpectedImpact = ""
+	in.ExpectedRevision = 0
+	return routeHash(in)
+}
 func routeForward(in AccessRouteRequest, ix bool) networkconfig.Forward {
 	f := networkconfig.Forward{ListenMode: "all", ListenPort: in.EntryPort, Network: in.Network, TargetHost: in.IXHost, TargetPort: in.IXPort, SourceMode: in.SourceMode, SourceCIDRs: in.SourceCIDRs, MaxTCPConnections: 128, EgressProfileID: in.EntryEgressID, EgressRevision: in.EntryEgressRevision}
 	if in.IXServerID == 0 {
@@ -225,27 +232,37 @@ func (s *Store) routeFreePort(ctx context.Context, q querier, id int64, wanted i
 		}
 		return wanted, nil
 	}
+	if network != "tcp" && network != "udp" && network != "both" {
+		return 0, fmt.Errorf("%w: 转发传输类型须为 TCP、UDP 或两者", ErrForwardRequest)
+	}
 	config, err := s.natPortConfig(ctx, q, id)
 	if err != nil {
 		return 0, err
 	}
-	ports := []int{}
+	used, err := s.usedListenPorts(ctx, q, id)
+	if err != nil {
+		return 0, err
+	}
+	blocked, err := unavailablePortsForNetworks(ctx, q, id, natForwardNetworks(network))
+	if err != nil {
+		return 0, err
+	}
+	var ports []int
 	if config != nil {
+		pools, err := config.Pools()
+		if err != nil {
+			return 0, err
+		}
+		ports = pools[network]
+		// A public port can also be a different mapping's local entry.
+		// Match natCheckLocalPort even when the transports differ.
 		pairs, err := config.Expand()
 		if err != nil {
 			return 0, err
 		}
-		tcp, udp := map[int]bool{}, map[int]bool{}
 		for _, pair := range pairs {
-			if pair.Network == "tcp" {
-				tcp[pair.PublicPort] = true
-			} else {
-				udp[pair.PublicPort] = true
-			}
-		}
-		for _, pair := range pairs {
-			if pair.Network == "tcp" && pair.PublicPort >= 1025 && (network == "tcp" || udp[pair.PublicPort]) {
-				ports = append(ports, pair.PublicPort)
+			if pair.LocalPort != pair.PublicPort {
+				used[pair.LocalPort] = true
 			}
 		}
 	} else {
@@ -254,11 +271,7 @@ func (s *Store) routeFreePort(ctx context.Context, q querier, id int64, wanted i
 		}
 	}
 	for _, port := range ports {
-		var used bool
-		if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_listener_reservations WHERE server_id=? AND listen_port=?)`, id, port).Scan(&used); err != nil {
-			return 0, err
-		}
-		if !used {
+		if port >= 1025 && !used[port] && !blocked[port] {
 			return port, nil
 		}
 	}
@@ -270,11 +283,30 @@ func routePrivateTargetValid(f networkconfig.Forward, snapshot *agentproto.Netwo
 	return err == nil
 }
 
-func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteRequest) (AccessRoutePreview, error) {
+func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteRequest, existing *AccessRoute) (AccessRoutePreview, error) {
 	v := AccessRoutePreview{Ready: true, Checks: []NetworkReadinessCheck{}}
 	in.ExpectedImpact = ""
+	in.ExpectedRevision = 0
 	in.Name = strings.TrimSpace(in.Name)
-	if !networkconfig.ValidIdentity(in.ID) || in.Name == "" || len(in.Name) > 100 || strings.ContainsAny(in.Name, "\x00\r\n") || in.EntryServerID < 1 || in.IXServerID < 0 || in.EntryServerID == in.IXServerID || in.LandingNodeID < 1 || in.EntryServerID > 1<<53-1 || in.IXServerID > 1<<53-1 || in.LandingNodeID > 1<<53-1 {
+	if existing != nil {
+		if existing.Stage == "retired" || strings.HasPrefix(existing.Stage, "stopping_") {
+			return v, ErrNetworkConflict
+		}
+		in.ID = existing.ID
+		if in.EntryServerID != existing.Request.EntryServerID || in.IXServerID != existing.Request.IXServerID {
+			return v, fmt.Errorf("%w: 编辑组网暂不支持更换入口或中转服务器、或增减中转跳数，请停止后新建", ErrAccessRoute)
+		}
+		if (in.LandingNodeID > 0) != (existing.Request.LandingNodeID > 0) {
+			return v, fmt.Errorf("%w: 编辑组网不能在代理节点组网与纯端口转发链之间切换", ErrAccessRoute)
+		}
+		if in.EntryPort == 0 {
+			in.EntryPort = existing.Request.EntryPort
+		}
+		if in.IXServerID != 0 && in.IXPort == 0 {
+			in.IXPort = existing.Request.IXPort
+		}
+	}
+	if !networkconfig.ValidIdentity(in.ID) || in.Name == "" || len(in.Name) > 100 || strings.ContainsAny(in.Name, "\x00\r\n") || in.EntryServerID < 1 || in.IXServerID < 0 || in.EntryServerID == in.IXServerID || in.LandingNodeID < 0 || in.EntryServerID > 1<<53-1 || in.IXServerID > 1<<53-1 || in.LandingNodeID > 1<<53-1 {
 		return v, ErrAccessRoute
 	}
 	if in.IXServerID == 0 && (in.IXHost != "" || in.IXPort != 0 || in.IXEgressID != 0 || in.IXEgressRevision != 0) {
@@ -286,35 +318,49 @@ func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteReque
 	if in.SourceMode != "all" && in.SourceMode != "cidr" {
 		return v, fmt.Errorf("%w: 请明确允许的客户端来源", ErrAccessRoute)
 	}
-	n, err := s.scanNode(q.QueryRowContext(ctx, `SELECT `+nodeCols+` FROM nodes WHERE id=?`, in.LandingNodeID))
-	if err != nil {
-		return v, err
-	}
-	in.LandingProtocol = n.Protocol
-	in.LandingSourceHost = n.Server
-	host := n.Server
-	if n.Source == domain.NodeDeployed && n.ServerID != nil {
-		host, err = routeServerHost(ctx, q, *n.ServerID)
+	var err error
+	sourceHash := ""
+	if in.LandingNodeID > 0 {
+		var n domain.Node
+		n, err = s.scanNode(q.QueryRowContext(ctx, `SELECT `+nodeCols+` FROM nodes WHERE id=?`, in.LandingNodeID))
 		if err != nil {
 			return v, err
 		}
-	}
-	if in.LandingHost == "" {
-		in.LandingHost = host
-	}
-	if in.LandingPort == 0 {
-		in.LandingPort = n.Port
-	}
-	if !routeSourceValid(n, in) {
-		return v, fmt.Errorf("%w: 请选择有效的受管、导入或手动节点；UDP 传输节点需使用 TCP + UDP，目标端口须与节点一致", ErrAccessRoute)
-	}
-	if n.Network != nil && n.Network.EgressProfileID != 0 {
-		var direct bool
-		if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM egress_profiles WHERE id=? AND server_id=? AND kind='direct' AND enabled=1)`, n.Network.EgressProfileID, *n.ServerID).Scan(&direct); err != nil {
-			return v, err
+		in.LandingProtocol = n.Protocol
+		in.LandingSourceHost = n.Server
+		host := n.Server
+		if n.Source == domain.NodeDeployed && n.ServerID != nil {
+			host, err = routeServerHost(ctx, q, *n.ServerID)
+			if err != nil {
+				return v, err
+			}
 		}
-		if !direct {
-			return v, fmt.Errorf("%w: 落地节点已有隧道出口，请选择直接出网的落地节点", ErrAccessRoute)
+		if in.LandingHost == "" {
+			in.LandingHost = host
+		}
+		if in.LandingPort == 0 {
+			in.LandingPort = n.Port
+		}
+		if !routeSourceValid(n, in) {
+			return v, fmt.Errorf("%w: 请选择有效的受管、导入或手动节点；UDP 传输节点需使用 TCP + UDP，目标端口须与节点一致", ErrAccessRoute)
+		}
+		if n.Network != nil && n.Network.EgressProfileID != 0 {
+			var active bool
+			if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM egress_profiles WHERE id=? AND server_id=? AND enabled=1)`, n.Network.EgressProfileID, *n.ServerID).Scan(&active); err != nil {
+				return v, err
+			}
+			if !active {
+				return v, fmt.Errorf("%w: 落地节点绑定的出口已停用或不存在，请先恢复或更换出口", ErrAccessRoute)
+			}
+		}
+		sourceHash = routeHash(n)
+	} else {
+		// 纯端口目标组网：不绑定代理节点、不生成订阅，要求显式提供目标地址与端口。
+		in.LandingProtocol = ""
+		in.LandingSourceHost = ""
+		in.LandingHost = strings.TrimSpace(in.LandingHost)
+		if in.LandingHost == "" || in.LandingPort < 1 || in.LandingPort > 65535 {
+			return v, fmt.Errorf("%w: 纯转发组网必须填写有效的目标地址和目标端口（1–65535）", ErrAccessRoute)
 		}
 	}
 	if in.AdvertiseHost == "" {
@@ -365,11 +411,40 @@ func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteReque
 		}
 	}
 	for i, server := range routeServers(in) {
-		f := routeForward(in, i == 1)
-		if err = f.Validate(); err != nil {
+		// Persist the same canonical CIDRs and target that scanForward reads.
+		// Otherwise even an omitted source_cidrs (null vs []) prevents the
+		// first enable when reconciliation compares the two configurations.
+		raw, err := json.Marshal(routeForward(in, i == 1))
+		if err != nil {
+			return v, err
+		}
+		f, err := networkconfig.DecodeForward(raw)
+		if err != nil {
 			return v, fmt.Errorf("%w: %s", ErrAccessRoute, err)
 		}
-		p, e := s.previewPortForward(ctx, q, domain.PortForward{ServerID: server}, PortForwardRequest{Action: "create", ServerID: server, Name: in.Name, Enabled: true, Config: &f})
+		if i == 0 {
+			in.SourceCIDRs = f.SourceCIDRs
+		}
+		if i == 0 && in.IXServerID != 0 {
+			in.IXHost = f.TargetHost
+		} else {
+			in.LandingHost = f.TargetHost
+		}
+		var p NetworkReadiness
+		var e error
+		if existing != nil {
+			fid := existing.EntryForwardID
+			if i == 1 {
+				fid = existing.IXForwardID
+			}
+			curF, fe := scanForward(q.QueryRowContext(ctx, `SELECT `+forwardCols+` FROM port_forwards WHERE id=?`, fid))
+			if fe != nil {
+				return v, fe
+			}
+			p, e = s.previewPortForward(ctx, q, curF, PortForwardRequest{Action: "update", ForwardID: curF.ID, ExpectedRevision: curF.Revision, ServerID: server, Name: in.Name, Enabled: true, Config: &f})
+		} else {
+			p, e = s.previewPortForward(ctx, q, domain.PortForward{ServerID: server}, PortForwardRequest{Action: "create", ServerID: server, Name: in.Name, Enabled: true, Config: &f})
+		}
 		if e != nil {
 			return v, e
 		}
@@ -407,17 +482,145 @@ func (s *Store) routePreview(ctx context.Context, q querier, in AccessRouteReque
 	if v.IX.Impact != nil {
 		ixToken = v.IX.Impact.Token
 	}
+	var baseRev int64
+	if existing != nil {
+		baseRev = existing.Revision
+	}
 	v.Token = routeHash(struct {
 		Candidate AccessRouteRequest
 		Entry, IX string
 		Source    string
-	}{in, v.Entry.Impact.Token, ixToken, routeHash(n)})
+		BaseRev   int64
+	}{in, v.Entry.Impact.Token, ixToken, sourceHash, baseRev})
 	return v, nil
 }
 func (s *Store) PreviewAccessRoute(ctx context.Context, in AccessRouteRequest) (AccessRoutePreview, error) {
 	var v AccessRoutePreview
-	err := s.Tx(ctx, func(tx *sql.Tx) error { var e error; v, e = s.routePreview(ctx, tx, in); return e })
+	err := s.Tx(ctx, func(tx *sql.Tx) error { var e error; v, e = s.routePreview(ctx, tx, in, nil); return e })
 	return v, err
+}
+
+func (s *Store) PreviewUpdateAccessRoute(ctx context.Context, id string, in AccessRouteRequest) (AccessRoutePreview, error) {
+	var v AccessRoutePreview
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		existing, e := scanAccessRoute(tx.QueryRowContext(ctx, `SELECT `+accessRouteCols+` FROM access_routes WHERE id=?`, id))
+		if e != nil {
+			return e
+		}
+		if in.ExpectedRevision > 0 && in.ExpectedRevision != existing.Revision {
+			return ErrNetworkConflict
+		}
+		v, e = s.routePreview(ctx, tx, in, &existing)
+		return e
+	})
+	return v, err
+}
+
+func (s *Store) UpdateAccessRoute(ctx context.Context, id string, in AccessRouteRequest, audit domain.AuditEvent) (AccessRoute, error) {
+	var out AccessRoute
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		existing, e := scanAccessRoute(tx.QueryRowContext(ctx, `SELECT `+accessRouteCols+` FROM access_routes WHERE id=?`, id))
+		if e != nil {
+			return e
+		}
+		if existing.Stage == "retired" || strings.HasPrefix(existing.Stage, "stopping_") {
+			return ErrNetworkConflict
+		}
+		if in.ExpectedRevision != existing.Revision {
+			return ErrNetworkConflict
+		}
+		if !validNetworkImpactToken(in.ExpectedImpact) {
+			return ErrNetworkImpactRequired
+		}
+		v, e := s.routePreview(ctx, tx, in, &existing)
+		if e != nil {
+			return e
+		}
+		if v.Token != in.ExpectedImpact {
+			return ErrNetworkImpactChanged
+		}
+		if !v.Ready {
+			return ErrNetworkNotReady
+		}
+		candidate := v.Candidate
+		for _, sid := range routeServers(candidate) {
+			if e = networkMaintenance(ctx, tx, sid); e != nil {
+				return e
+			}
+		}
+		ef, e := scanForward(tx.QueryRowContext(ctx, `SELECT `+forwardCols+` FROM port_forwards WHERE id=?`, existing.EntryForwardID))
+		if e != nil {
+			return e
+		}
+		var xf domain.PortForward
+		if existing.IXForwardID != 0 {
+			xf, e = scanForward(tx.QueryRowContext(ctx, `SELECT `+forwardCols+` FROM port_forwards WHERE id=?`, existing.IXForwardID))
+			if e != nil {
+				return e
+			}
+		}
+		newEF := routeForward(candidate, false)
+		newXF := routeForward(candidate, true)
+		efChanged := routeHash(ef.Config) != routeHash(newEF)
+		xfChanged := existing.IXForwardID != 0 && routeHash(xf.Config) != routeHash(newXF)
+		landingChanged := existing.Request.LandingNodeID != candidate.LandingNodeID
+		reconfigure := efChanged || xfChanged || landingChanged
+
+		if reconfigure {
+			if _, e = s.updatePortForward(ctx, tx, ef.ID, ef.Revision, candidate.Name+" / 入口", false, newEF); e != nil {
+				return e
+			}
+			if existing.IXForwardID != 0 {
+				if _, e = s.updatePortForward(ctx, tx, xf.ID, xf.Revision, candidate.Name+" / 中转", xf.Enabled && !xfChanged, newXF); e != nil {
+					return e
+				}
+			}
+		} else {
+			if _, e = s.updatePortForward(ctx, tx, ef.ID, ef.Revision, candidate.Name+" / 入口", ef.Enabled, newEF); e != nil {
+				return e
+			}
+			if existing.IXForwardID != 0 {
+				if _, e = s.updatePortForward(ctx, tx, xf.ID, xf.Revision, candidate.Name+" / 中转", xf.Enabled, newXF); e != nil {
+					return e
+				}
+			}
+		}
+
+		now := fmtTime(s.Now())
+		if existing.SubscriptionID != nil && existing.Name != candidate.Name {
+			if _, e = tx.ExecContext(ctx, `UPDATE subscriptions SET name=?, updated_at=? WHERE id=?`, candidate.Name, now, *existing.SubscriptionID); e != nil {
+				return e
+			}
+		}
+
+		nextStage, nextMsg := existing.Stage, existing.Message
+		if reconfigure {
+			nextStage = "pending_landing"
+			nextMsg = "组网配置已更新，正在重新校验并按顺序下发"
+		}
+		var landingNode any
+		if candidate.LandingNodeID > 0 {
+			landingNode = candidate.LandingNodeID
+		}
+		raw, _ := json.Marshal(candidate)
+		newHash := candidate.fingerprint()
+		res, e := tx.ExecContext(ctx, `UPDATE access_routes SET name=?,request=?,request_hash=?,landing_node_id=?,stage=?,message=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?`, candidate.Name, string(raw), newHash, landingNode, nextStage, nextMsg, now, existing.ID, existing.Revision)
+		if e != nil {
+			return e
+		}
+		affected, _ := res.RowsAffected()
+		if affected == 0 {
+			return ErrNetworkConflict
+		}
+		audit.Action, audit.Target = "route.update", existing.ID
+		audit.Detail = []byte(`{}`)
+		if e = s.addAudit(ctx, tx, audit); e != nil {
+			return e
+		}
+		out, e = scanAccessRoute(tx.QueryRowContext(ctx, `SELECT `+accessRouteCols+` FROM access_routes WHERE id=?`, existing.ID))
+		return e
+	})
+	return out, err
 }
 
 func (s *Store) CreateAccessRoute(ctx context.Context, in AccessRouteRequest, audit domain.AuditEvent) (AccessRoute, error) {
@@ -438,7 +641,7 @@ func (s *Store) CreateAccessRoute(ctx context.Context, in AccessRouteRequest, au
 		if !validNetworkImpactToken(in.ExpectedImpact) {
 			return ErrNetworkImpactRequired
 		}
-		v, e := s.routePreview(ctx, tx, in)
+		v, e := s.routePreview(ctx, tx, in, nil)
 		if e != nil {
 			return e
 		}
@@ -469,17 +672,24 @@ func (s *Store) CreateAccessRoute(ctx context.Context, in AccessRouteRequest, au
 			}
 			ixServer, ixForward = in.IXServerID, xf.ID
 		}
-		token := auth.NewSubscriptionToken()
-		sub := domain.Subscription{Name: in.Name, Kind: domain.SubGenerated, Token: token, TokenHash: auth.HashToken(token), TokenHint: auth.TokenHint(token), Enabled: true, OwnerUserID: 0, NodeSelection: domain.NodeSelection{RouteIDs: []string{in.ID}}}
-		if audit.UserID != nil {
-			sub.OwnerUserID = *audit.UserID
-		}
-		if e = s.createSubscription(ctx, tx, &sub); e != nil {
-			return e
+		var landingNode, subID any
+		stageMsg := "等待转发条件确认"
+		if candidate.LandingNodeID > 0 {
+			token := auth.NewSubscriptionToken()
+			sub := domain.Subscription{Name: in.Name, Kind: domain.SubGenerated, Token: token, TokenHash: auth.HashToken(token), TokenHint: auth.TokenHint(token), Enabled: true, OwnerUserID: 0, NodeSelection: domain.NodeSelection{RouteIDs: []string{in.ID}}}
+			if audit.UserID != nil {
+				sub.OwnerUserID = *audit.UserID
+			}
+			if e = s.createSubscription(ctx, tx, &sub); e != nil {
+				return e
+			}
+			landingNode = candidate.LandingNodeID
+			subID = sub.ID
+			stageMsg = "等待落地节点及转发条件确认"
 		}
 		now := fmtTime(s.Now())
 		raw, _ := json.Marshal(candidate)
-		_, e = tx.ExecContext(ctx, `INSERT INTO access_routes(id,request_hash,name,request,entry_server_id,ix_server_id,landing_node_id,entry_forward_id,ix_forward_id,subscription_id,stage,message,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending_landing','等待落地节点及转发条件确认',?,?)`, in.ID, hash, in.Name, string(raw), in.EntryServerID, ixServer, in.LandingNodeID, ef.ID, ixForward, sub.ID, now, now)
+		_, e = tx.ExecContext(ctx, `INSERT INTO access_routes(id,request_hash,name,request,entry_server_id,ix_server_id,landing_node_id,entry_forward_id,ix_forward_id,subscription_id,stage,message,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending_landing',?,?,?)`, in.ID, hash, in.Name, string(raw), in.EntryServerID, ixServer, landingNode, ef.ID, ixForward, subID, stageMsg, now, now)
 		if e != nil {
 			return e
 		}
@@ -523,11 +733,11 @@ func (s *Store) routeSource(ctx context.Context, q querier, r AccessRoute) (doma
 		return n, false, nil
 	}
 	if n.Network != nil && n.Network.EgressProfileID != 0 {
-		var direct bool
-		if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM egress_profiles WHERE id=? AND kind='direct' AND enabled=1)`, n.Network.EgressProfileID).Scan(&direct); err != nil {
+		var active bool
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM egress_profiles WHERE id=? AND enabled=1)`, n.Network.EgressProfileID).Scan(&active); err != nil {
 			return n, false, err
 		}
-		if !direct {
+		if !active {
 			return n, false, nil
 		}
 	}
@@ -620,7 +830,11 @@ func (s *Store) ReconcileAccessRoute(ctx context.Context, id string) error {
 				return nil
 			}
 			if r.IXForwardID == 0 {
-				return s.setRouteMessage(ctx, tx, r, "retired", "已清理入口转发，落地节点保留")
+				msg := "已清理入口转发"
+				if r.Request.LandingNodeID > 0 {
+					msg = "已清理入口转发，落地节点保留"
+				}
+				return s.setRouteMessage(ctx, tx, r, "retired", msg)
 			}
 			if xe != nil && !errors.Is(xe, ErrNotFound) {
 				return xe
@@ -637,7 +851,11 @@ func (s *Store) ReconcileAccessRoute(ctx context.Context, id string) error {
 		}
 		if r.Stage == "stopping_ix" {
 			if errors.Is(xe, ErrNotFound) {
-				return s.setRouteMessage(ctx, tx, r, "retired", "已清理两段转发，落地节点保留")
+				msg := "已清理两段转发"
+				if r.Request.LandingNodeID > 0 {
+					msg = "已清理两段转发，落地节点保留"
+				}
+				return s.setRouteMessage(ctx, tx, r, "retired", msg)
 			}
 			return xe
 		}
@@ -650,15 +868,17 @@ func (s *Store) ReconcileAccessRoute(ctx context.Context, id string) error {
 		if routeHash(ef.Config) != routeHash(routeForward(r.Request, false)) || (r.IXForwardID != 0 && routeHash(xf.Config) != routeHash(routeForward(r.Request, true))) {
 			return ErrNetworkConflict
 		}
-		_, valid, err := s.routeSource(ctx, tx, r)
-		if err != nil {
-			return err
-		}
-		if !valid {
-			if err = s.routeSetEnabled(ctx, tx, ef, false); err != nil {
+		if r.Request.LandingNodeID > 0 {
+			_, valid, err := s.routeSource(ctx, tx, r)
+			if err != nil {
 				return err
 			}
-			return s.setRouteMessage(ctx, tx, r, "blocked", "落地节点未应用、已停用、端点已变化或分享失效，入口配置已关闭；请检查源节点后重新配置")
+			if !valid {
+				if err = s.routeSetEnabled(ctx, tx, ef, false); err != nil {
+					return err
+				}
+				return s.setRouteMessage(ctx, tx, r, "blocked", "落地节点未应用、已停用、端点已变化或分享失效，入口配置已关闭；请检查源节点后重新配置")
+			}
 		}
 		// Downstream is made ready before the public entry. A missing private grant
 		// parks the route here; the local authority remains the only grant issuer.
@@ -785,7 +1005,7 @@ func (s *Store) AccessRouteLanding(ctx context.Context, id string) (AccessRoute,
 		if err != nil {
 			return err
 		}
-		if r.Stage != "applied" {
+		if r.Stage != "applied" || r.Request.LandingNodeID == 0 {
 			return nil
 		}
 		forwardIDs := []int64{r.EntryForwardID}

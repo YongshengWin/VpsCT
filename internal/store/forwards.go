@@ -125,6 +125,14 @@ func validateForward(f domain.PortForward) (domain.PortForward, string, error) {
 	return f, string(b), err
 }
 
+func isForwardTransport(kind string) bool {
+	switch kind {
+	case "socks5", "ssh", "wireguard", "ss2022", "node":
+		return true
+	}
+	return false
+}
+
 func checkForwardEgress(ctx context.Context, q querier, f domain.PortForward) error {
 	if f.Config.EgressProfileID == 0 {
 		return nil
@@ -138,7 +146,7 @@ func checkForwardEgress(ctx context.Context, q querier, f domain.PortForward) er
 	if err != nil {
 		return err
 	}
-	if kind != "direct" && kind != "socks5" && kind != "ssh" && kind != "wireguard" {
+	if kind != "direct" && !isForwardTransport(kind) {
 		return errors.New("固定转发暂不支持该出口类型")
 	}
 	return nil
@@ -155,7 +163,7 @@ func markForwardTransportRequirement(ctx context.Context, q querier, f domain.Po
 	if err := q.QueryRowContext(ctx, `SELECT kind FROM egress_profiles WHERE id=? AND server_id=?`, f.Config.EgressProfileID, f.ServerID).Scan(&kind); err != nil {
 		return err
 	}
-	if kind != "socks5" && kind != "ssh" && kind != "wireguard" {
+	if !isForwardTransport(kind) {
 		return nil
 	}
 	ssh, wg := 0, 0

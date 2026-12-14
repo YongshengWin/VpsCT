@@ -112,7 +112,7 @@ func (c SOCKS5Credentials) WireGuardPublicKey() (string, error) {
 }
 
 func (c SOCKS5Credentials) ValidateWireGuard(w WireGuard) error {
-	if c.Username != "" || c.Password != "" || c.PrivateKey != "" || c.PrivateKeyPassphrase != "" {
+	if c.Username != "" || c.Password != "" || c.PrivateKey != "" || c.PrivateKeyPassphrase != "" || c.OutboundJSON != "" {
 		return errors.New("WireGuard 不能附带其他协议凭据")
 	}
 	if _, err := c.WireGuardPublicKey(); err != nil {

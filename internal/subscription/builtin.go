@@ -137,44 +137,48 @@ proxy-groups:
     type: select
     proxies: ["{{region:UNKNOWN}}"]
 rule-providers:
-  Gemini: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Gemini.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Gemini/Gemini.list" }
-  AdBlock: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Adblock4limbo.list, url: "https://limbopro.com/Adblock4limbo_surge.list" }
-  Lan: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Lan.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Lan/Lan.list" }
-  Hijacking: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Hijacking.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Hijacking/Hijacking.list" }
-  Apple: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Apple.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Apple/Apple.list" }
-  "115": { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/115.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/115/115.list" }
-  BiliBili: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/BiliBili.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/BiliBili/BiliBili.list" }
-  Google: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Google.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Google/Google.list" }
-  TikTok: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/TikTok.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/TikTok/TikTok.list" }
-  OpenAI: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/OpenAI.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/OpenAI/OpenAI.list" }
-  Claude: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Claude.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Claude/Claude.list" }
-  Twitter: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Twitter.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Twitter/Twitter.list" }
-  Telegram: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Telegram.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Telegram/Telegram.list" }
-  Instagram: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Instagram.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Instagram/Instagram.list" }
-  YouTube: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/YouTube.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/YouTube/YouTube.list" }
-  GitHub: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/GitHub.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/GitHub/GitHub.list" }
-  Spotify: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Spotify.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Spotify/Spotify.list" }
-  Microsoft: { type: http, behavior: classical, format: text, interval: 86400, path: ./rules/Microsoft.list, url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Microsoft/Microsoft.list" }
+  Gemini: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Gemini.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google-gemini.mrs" }
+  AdBlock: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/AdBlock.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ads-all.mrs" }
+  Lan: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Lan.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs" }
+  LanIP: { type: http, behavior: ipcidr, format: mrs, interval: 86400, path: ./rules/LanIP.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs" }
+  Hijacking: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Hijacking.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-httpdns-cn.mrs" }
+  Apple: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Apple.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/apple.mrs" }
+  "115": { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/115.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/115.mrs" }
+  BiliBili: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/BiliBili.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/bilibili.mrs" }
+  Google: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Google.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs" }
+  TikTok: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/TikTok.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/tiktok.mrs" }
+  OpenAI: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/OpenAI.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/openai.mrs" }
+  Claude: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Claude.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/anthropic.mrs" }
+  Twitter: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Twitter.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitter.mrs" }
+  Telegram: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Telegram.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.mrs" }
+  TelegramIP: { type: http, behavior: ipcidr, format: mrs, interval: 86400, path: ./rules/TelegramIP.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/telegram.mrs" }
+  Instagram: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Instagram.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/instagram.mrs" }
+  YouTube: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/YouTube.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.mrs" }
+  GitHub: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/GitHub.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/github.mrs" }
+  Spotify: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Spotify.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/spotify.mrs" }
+  Microsoft: { type: http, behavior: domain, format: mrs, interval: 86400, path: ./rules/Microsoft.mrs, url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/microsoft.mrs" }
 rules:
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
   - DOMAIN-SUFFIX,gov.cn,DIRECT
   - DOMAIN-SUFFIX,bing.com,⚡️ smart
   - DOMAIN-SUFFIX,v2ex.com,⚡️ smart
-  - RULE-SET,Gemini,✨ Gemini
-  - RULE-SET,AdBlock,REJECT
   - RULE-SET,Lan,DIRECT
+  - RULE-SET,LanIP,DIRECT,no-resolve
+  - RULE-SET,AdBlock,REJECT
   - RULE-SET,Hijacking,REJECT
   - RULE-SET,Apple,DIRECT
   - RULE-SET,115,DIRECT
   - RULE-SET,BiliBili,DIRECT
+  - RULE-SET,Gemini,✨ Gemini
+  - RULE-SET,YouTube,▶️ YouTube
   - RULE-SET,Google,🔍 Google
   - RULE-SET,TikTok,🎵 TikTok
   - RULE-SET,OpenAI,🤖 ChatGPT
   - RULE-SET,Claude,📮 Claude
   - RULE-SET,Twitter,🐦 Twitter
   - RULE-SET,Telegram,✈️ Telegram
+  - RULE-SET,TelegramIP,✈️ Telegram,no-resolve
   - RULE-SET,Instagram,📷 Instagram
-  - RULE-SET,YouTube,▶️ YouTube
   - RULE-SET,GitHub,🐙 GitHub
   - RULE-SET,Spotify,🎧 Spotify
   - RULE-SET,Microsoft,DIRECT
@@ -243,24 +247,27 @@ DOMAIN-SUFFIX,copilot.microsoft.com,🇺🇸 美国
 DOMAIN-SUFFIX,apple-relay.apple.com,🇺🇸 美国
 DOMAIN-SUFFIX,login.microsoftonline.com,🇺🇸 美国
 DOMAIN-SUFFIX,outlook.office.com,🇺🇸 美国
-RULE-SET,https://limbopro.com/Adblock4limbo_surge.list,REJECT
 DOMAIN-SUFFIX,v2ex.com,⚡️ smart
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Lan/Lan.list,DIRECT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Hijacking/Hijacking.list,REJECT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Apple/Apple.list,DIRECT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/115/115.list,DIRECT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/BiliBili/BiliBili.list,DIRECT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Google/Google.list,🔍 Google
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/TikTok/TikTok.list,🎵 TikTok
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/OpenAI/OpenAI.list,🤖 ChatGPT
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Claude/Claude.list,📮 Claude
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Twitter/Twitter.list,🐦 Twitter
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Telegram/Telegram.list,✈️ Telegram
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Instagram/Instagram.list,📷 Instagram
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/YouTube/YouTube.list,▶️ YouTube
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/GitHub/GitHub.list,🐙 GitHub
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Spotify/Spotify.list,🎧 Spotify
-RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Surge/Microsoft/Microsoft.list,DIRECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/private.list,DIRECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/classical/private.list,DIRECT,no-resolve
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/category-ads-all.list,REJECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/category-httpdns-cn.list,REJECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/apple.list,DIRECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/115.list,DIRECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/bilibili.list,DIRECT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/google-gemini.list,✨ Gemini
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/youtube.list,▶️ YouTube
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/google.list,🔍 Google
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/tiktok.list,🎵 TikTok
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/openai.list,🤖 ChatGPT
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/anthropic.list,📮 Claude
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/twitter.list,🐦 Twitter
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/telegram.list,✈️ Telegram
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/classical/telegram.list,✈️ Telegram,no-resolve
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/instagram.list,📷 Instagram
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/github.list,🐙 GitHub
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/spotify.list,🎧 Spotify
+RULE-SET,https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/classical/microsoft.list,DIRECT
 GEOIP,CN,DIRECT
 FINAL,🇺🇸 美国
 
@@ -318,24 +325,27 @@ const builtinSingBoxTemplate = `{
     "default_domain_resolver": "dns-local",
     "final": "🇺🇸 美国",
     "rule_set": [
-      { "tag": "geosite-private", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-private.srs", "download_detour": "direct" },
-      { "tag": "geosite-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs", "download_detour": "direct" },
-      { "tag": "geoip-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs", "download_detour": "direct" },
-      { "tag": "geosite-category-ads-all", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs", "download_detour": "direct" },
-      { "tag": "geosite-google", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-google.srs", "download_detour": "direct" },
-      { "tag": "geosite-youtube", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-youtube.srs", "download_detour": "direct" },
-      { "tag": "geosite-openai", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-openai.srs", "download_detour": "direct" },
-      { "tag": "geosite-anthropic", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-anthropic.srs", "download_detour": "direct" },
-      { "tag": "geosite-google-gemini", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-google-gemini.srs", "download_detour": "direct" },
-      { "tag": "geosite-tiktok", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-tiktok.srs", "download_detour": "direct" },
-      { "tag": "geosite-twitter", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-twitter.srs", "download_detour": "direct" },
-      { "tag": "geosite-telegram", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-telegram.srs", "download_detour": "direct" },
-      { "tag": "geosite-instagram", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-instagram.srs", "download_detour": "direct" },
-      { "tag": "geosite-github", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-github.srs", "download_detour": "direct" },
-      { "tag": "geosite-spotify", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-spotify.srs", "download_detour": "direct" },
-      { "tag": "geosite-microsoft", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-microsoft.srs", "download_detour": "direct" },
-      { "tag": "geosite-apple", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-apple.srs", "download_detour": "direct" },
-      { "tag": "geosite-bilibili", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-bilibili.srs", "download_detour": "direct" }
+      { "tag": "geosite-private", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/private.srs", "download_detour": "direct" },
+      { "tag": "geosite-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs", "download_detour": "direct" },
+      { "tag": "geoip-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs", "download_detour": "direct" },
+      { "tag": "geosite-category-ads-all", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ads-all.srs", "download_detour": "direct" },
+      { "tag": "geosite-category-httpdns-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-httpdns-cn.srs", "download_detour": "direct" },
+      { "tag": "geosite-google", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/google.srs", "download_detour": "direct" },
+      { "tag": "geosite-youtube", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/youtube.srs", "download_detour": "direct" },
+      { "tag": "geosite-openai", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/openai.srs", "download_detour": "direct" },
+      { "tag": "geosite-anthropic", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/anthropic.srs", "download_detour": "direct" },
+      { "tag": "geosite-google-gemini", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/google-gemini.srs", "download_detour": "direct" },
+      { "tag": "geosite-tiktok", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/tiktok.srs", "download_detour": "direct" },
+      { "tag": "geosite-twitter", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/twitter.srs", "download_detour": "direct" },
+      { "tag": "geosite-telegram", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/telegram.srs", "download_detour": "direct" },
+      { "tag": "geoip-telegram", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/telegram.srs", "download_detour": "direct" },
+      { "tag": "geosite-instagram", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/instagram.srs", "download_detour": "direct" },
+      { "tag": "geosite-github", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/github.srs", "download_detour": "direct" },
+      { "tag": "geosite-spotify", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/spotify.srs", "download_detour": "direct" },
+      { "tag": "geosite-microsoft", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/microsoft.srs", "download_detour": "direct" },
+      { "tag": "geosite-apple", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/apple.srs", "download_detour": "direct" },
+      { "tag": "geosite-115", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/115.srs", "download_detour": "direct" },
+      { "tag": "geosite-bilibili", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/bilibili.srs", "download_detour": "direct" }
     ],
     "rules": [
       { "action": "sniff" },
@@ -344,17 +354,17 @@ const builtinSingBoxTemplate = `{
       { "ip_is_private": true, "outbound": "direct" },
       { "domain_suffix": ["gov.cn"], "outbound": "direct" },
       { "domain_suffix": ["bing.com", "v2ex.com"], "outbound": "⚡️ smart" },
-      { "rule_set": ["geosite-category-ads-all"], "action": "reject" },
+      { "rule_set": ["geosite-category-ads-all", "geosite-category-httpdns-cn"], "action": "reject" },
       { "rule_set": ["geosite-private"], "outbound": "direct" },
-      { "rule_set": ["geosite-apple", "geosite-bilibili", "geosite-microsoft"], "outbound": "direct" },
-      { "rule_set": ["geosite-google"], "outbound": "🔍 Google" },
+      { "rule_set": ["geosite-apple", "geosite-115", "geosite-bilibili", "geosite-microsoft"], "outbound": "direct" },
+      { "rule_set": ["geosite-google-gemini"], "outbound": "✨ Gemini" },
       { "rule_set": ["geosite-youtube"], "outbound": "▶️ YouTube" },
+      { "rule_set": ["geosite-google"], "outbound": "🔍 Google" },
       { "rule_set": ["geosite-openai"], "outbound": "🤖 ChatGPT" },
       { "rule_set": ["geosite-anthropic"], "outbound": "📮 Claude" },
-      { "rule_set": ["geosite-google-gemini"], "outbound": "✨ Gemini" },
       { "rule_set": ["geosite-tiktok"], "outbound": "🎵 TikTok" },
       { "rule_set": ["geosite-twitter"], "outbound": "🐦 Twitter" },
-      { "rule_set": ["geosite-telegram"], "outbound": "✈️ Telegram" },
+      { "rule_set": ["geosite-telegram", "geoip-telegram"], "outbound": "✈️ Telegram" },
       { "rule_set": ["geosite-instagram"], "outbound": "📷 Instagram" },
       { "rule_set": ["geosite-github"], "outbound": "🐙 GitHub" },
       { "rule_set": ["geosite-spotify"], "outbound": "🎧 Spotify" },
@@ -444,30 +454,32 @@ func BuiltinPresets() []domain.ProxyGroupPreset {
 				"DOMAIN-SUFFIX,gov.cn,DIRECT",
 				"DOMAIN-SUFFIX,bing.com,⚡️ smart",
 				"DOMAIN-SUFFIX,v2ex.com,⚡️ smart",
-				"RULE-SET,Gemini,✨ Gemini",
-				"RULE-SET,AdBlock,REJECT",
 				"RULE-SET,Lan,DIRECT",
+				"RULE-SET,LanIP,DIRECT,no-resolve",
+				"RULE-SET,AdBlock,REJECT",
 				"RULE-SET,Hijacking,REJECT",
 				"RULE-SET,Apple,DIRECT",
 				"RULE-SET,115,DIRECT",
 				"RULE-SET,BiliBili,DIRECT",
+				"RULE-SET,Gemini,✨ Gemini",
+				"RULE-SET,YouTube,▶️ YouTube",
 				"RULE-SET,Google,🔍 Google",
 				"RULE-SET,TikTok,🎵 TikTok",
 				"RULE-SET,OpenAI,🤖 ChatGPT",
 				"RULE-SET,Claude,📮 Claude",
 				"RULE-SET,Twitter,🐦 Twitter",
 				"RULE-SET,Telegram,✈️ Telegram",
+				"RULE-SET,TelegramIP,✈️ Telegram,no-resolve",
 				"RULE-SET,Instagram,📷 Instagram",
-				"RULE-SET,YouTube,▶️ YouTube",
 				"RULE-SET,GitHub,🐙 GitHub",
 				"RULE-SET,Spotify,🎧 Spotify",
 				"RULE-SET,Microsoft,DIRECT",
 				"GEOSITE,category-ads-all,REJECT",
-				"GEOSITE,google,🔍 Google",
+				"GEOSITE,google-gemini,✨ Gemini",
 				"GEOSITE,youtube,▶️ YouTube",
+				"GEOSITE,google,🔍 Google",
 				"GEOSITE,openai,🤖 ChatGPT",
 				"GEOSITE,anthropic,📮 Claude",
-				"GEOSITE,google-gemini,✨ Gemini",
 				"GEOSITE,tiktok,🎵 TikTok",
 				"GEOSITE,twitter,🐦 Twitter",
 				"GEOSITE,telegram,✈️ Telegram",

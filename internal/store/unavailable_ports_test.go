@@ -2,11 +2,14 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"ctlvps/internal/agentproto"
 	"ctlvps/internal/domain"
 )
 
@@ -149,5 +152,67 @@ func TestUnavailablePortCapacityAllowsUpdatesAndServerDeleteCleansRecords(t *tes
 	records, err := s.UnavailablePorts(ctx, server.ID)
 	if err != nil || len(records) != 0 {
 		t.Fatal("server records not cleaned", len(records), err)
+	}
+}
+
+func TestBlockedAllocationPortsAndAgentPortConflicts(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	server := domain.Server{Name: "alloc-filter", PublicHost: "198.51.100.11", Enabled: true, CoreMode: domain.CoreModeStable}
+	if err := s.CreateServer(ctx, &server); err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range []UnavailablePort{
+		{ServerID: server.ID, Port: 25001, Transport: "tcp", Reason: "tcp blocked"},
+		{ServerID: server.ID, Port: 25002, Transport: "udp", Reason: "udp blocked"},
+		{ServerID: server.ID, Port: 25003, Transport: "both", Reason: "both blocked"},
+	} {
+		if _, err := s.SaveUnavailablePort(ctx, rec, domain.AuditEvent{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tcpBlocked, err := s.BlockedAllocationPorts(ctx, server.ID, "vless", nil)
+	if err != nil || !tcpBlocked[25001] || tcpBlocked[25002] || !tcpBlocked[25003] {
+		t.Fatalf("unexpected TCP blocked ports: %+v err=%v", tcpBlocked, err)
+	}
+	udpBlocked, err := s.BlockedAllocationPorts(ctx, server.ID, "hysteria2", nil)
+	if err != nil || udpBlocked[25001] || !udpBlocked[25002] || !udpBlocked[25003] {
+		t.Fatalf("unexpected UDP blocked ports: %+v err=%v", udpBlocked, err)
+	}
+	bothBlocked, err := s.BlockedAllocationPorts(ctx, server.ID, "ss", map[string]any{"network": "both"})
+	if err != nil || !bothBlocked[25001] || !bothBlocked[25002] || !bothBlocked[25003] {
+		t.Fatalf("unexpected SS both blocked ports: %+v err=%v", bothBlocked, err)
+	}
+
+	ds := agentproto.DesiredState{
+		Revision: 1,
+		ServerID: server.ID,
+		Nodes: []agentproto.NodeSpec{
+			{NodeID: 1, Protocol: "vless", ListenPort: 26001},
+			{NodeID: 2, Protocol: "vless", ListenPort: 26002, Blocked: true},
+		},
+	}
+	ds.Hash = agentproto.ContentHash(&ds)
+	payload, _ := json.Marshal(ds)
+	if _, err := s.CreateDesiredState(ctx, server.ID, payload, ds.Hash); err != nil {
+		t.Fatal(err)
+	}
+	err = s.RecordAgentPortConflicts(ctx, server.ID, 1, ds.Hash, []agentproto.PortConflict{
+		{Port: 26001, Transport: "tcp"},
+		{Port: 26002, Transport: "tcp"},
+		{Port: 26999, Transport: "tcp"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.UnavailablePort(ctx, server.ID, 26001)
+	if err != nil || saved.Transport != "tcp" || !strings.Contains(saved.Reason, "agent 自动记录") {
+		t.Fatalf("expected auto-recorded conflict port 26001, got %+v err=%v", saved, err)
+	}
+	if _, err := s.UnavailablePort(ctx, server.ID, 26002); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("blocked node port should not be recorded: %v", err)
+	}
+	if _, err := s.UnavailablePort(ctx, server.ID, 26999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("forged port should not be recorded: %v", err)
 	}
 }

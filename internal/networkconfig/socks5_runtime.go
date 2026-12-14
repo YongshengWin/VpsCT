@@ -47,7 +47,7 @@ func (r ResolvedSOCKS5) WithoutDNSLifetime() ResolvedSOCKS5 {
 }
 
 func (r ResolvedSOCKS5) Validate() error {
-	if r.Purpose != "" && r.Purpose != "ssh" && r.Purpose != "wireguard" && r.Purpose != "ss2022" || r.Purpose == "ssh" && r.UDP || (r.Purpose == "wireguard" || r.Purpose == "ss2022") && !r.UDP {
+	if r.Purpose != "" && r.Purpose != "ssh" && r.Purpose != "wireguard" && r.Purpose != "ss2022" && r.Purpose != "node" && r.Purpose != "node_udp" || r.Purpose == "ssh" && r.UDP || (r.Purpose == "wireguard" || r.Purpose == "ss2022" || r.Purpose == "node_udp") && !r.UDP {
 		return errors.New("传输端点用途无效")
 	}
 	if err := r.validateDNS(); err != nil {
@@ -76,7 +76,7 @@ func (r ResolvedSOCKS5) Validate() error {
 				}
 				tcp = true
 			} else {
-				if !r.UDP || (r.Purpose == "wireguard" || r.Purpose == "ss2022") && (grant.Port != r.Port || grant.PortEnd != 0) {
+				if !r.UDP || (r.Purpose == "wireguard" || r.Purpose == "ss2022" || r.Purpose == "node" || r.Purpose == "node_udp") && (grant.Port != r.Port || grant.PortEnd != 0) {
 					return errors.New("仅 TCP 端点不能携带 UDP 授权")
 				}
 				udp = true
@@ -114,7 +114,7 @@ func (r ResolvedSOCKS5) WithTransportGrants(nodeID, profileID int64, grants []Tr
 	if NeedsTransportGrant(ip) {
 		for _, grant := range TransportGrantsFor(grants, nodeID, profileID) {
 			port := r.Port
-			if grant.Network == "udp" && r.Purpose != "wireguard" && r.Purpose != "ss2022" {
+			if grant.Network == "udp" && r.Purpose != "wireguard" && r.Purpose != "ss2022" && r.Purpose != "node" && r.Purpose != "node_udp" {
 				port = grant.Port
 			}
 			if (grant.Network == "tcp" && r.TCPAllowed() || grant.Network == "udp" && r.UDP) && grant.Matches(nodeID, profileID, r.TransportPurpose(), grant.Network, ip, port) {
@@ -125,10 +125,10 @@ func (r ResolvedSOCKS5) WithTransportGrants(nodeID, profileID int64, grants []Tr
 	return r, r.Validate()
 }
 
-func (r ResolvedSOCKS5) TCPAllowed() bool { return r.Purpose != "wireguard" }
+func (r ResolvedSOCKS5) TCPAllowed() bool { return r.Purpose != "wireguard" && r.Purpose != "node_udp" }
 
 func (r ResolvedSOCKS5) TransportPurpose() string {
-	if r.Purpose == "ssh" || r.Purpose == "wireguard" || r.Purpose == "ss2022" {
+	if r.Purpose == "ssh" || r.Purpose == "wireguard" || r.Purpose == "ss2022" || r.Purpose == "node" || r.Purpose == "node_udp" {
 		return r.Purpose
 	}
 	return "socks5"
@@ -175,7 +175,7 @@ func (r ResolvedSOCKS5) UDPPorts() []TransportPortRange {
 	if !r.UDP || r.Validate() != nil {
 		return nil
 	}
-	if r.Purpose == "wireguard" || r.Purpose == "ss2022" {
+	if r.Purpose == "wireguard" || r.Purpose == "ss2022" || r.Purpose == "node" || r.Purpose == "node_udp" {
 		return []TransportPortRange{{r.Port, r.Port}}
 	}
 	if len(r.TransportGrants) == 0 {

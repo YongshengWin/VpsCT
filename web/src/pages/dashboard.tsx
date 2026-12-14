@@ -72,16 +72,18 @@ function ServerRow({ s }: { s: Server }) {
   const meta = [s.region, `${s.node_count} 节点`, online && s.metrics ? `CPU ${s.metrics.cpu_percent.toFixed(0)}% · 内存 ${memPct.toFixed(0)}%` : null].filter(Boolean).join(" · ");
   const usage = trafficUsage(s.usage, s.quota_billing, { quota: s.quota_bytes });
   return (
-    <Link to={`/servers/${s.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-accent/50">
-      <span
-        className={cn("h-2 w-2 shrink-0 rounded-full", online ? "bg-emerald-500" : s.agent_status === "offline" ? "bg-rose-500" : "bg-muted-foreground/40")}
-        title={online ? "在线" : s.agent_status === "offline" ? "离线" : "未连接"}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="wrap-break-word text-sm font-semibold">{s.name}</p>
-        <p className="wrap-break-word text-xs text-muted-foreground">{meta}</p>
+    <Link to={`/servers/${s.id}`} className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-accent/50 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+        <span
+          className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full sm:mt-0", online ? "bg-emerald-500" : s.agent_status === "offline" ? "bg-rose-500" : "bg-muted-foreground/40")}
+          title={online ? "在线" : s.agent_status === "offline" ? "离线" : "未连接"}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="wrap-break-word text-sm font-semibold">{s.name}</p>
+          <p className="wrap-break-word text-xs text-muted-foreground">{meta}</p>
+        </div>
       </div>
-      <div className="w-44 shrink-0 text-right">
+      <div className="pl-4.5 sm:w-44 sm:shrink-0 sm:pl-0 sm:text-right">
         <p className="text-xs font-medium tabular-nums">本期采集 {fmtBytes(usage.total)}</p>
         <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">入站 {fmtBytes(usage.inbound)} · 出站 {fmtBytes(usage.outbound)}</p>
         {s.quota_bytes > 0 && (

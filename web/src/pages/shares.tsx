@@ -13,7 +13,7 @@ import { TrafficBars } from "@/components/charts";
 import { TrafficIO } from "@/components/traffic-ways";
 import { BILLING_OPTIONS, billingLabel, billingMode, trafficUsage, trafficPeriodDate, validGiB, type BillingMode } from "@/lib/traffic-billing";
 import { SubscriptionLinks } from "@/pages/subscriptions";
-import { NodeRow, NodeDetailDialog } from "@/pages/nodes";
+import { NodeCard, NodeRow, NodeDetailDialog } from "@/pages/nodes";
 import { PersonalTemplates } from "@/components/personal-templates";
 
 export function StatusBadge({ s }: { s: ShareStatus }) {
@@ -423,10 +423,17 @@ export function ShareDetailPage() {
           <CardHeader><CardTitle>专属节点（{s.nodes?.length ?? 0}）</CardTitle></CardHeader>
           <CardContent>
             {!s.nodes?.length ? <p className="text-sm text-muted-foreground">无</p> : (
-              <Table>
-                <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>归属</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
-                <tbody>{s.nodes.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setNodeDetail(n)} />)}</tbody>
-              </Table>
+              <>
+                <div className="space-y-2.5 md:hidden">
+                  {s.nodes.map((n) => <NodeCard key={n.id} n={n} onOpen={() => setNodeDetail(n)} />)}
+                </div>
+                <div className="hidden md:block">
+                  <Table>
+                    <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>归属</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
+                    <tbody>{s.nodes.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setNodeDetail(n)} />)}</tbody>
+                  </Table>
+                </div>
+              </>
             )}
             {!!s.nodes?.length && <div className="mt-4 space-y-2">
               <p className="text-sm font-medium">节点额度与已计量用量</p>

@@ -731,7 +731,12 @@ func (a *API) deployNode(w http.ResponseWriter, r *http.Request) error {
 		return natAPIError(err)
 	}
 	if port == 0 {
-		port, err = provision.AllocateNodePort(used, nat, in.Protocol, map[string]any{"transport": in.MieruTransport, "network": in.SSNetwork})
+		allocParams := map[string]any{"transport": in.MieruTransport, "network": in.SSNetwork}
+		blocked, err := a.Store.BlockedAllocationPorts(r.Context(), id, in.Protocol, allocParams)
+		if err != nil {
+			return httpx.BadRequest(err.Error())
+		}
+		port, err = provision.AllocateNodePort(blocked, nat, in.Protocol, allocParams)
 		if err != nil {
 			return httpx.BadRequest(err.Error())
 		}

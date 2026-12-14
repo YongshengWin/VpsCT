@@ -623,7 +623,7 @@ const (
 // DeployableProtocols lists what ctlvps can create on a managed VPS.
 var DeployableProtocols = []string{
 	ProtocolVLESS, ProtocolAnyTLS, ProtocolHysteria2, ProtocolTUIC,
-	ProtocolTrojan, ProtocolShadowsocks, ProtocolSnell, ProtocolMieru, ProtocolWireGuard,
+	ProtocolTrojan, ProtocolShadowsocks, ProtocolSocks5, ProtocolSnell, ProtocolMieru, ProtocolWireGuard,
 }
 
 // CoreFor returns the core that serves protocol p. Snell is only implemented

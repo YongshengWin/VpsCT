@@ -182,7 +182,12 @@ func (a *API) checkIPv6Deployment(ctx context.Context, server domain.Server, in 
 	}
 	port := in.Port
 	if port == 0 {
-		port, err = provision.AllocateNodePort(used, nil, in.Protocol, nil)
+		allocParams := map[string]any{"transport": in.MieruTransport, "network": in.SSNetwork}
+		blocked, err := a.Store.BlockedAllocationPorts(ctx, server.ID, in.Protocol, allocParams)
+		if err != nil {
+			return node, preview, httpx.BadRequest(err.Error())
+		}
+		port, err = provision.AllocateNodePort(blocked, nil, in.Protocol, allocParams)
 		if err != nil {
 			return node, preview, httpx.BadRequest(err.Error())
 		}

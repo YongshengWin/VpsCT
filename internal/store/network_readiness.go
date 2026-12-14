@@ -31,6 +31,7 @@ type NetworkReadinessCheck struct {
 type NetworkReadiness struct {
 	Network                 *networkconfig.Node     `json:"network,omitempty"`
 	UnavailablePort         *UnavailablePort        `json:"unavailable_port,omitempty"`
+	ResolvedListenPort      int                     `json:"resolved_listen_port,omitempty"`
 	IPv6IngressVersion      int                     `json:"ipv6_ingress_version,omitempty"`
 	ProxyInboundVersion     int                     `json:"proxy_inbound_version,omitempty"`
 	ForwardUDPVersion       int                     `json:"forward_udp_version,omitempty"`
@@ -61,11 +62,30 @@ func (r *NetworkReadiness) check(code string, ready bool, message string) {
 }
 
 type networkReadinessState struct {
-	view          NetworkReadiness
-	server        domain.Server
-	inventory     *agentproto.NetworkSnapshot
-	grants        []networkconfig.TransportGrant
-	forwardGrants []networkconfig.ForwardGrant
+	view              NetworkReadiness
+	canInstallSingBox bool
+	server            domain.Server
+	inventory         *agentproto.NetworkSnapshot
+	grants            []networkconfig.TransportGrant
+	forwardGrants     []networkconfig.ForwardGrant
+}
+
+// Only a new listener can bootstrap sing-box. Keep the default admission for
+// capabilities, existing node bindings and the entry side of a transit strict.
+func (state *networkReadinessState) allowFirstSingBoxInstall() {
+	if !state.canInstallSingBox {
+		return
+	}
+	v := &state.view
+	v.Ready = true
+	for i := range v.Checks {
+		c := &v.Checks[i]
+		if c.Code == "installed_core" {
+			c.Ready = true
+			c.Message = "服务器尚未安装 sing-box，提交后将首次自动安装锁定版本 " + v.PinnedCoreVersion
+		}
+		v.Ready = v.Ready && c.Ready
+	}
 }
 
 func (s *Store) networkReadiness(ctx context.Context, q querier, serverID int64) (networkReadinessState, error) {
@@ -177,7 +197,8 @@ func (s *Store) networkReadinessForCore(ctx context.Context, q querier, serverID
 	if v.PinnedCoreVersion == "" {
 		v.PinnedCoreVersion = fallback
 	}
-	v.check("pinned_core", agentproto.NetworkBindingSupported(string(coreKind), v.PinnedCoreVersion), "所选内核版本必须支持网络绑定")
+	pinnedReady := agentproto.NetworkBindingSupported(string(coreKind), v.PinnedCoreVersion)
+	v.check("pinned_core", pinnedReady, "所选内核版本必须支持网络绑定")
 	var installed, seenCore bool
 	for _, core := range diag.Cores {
 		if core.Name == agentproto.CoreVersionKey(string(coreKind)) {
@@ -185,11 +206,15 @@ func (s *Store) networkReadinessForCore(ctx context.Context, q querier, serverID
 			// favorable result from a malformed diagnostic payload.
 			if seenCore {
 				installed = false
+				state.canInstallSingBox = false
 				break
 			}
 			seenCore = true
 			v.InstalledCoreVersion = strings.TrimPrefix(strings.TrimSpace(core.Version), "v")
 			installed = core.Installed && v.InstalledCoreVersion != "" && v.InstalledCoreVersion == v.PinnedCoreVersion
+			// A missing status or an installed binary with no readable version
+			// is not evidence that a first installation is safe.
+			state.canInstallSingBox = coreKind == domain.CoreSingBox && diagnosticsValid && pinnedReady && !core.Installed && core.Version == ""
 		}
 	}
 	v.check("installed_core", installed, "已安装内核必须与锁定的支持版本一致；不会因选择网络功能自动升级")
@@ -284,7 +309,7 @@ func (s *Store) previewNodeNetworkForEgress(ctx context.Context, q querier, n do
 				return *v, err
 			}
 			direct = &cfg
-		case "socks5", "ssh", "wireguard", "ss2022":
+		case "socks5", "ssh", "wireguard", "ss2022", "node":
 			v.check("transport_inbound", agentproto.SOCKS5BindingSupported(spec, v.PinnedCoreVersion), "所选入口需支持 sing-box 出口绑定")
 			if !agentproto.LegacyProxyInbound(spec) {
 				v.check("proxy_inbound_agent", v.ProxyInboundVersion == agentproto.NetworkProxyInboundVersion, "请先升级入口 agent，以支持 VLESS 等代理节点绑定中转出口")
@@ -314,6 +339,10 @@ func (s *Store) previewNodeNetworkForEgress(ctx context.Context, q querier, n do
 				var ss networkconfig.SS2022
 				ss, err = networkconfig.DecodeSS2022([]byte(raw))
 				cfg = ss.Transport()
+			} else if p.Kind == "node" {
+				var pn networkconfig.ProxyNode
+				pn, err = networkconfig.DecodeProxyNode([]byte(raw))
+				cfg = pn.Transport()
 			} else {
 				cfg, err = networkconfig.DecodeSOCKS5([]byte(raw))
 			}

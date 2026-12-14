@@ -76,20 +76,64 @@ export function ServerNetwork({ server }: { server: Server }) {
       <div className="mt-4 space-y-4">
         <p className="text-xs text-muted-foreground">隧道、网桥和物理网卡可能记录同一批流量，不能直接相加。</p>
         <Switch checked={showAll} onChange={setShowAll} label="显示回环、网桥和 veth 接口" />
-        {!items.length ? <Empty title="暂无网卡" description={allItems.length ? "打开上方开关查看其他接口。" : "等待下一次采集。"} /> : <Table className="min-w-[840px]">
-        <thead><tr className="border-b"><Th>网卡</Th><Th>状态 / 路由</Th><Th>本机地址</Th><Th>接收 / 发送速率</Th><Th>设备累计接收 / 发送</Th></tr></thead>
-        <tbody>{items.map((item) => {
-          const n = item.interface;
-          const current = fresh && observed.has(n.id) && snapshot.status !== "error" && item.present;
-          return <Tr key={item.id}>
-            <Td><div className="font-medium">{n.name}</div><div className="text-xs text-muted-foreground">{kinds[n.kind] ?? n.kind} · MTU {n.mtu}</div><div className="text-xs text-muted-foreground">{n.mac || "无 MAC"}</div></Td>
-            <Td><div className="flex flex-wrap gap-1"><Badge variant={!current ? "secondary" : n.up && n.carrier ? "success" : "warning"}>{!item.present ? "已消失" : !current ? "历史状态" : !n.up ? "已关闭" : n.carrier ? "链路正常" : "无载波"}</Badge>{n.default_ipv4 && <Badge variant="outline">IPv4 默认</Badge>}{n.default_ipv6 && <Badge variant="outline">IPv6 默认</Badge>}</div>{n.master_index ? <div className="mt-1 text-xs text-muted-foreground">上级接口 #{n.master_index}</div> : null}</Td>
-            <Td><div className="max-w-xs font-mono text-xs">{n.addresses?.length ? n.addresses.map((ip) => <div className="whitespace-nowrap" key={ip}>{ip}</div>) : "无地址"}</div></Td>
-            <Td><div>{current && n.rate_valid ? fmtRate(n.rx_rate) : "—"}</div><div>{current && n.rate_valid ? fmtRate(n.tx_rate) : "—"}</div></Td>
-            <Td><div>{n.counters_valid ? fmtBytes(n.rx) : "—"}</div><div>{n.counters_valid ? fmtBytes(n.tx) : "—"}</div>{!current && <div className="text-xs text-muted-foreground">最后出现 {fmtAgo(item.last_seen_at)}</div>}</Td>
-          </Tr>;
-        })}</tbody>
-        </Table>}
+        {!items.length ? <Empty title="暂无网卡" description={allItems.length ? "打开上方开关查看其他接口。" : "等待下一次采集。"} /> : (
+          <>
+            <div className="space-y-2.5 md:hidden">
+              {items.map((item) => {
+                const n = item.interface;
+                const current = fresh && observed.has(n.id) && snapshot.status !== "error" && item.present;
+                return (
+                  <div key={item.id} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold">{n.name}</p>
+                        <p className="text-muted-foreground">{kinds[n.kind] ?? n.kind} · MTU {n.mtu} · {n.mac || "无 MAC"}</p>
+                      </div>
+                      <Badge variant={!current ? "secondary" : n.up && n.carrier ? "success" : "warning"}>
+                        {!item.present ? "已消失" : !current ? "历史状态" : !n.up ? "已关闭" : n.carrier ? "链路正常" : "无载波"}
+                      </Badge>
+                    </div>
+                    {(n.default_ipv4 || n.default_ipv6) && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {n.default_ipv4 && <Badge variant="outline">IPv4 默认</Badge>}
+                        {n.default_ipv6 && <Badge variant="outline">IPv6 默认</Badge>}
+                      </div>
+                    )}
+                    <div className="mono mt-2 space-y-0.5 break-all text-[11px] text-muted-foreground">
+                      {n.addresses?.length ? n.addresses.map((ip) => <div key={ip}>{ip}</div>) : "无地址"}
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border/60 pt-2 text-[11px]">
+                      <div>
+                        <span className="text-muted-foreground">速率：</span>
+                        <span>{current && n.rate_valid ? `↓${fmtRate(n.rx_rate)} ↑${fmtRate(n.tx_rate)}` : "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">累计：</span>
+                        <span>{n.counters_valid ? `↓${fmtBytes(n.rx)} ↑${fmtBytes(n.tx)}` : "—"}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block">
+              <Table className="min-w-[840px]">
+                <thead><tr className="border-b"><Th>网卡</Th><Th>状态 / 路由</Th><Th>本机地址</Th><Th>接收 / 发送速率</Th><Th>设备累计接收 / 发送</Th></tr></thead>
+                <tbody>{items.map((item) => {
+                  const n = item.interface;
+                  const current = fresh && observed.has(n.id) && snapshot.status !== "error" && item.present;
+                  return <Tr key={item.id}>
+                    <Td><div className="font-medium">{n.name}</div><div className="text-xs text-muted-foreground">{kinds[n.kind] ?? n.kind} · MTU {n.mtu}</div><div className="text-xs text-muted-foreground">{n.mac || "无 MAC"}</div></Td>
+                    <Td><div className="flex flex-wrap gap-1"><Badge variant={!current ? "secondary" : n.up && n.carrier ? "success" : "warning"}>{!item.present ? "已消失" : !current ? "历史状态" : !n.up ? "已关闭" : n.carrier ? "链路正常" : "无载波"}</Badge>{n.default_ipv4 && <Badge variant="outline">IPv4 默认</Badge>}{n.default_ipv6 && <Badge variant="outline">IPv6 默认</Badge>}</div>{n.master_index ? <div className="mt-1 text-xs text-muted-foreground">上级接口 #{n.master_index}</div> : null}</Td>
+                    <Td><div className="max-w-xs font-mono text-xs">{n.addresses?.length ? n.addresses.map((ip) => <div className="whitespace-nowrap" key={ip}>{ip}</div>) : "无地址"}</div></Td>
+                    <Td><div>{current && n.rate_valid ? fmtRate(n.rx_rate) : "—"}</div><div>{current && n.rate_valid ? fmtRate(n.tx_rate) : "—"}</div></Td>
+                    <Td><div>{n.counters_valid ? fmtBytes(n.rx) : "—"}</div><div>{n.counters_valid ? fmtBytes(n.tx) : "—"}</div>{!current && <div className="text-xs text-muted-foreground">最后出现 {fmtAgo(item.last_seen_at)}</div>}</Td>
+                  </Tr>;
+                })}</tbody>
+              </Table>
+            </div>
+          </>
+        )}
       </div>
     </details>
   </div>;

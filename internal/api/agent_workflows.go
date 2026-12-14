@@ -22,8 +22,8 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		return agentWorkflowStep{Purpose: purpose, Method: method, Path: path}
 	}
 	items := []agentWorkflow{
-		{ID: "unavailable_ports", Title: "人工记录不可用端口", Steps: []agentWorkflowStep{step("读取服务器端口记录", "GET", "/api/v1/servers/{id}/unavailable-ports"), step("记录端口及适用网络", "PUT", "/api/v1/servers/{id}/unavailable-ports/{port}"), step("按服务器和端口核对保存结果", "GET", "/api/v1/servers/{id}/unavailable-ports/{port}"), step("恢复后移除人工记录", "DELETE", "/api/v1/servers/{id}/unavailable-ports/{port}")}, Completion: "PUT 200 后 GET 同一端口核对 transport/network/reason。记录不改变节点状态，不是自动探测结论。换端口预览的 unavailable_port 为匹配目标端口的人工提醒。", Recovery: "断连先 GET 同一服务器和端口，完整 PUT 可重放；DELETE 可重放，删除后 GET 为 404。512 条上限时先移除过期记录。"},
-		{ID: "node_port", Title: "已有节点更换端口", Steps: []agentWorkflowStep{step("读取节点网络版本、监听端口和原有策略", "GET", "/api/v1/nodes/{id}"), step("保留 network，附 listen_port 预览实际影响", "POST", "/api/v1/nodes/{id}/network/preview"), step("提交固定编号、版本及影响凭证", "PUT", "/api/v1/nodes/{id}/network"), step("核对应用结果", "GET", "/api/v1/network/operations/{op}")}, Completion: "status=applied；表示服务器已确认新端口配置，不代表用户本地可达。", Recovery: "超时先查原操作；同一编号及完整请求可重放。apply_failed 按 retry_revision 重试；端口冲突重新预览，不删除重建节点。"},
+		{ID: "unavailable_ports", Title: "不可用端口黑名单管理", Steps: []agentWorkflowStep{step("读取服务器不可用端口黑名单", "GET", "/api/v1/servers/{id}/unavailable-ports"), step("补充或更新不可用端口记录", "PUT", "/api/v1/servers/{id}/unavailable-ports/{port}"), step("按服务器和端口核对保存结果", "GET", "/api/v1/servers/{id}/unavailable-ports/{port}"), step("端口恢复后从黑名单移除", "DELETE", "/api/v1/servers/{id}/unavailable-ports/{port}")}, Completion: "黑名单包含换端口顺手记录、agent 检测到本机外部进程占用自动记录及手动记录。部署节点、创建分享和随机换端口会自动避开匹配传输的黑名单端口；PUT 200 后 GET 核对。", Recovery: "断连先 GET 同一服务器和端口，完整 PUT 可重放；DELETE 可重放，删除后 GET 为 404。"},
+		{ID: "node_port", Title: "已有节点快捷更换端口", Steps: []agentWorkflowStep{step("读取节点当前监听端口和 network_revision", "GET", "/api/v1/nodes/{id}"), step("按需预览一个避开黑名单的随机可用端口", "GET", "/api/v1/nodes/{id}/port-candidate"), step("提交固定 operation_id、expected_revision、目标或随机端口（port=0）及 mark_old_unavailable", "POST", "/api/v1/nodes/{id}/port"), step("核对应用结果", "GET", "/api/v1/network/operations/{op}")}, Completion: "返回的 operation 达到 status=applied；适用于全部受管部署协议，保留凭据、流量和原有网络策略，mark_old_unavailable=true 时原端口已进入黑名单。", Recovery: "超时先查 GET /api/v1/network/operations/{op}，或用同一 operation_id 与相同请求重放 POST /api/v1/nodes/{id}/port；apply_failed 按 retry_revision 重试，不删除重建节点。"},
 		{ID: "node_ingress_policy", Title: "限制节点入口来源", Steps: []agentWorkflowStep{step("读取受管节点的 network 和当前版本", "GET", "/api/v1/nodes/{id}"), step("读取当前数据源可用的国家清单（选择国家前必须先配置地址库）", "GET", "/api/v1/geoip/countries"), step("在 network.ingress 中设置 relay_only 或 deny_countries 并预览", "POST", "/api/v1/nodes/{id}/network/preview"), step("提交预览返回的完整 network 与 impact.token", "PUT", "/api/v1/nodes/{id}/network"), step("核对 agent 已应用的 network operation", "GET", "/api/v1/network/operations/{op}"), step("需要更新地区库时显式刷新并再次核对", "POST", "/api/v1/geoip/refresh")}, Completion: "网络操作 status=applied；relay_only 表示仅指定中转出口 CIDR 可进入，deny_countries 表示按固定 GeoIP 地址集合拒绝实际源地址。", Recovery: "超时先查询原 operation_id；GeoIP 更新失败继续使用上一份已验证集合，不把地区未知当成策略已应用。地区判断不能识别被中转隐藏的原始客户端。"},
 		{ID: "server_enrollment", Title: "接入 VPS", Steps: []agentWorkflowStep{
 			step("复用已有服务器，避免重复创建", "GET", "/api/v1/servers"),
@@ -52,19 +52,33 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		{ID: "node_exit_region", Title: "设置节点的实际出口地区", Steps: []agentWorkflowStep{
 			step("读取节点", "GET", "/api/v1/nodes/{id}"), step("设置或清空经核实的出口地区", "PUT", "/api/v1/nodes/{id}/exit-region"), step("核对保存的地区", "GET", "/api/v1/nodes/{id}"),
 		}, Completion: "节点 exit_region 与请求一致；只影响 Mihomo 地区分组，客户端需更新订阅。链式或转发线路应设置落地节点。", Recovery: "超时先读取节点确认，PUT 同一地区可重放；未核实的出口留空。"},
+		{ID: "node_chain", Title: "创建或原地更新链式节点", Steps: []agentWorkflowStep{
+			step("筛选可用的原始前置节点与落地节点（或已有链式节点）", "GET", "/api/v1/nodes"),
+			step("landing_id 为原始节点时创建链式；landing_id 为已有链式节点时原地更换 front_id 或重命名", "POST", "/api/v1/nodes/chain"),
+			step("核对链式节点 ID、前置引用与端点", "GET", "/api/v1/nodes/{id}"),
+		}, Completion: "返回的节点 source=chain 且 chain_front_node_id 与目标前置一致；对已有链式节点调用会原地更新并保留原节点 ID 与既有订阅引用。客户端需更新订阅生效。", Recovery: "前置必须为未撤销的原始节点，不能嵌套链式节点。超时先 GET /api/v1/nodes?source=chain 核对，避免重复创建；解除链式提交 front_id=0 且 landing_id 为该链式节点（返回 204）。"},
 		{ID: "access_route", Title: "两台或三台转发线路", Steps: []agentWorkflowStep{
-			step("选择受管、导入或手动落地节点", "GET", "/api/v1/nodes"),
-			step("operation_id 固定；两台用 ix_server_id=0，三台指定中转；获取 candidate/token/checks", "POST", "/api/v1/access-routes/preview"),
+			step("选择受管、导入或手动落地节点。纯端口转发链跳过此步，指定 landing_node_id=0、landing_host 和 landing_port", "GET", "/api/v1/nodes"),
+			step("入口和中转无需占位节点。固定 operation_id，两台用 ix_server_id=0，三台指定中转。entry_port 和已选中转的 ix_port 传 0 可自动分配，检查 ready 和各端检查项", "POST", "/api/v1/access-routes/preview"),
 			step("提交完整 candidate 并附 expected_impact=token", "POST", "/api/v1/access-routes"),
-			step("使用返回的 id 查询 stage/message/revision", "GET", "/api/v1/access-routes/{op}"),
-			step("applied 后取得入口节点；uri 为空时按 subscription_id 获取兼容格式", "GET", "/api/v1/access-routes/{op}/node"),
-		}, Completion: "stage=applied 且 node 接口成功；pending/blocked 不表示完成。", Recovery: "先 GET 同一 id；相同 candidate 和 operation_id 可核对后重放，不能换 id 盲目重试；409/428 重新预览。"},
+			step("按 id 退避轮询 stage、message 和 revision，等待各端首次自动安装锁定版 sing-box 并应用", "GET", "/api/v1/access-routes/{op}"),
+			step("仅代理组网在 applied 后取得入口节点，uri 为空时按 subscription_id 获取兼容格式", "GET", "/api/v1/access-routes/{op}/node"),
+		}, Completion: "202 仅表示已受理。等待 stage=applied，代理组网还需核对入口节点。纯转发链不生成节点或订阅。", Recovery: "超时先 GET 同一 id。blocked 时检查 message，修复后按原线路重试。409/428 重新预览，避免重复创建。"},
+		{ID: "update_access_route", Title: "原地编辑已有组网", Steps: []agentWorkflowStep{
+			step("读取最新 revision 与当前请求配置", "GET", "/api/v1/access-routes/{op}"),
+			step("保持 entry_server_id/ix_server_id 不变，提交修改后的配置获取 candidate/token", "POST", "/api/v1/access-routes/{op}/preview"),
+			step("提交完整 candidate、expected_revision 与 expected_impact=token", "PUT", "/api/v1/access-routes/{op}"),
+			step("查询 stage/message/revision 直到 applied", "GET", "/api/v1/access-routes/{op}"),
+		}, Completion: "stage=applied 且 revision 递增、配置与预期一致。", Recovery: "409/428 重新读取最新 revision 并预览；如需更换入口/中转服务器或增减跳数，先停止旧线路再新建。"},
 		{ID: "stop_access_route", Title: "停止并清理线路", Steps: []agentWorkflowStep{
 			step("读取最新 revision", "GET", "/api/v1/access-routes/{op}"), step("提交 expected_revision", "DELETE", "/api/v1/access-routes/{op}"), step("等待逐段清理结束", "GET", "/api/v1/access-routes/{op}"),
 		}, Completion: "stage=retired；stopping_entry/stopping_ix 仍在清理。", Recovery: "读取 message 和最新 revision；不得删除线路管理的底层转发来绕过清理。"},
-		{ID: "managed_exit", Title: "已有节点通过受管 VPS 出网", Steps: []agentWorkflowStep{
-			step("核对源节点与目标能力", "GET", "/api/v1/servers/{id}/network/capabilities"), step("预览实际影响", "POST", "/api/v1/transits/preview"), step("按预览提交", "POST", "/api/v1/transits"), step("查询目标服务器中转状态", "GET", "/api/v1/servers/{id}/transits"),
-		}, Completion: "中转达到 applied，源节点及两端配置已应用。", Recovery: "依据实际 operation_id、revision 和状态重试，不重复创建。"},
+		{ID: "managed_transit", Title: "已有节点通过受管 VPS 出网", Steps: []agentWorkflowStep{
+			step("核对入口节点所在服务器已安装的 sing-box 与锁定版本一致", "GET", "/api/v1/servers/{id}/network/capabilities"),
+			step("落地服务器无需占位节点。指定 landing_port（1025–65535），预览两端影响并核对 ready", "POST", "/api/v1/transits/preview"),
+			step("使用固定 operation_id 和 expected_impact=token 提交", "POST", "/api/v1/transits"),
+			step("按 id 匹配中转，退避轮询并等待落地机首次自动安装锁定版 sing-box 和两端回执", "GET", "/api/v1/servers/{id}/transits"),
+		}, Completion: "202 仅表示已受理。等待 stage、landing_status 和 entry_status 均为 applied。", Recovery: "超时先按原 id 核对进度，失败时检查两端状态和 entry_checks。修复后使用最新 updated_at 作为 expected_updated_at 重试。"},
 		{ID: "existing_exit", Title: "已有代理或指定网卡出口", Steps: []agentWorkflowStep{
 			step("读取可用出口与网卡", "GET", "/api/v1/servers/{id}/network"), step("预览出口创建", "POST", "/api/v1/servers/{id}/egress-profiles/preview"), step("创建出口版本", "POST", "/api/v1/servers/{id}/egress-profiles"), step("预览节点绑定", "POST", "/api/v1/nodes/{id}/network/preview"), step("提交节点网络绑定", "PUT", "/api/v1/nodes/{id}/network"), step("查询实际操作结果", "GET", "/api/v1/network/operations/{op}"),
 		}, Completion: "实际网络操作达到成功状态，节点当前配置已应用。", Recovery: "遵循 preview 影响凭证及版本校验；节点入口协议与出口协议分别判断。"},
@@ -84,8 +98,12 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 			step("查看服务器回执与诊断", "GET", "/api/v1/servers/{id}"), step("查看本期或时间段用量", "GET", "/api/v1/servers/{id}/traffic"), step("查看操作状态", "GET", "/api/v1/servers/{id}/network/operations"), step("按需有界监听事件", "GET", "/api/v1/events"),
 		}, Completion: "报告实际状态与证据；离线、失败、待应用分别说明。", Recovery: "限制查询范围与事件数量；429 遵循 Retry-After，不自动重试写操作。"},
 		{ID: "fixed_port", Title: "独立端口转发", Steps: []agentWorkflowStep{
-			step("确认协议、授权和网络运行能力", "GET", "/api/v1/servers/{id}/network/capabilities"), step("预览独立端口转发", "POST", "/api/v1/servers/{id}/forwards/preview"), step("提交固定 operation_id 和实际影响凭证", "POST", "/api/v1/servers/{id}/forwards"), step("核对实际应用结果", "GET", "/api/v1/network/operations/{op}"),
-		}, Completion: "返回任务 status=applied 且对应版本已确认；UDP 还需实际业务验证。", Recovery: "先查原 operation_id；409/428 重新预览，不重复添加线路已有的转发。"},
+			step("确认协议和授权。零节点服务器无需占位节点，未安装内核时以转发预览的 ready 为准", "GET", "/api/v1/servers/{id}/network/capabilities"),
+			step("传 action=create、expected_revision=0。config.listen_port=0 可自动选端口，核对 ready 和 impact", "POST", "/api/v1/servers/{id}/forwards/preview"),
+			step("自动选端口时将 resolved_listen_port 回填 config.listen_port，省略 action，提交固定 operation_id 和 expected_impact=impact.token", "POST", "/api/v1/servers/{id}/forwards"),
+			step("按 operation_id 退避轮询，首次启用可能需要等待自动安装锁定版 sing-box", "GET", "/api/v1/network/operations/{op}"),
+			step("按 resource_id 核对 server_id、revision 和监听端口", "GET", "/api/v1/forwards/{id}"),
+		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision，UDP 还需实际业务验证。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。"},
 		{ID: "nat_mapping", Title: "NAT 端口映射", Steps: []agentWorkflowStep{
 			step("读取当前 revision 与商家映射", "GET", "/api/v1/servers/{id}/nat"), step("提交 expected_revision 与明确配置", "PUT", "/api/v1/servers/{id}/nat"), step("核对当前映射及 agent 确认", "GET", "/api/v1/servers/{id}/nat"),
 		}, Completion: "映射已被 agent 确认；面板不会代替商家建立公网转发。", Recovery: "版本冲突重新读取；本机 root 文件优先时遵守只读约束。"},
@@ -98,6 +116,14 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		{ID: "maintenance", Title: "原生安装升级或卸载", Steps: []agentWorkflowStep{
 			step("确认控制端维护能力及阻塞原因", "GET", "/api/v1/system/maintenance"), step("核对实际发行目标", "GET", "/api/v1/system/maintenance/latest"), step("仅授权时提交目标任务，需密码与已启用的两步验证", "POST", "/api/v1/system/maintenance"), step("按返回任务编号核对结果", "GET", "/api/v1/system/maintenance"),
 		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。"},
+	}
+	// Keep the original workflow ID discoverable for existing clients.
+	for _, flow := range items {
+		if flow.ID == "managed_transit" {
+			flow.ID = "managed_exit"
+			items = append(items, flow)
+			break
+		}
 	}
 	for i := range items {
 		for j := range items[i].Steps {

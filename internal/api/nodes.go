@@ -399,13 +399,33 @@ func (a *API) setNodeChain(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.ErrNotFound
 	}
-	if front.Source == domain.NodeChain || landing.Source == domain.NodeChain {
-		return httpx.BadRequest("请选择原始节点作为前置和落地")
+	if front.Source == domain.NodeChain {
+		return httpx.BadRequest("前置节点必须为原始节点，不能嵌套链式节点")
 	}
 	if front.Revoked || landing.Revoked {
 		return httpx.BadRequest("已撤销的节点不能组成链式")
 	}
 	name := strings.TrimSpace(in.Name)
+	// 支持对已有链式节点原地更换前置节点或重命名，保留原节点 ID 以维持既有订阅引用。
+	if landing.Source == domain.NodeChain {
+		if front.Server == landing.Server && front.Port == landing.Port {
+			return httpx.BadRequest("前置节点和落地端点不能相同")
+		}
+		if existing, err := a.Store.FindChainNode(r.Context(), front.ID, landing.Server, landing.Port); err == nil && existing.ID != landing.ID {
+			return httpx.Conflict("已存在相同前置与落地的链式节点")
+		}
+		frontID := front.ID
+		landing.ChainFrontNodeID = &frontID
+		if name != "" {
+			landing.Name = name
+		}
+		if err := a.Store.UpdateNode(r.Context(), &landing); err != nil {
+			return err
+		}
+		a.audit(r, "node.chain.update", landing.Name, nil)
+		httpx.OK(w, a.nodeViews(r, []domain.Node{landing})[0])
+		return nil
+	}
 	if existing, err := a.Store.FindChainNode(r.Context(), front.ID, landing.Server, landing.Port); err == nil {
 		if name != "" && name != existing.Name {
 			existing.Name = name

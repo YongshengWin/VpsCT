@@ -233,7 +233,19 @@ func (m *Manager) reconcile(ctx context.Context, prev domain.Share, sh *domain.S
 			if err != nil {
 				return err
 			}
-			port, err := provision.AllocateNodePort(used, nat, proto, map[string]any{"transport": c.MieruTransport, "network": c.SSNetwork})
+			allocParams := map[string]any{"transport": c.MieruTransport, "network": c.SSNetwork}
+			unavailable, err := m.Store.UnavailablePortsForProtocol(ctx, t.ServerID, proto, allocParams)
+			if err != nil {
+				return err
+			}
+			mergedUsed := make(map[int]bool, len(used)+len(unavailable))
+			for p := range used {
+				mergedUsed[p] = true
+			}
+			for p := range unavailable {
+				mergedUsed[p] = true
+			}
+			port, err := provision.AllocateNodePort(mergedUsed, nat, proto, allocParams)
 			if err != nil {
 				return err
 			}

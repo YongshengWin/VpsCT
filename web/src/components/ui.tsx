@@ -19,7 +19,7 @@ const variants: Record<Variant, string> = {
 };
 const sizes: Record<Size, string> = {
   default: "h-10 px-5",
-  sm: "h-8 px-3.5 text-xs",
+  sm: "h-9 px-3.5 text-xs sm:h-8",
   lg: "h-11 px-7 text-base",
   icon: "h-10 w-10",
 };
@@ -55,7 +55,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   <input
     ref={ref}
     className={cn(
-      "flex h-10 w-full min-w-0 rounded-xl border border-transparent bg-muted px-3.5 py-1 text-sm transition-colors placeholder:text-muted-foreground/70 hover:bg-accent focus:border-primary/40 focus:bg-card focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-11 w-full min-w-0 rounded-xl border border-transparent bg-muted px-3.5 py-1 text-base transition-colors placeholder:text-muted-foreground/70 hover:bg-accent focus:border-primary/40 focus:bg-card focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:text-sm",
       className,
     )}
     {...props}
@@ -67,7 +67,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[80px] w-full rounded-xl border border-transparent bg-muted px-3.5 py-2.5 text-sm transition-colors placeholder:text-muted-foreground/70 hover:bg-accent focus:border-primary/40 focus:bg-card focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 disabled:opacity-50",
+      "flex min-h-[80px] w-full rounded-xl border border-transparent bg-muted px-3.5 py-2.5 text-base transition-colors placeholder:text-muted-foreground/70 hover:bg-accent focus:border-primary/40 focus:bg-card focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 disabled:opacity-50 sm:text-sm",
       className,
     )}
     {...props}
@@ -169,10 +169,14 @@ export function Select({ className, children, value, defaultValue, onChange, dis
     });
   }, [allOptions.length, searchable, quickFilters?.length]);
 
+  const [mobileSheet, setMobileSheet] = React.useState(false);
+
   const show = () => {
     if (disabled) return;
     setSearch("");
     setFilters({});
+    const isNarrow = typeof window !== "undefined" && window.innerWidth < 640;
+    setMobileSheet(isNarrow);
     place();
     const i = allOptions.findIndex((o) => o.value === selected?.value && !o.disabled);
     setHl(i >= 0 ? i : allOptions.findIndex((o) => !o.disabled));
@@ -181,8 +185,8 @@ export function Select({ className, children, value, defaultValue, onChange, dis
   const hide = () => setOpen(false);
 
   React.useEffect(() => {
-    if (open && searchable) searchRef.current?.focus();
-  }, [open, searchable]);
+    if (open && searchable && !mobileSheet) searchRef.current?.focus();
+  }, [open, searchable, mobileSheet]);
   React.useEffect(() => {
     if (searchable) setHl(options.findIndex(o => !o.disabled));
   }, [search, searchable, allOptions, filters]);
@@ -197,9 +201,10 @@ export function Select({ className, children, value, defaultValue, onChange, dis
     btnRef.current?.focus();
   };
 
-  // close on outside click / scroll / resize while open
+  // close on outside click / scroll / resize while open (desktop popover only; mobile sheet ignores resize/scroll from virtual keyboard)
   React.useEffect(() => {
     if (!open) return;
+    if (mobileSheet) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!btnRef.current?.contains(t) && !listRef.current?.contains(t)) hide();
@@ -216,7 +221,7 @@ export function Select({ className, children, value, defaultValue, onChange, dis
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
     };
-  }, [open]);
+  }, [open, mobileSheet]);
 
   // the list may grow wider than the trigger to fit long labels; keep it on screen
   React.useLayoutEffect(() => {
@@ -323,7 +328,7 @@ export function Select({ className, children, value, defaultValue, onChange, dis
         onClick={() => (open ? hide() : show())}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border border-transparent bg-muted px-3.5 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 data-[state=open]:border-primary/40 data-[state=open]:bg-card disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-transparent bg-muted px-3.5 py-2 text-left text-base transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25 data-[state=open]:border-primary/40 data-[state=open]:bg-card disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:text-sm",
           className,
         )}
       >
@@ -332,62 +337,126 @@ export function Select({ className, children, value, defaultValue, onChange, dis
       </button>
       {name && <input type="hidden" name={name} value={current} />}
       {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={listRef}
-            onKeyDown={e => { if (e.key === "Escape" && e.target !== searchRef.current) { e.preventDefault(); e.stopPropagation(); hide(); btnRef.current?.focus(); } }}
-            data-floating=""
-            className="fixed z-60 flex flex-col animate-fade-up overflow-hidden rounded-2xl border border-border/60 bg-card p-1.5 shadow-lift dark:border-border"
-            style={{ left: pos.left, minWidth: pos.width, maxWidth: Math.min(480, window.innerWidth - 16), top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
-          >
-            {searchable && <div className="shrink-0 border-b border-border/60 p-1 pb-2 mb-1">
-              <Input ref={searchRef} role="combobox" aria-label={`搜索${ariaLabel ?? "选项"}`} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined} placeholder={searchPlaceholder} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onKeyDown} autoComplete="off" />
-            </div>}
-            {!!quickFilters?.length && <div className="mb-1 shrink-0 border-b border-border/60 px-1 pb-2">
-              <div className="max-h-36 overflow-y-auto space-y-1">
-                {quickFilters.map(g => <div key={g.key} role="group" aria-label={`${g.label}快捷筛选`} className="flex min-w-0 items-center gap-2">
-                  <span className="w-12 shrink-0 text-xs text-muted-foreground">{g.label}</span>
-                  <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-1">
-                    {[{ value: "", label: "全部" }, ...g.options].map(c => <button key={c.value} type="button" aria-pressed={(filters[g.key] ?? "") === c.value} onClick={() => setFilters(f => ({ ...f, [g.key]: f[g.key] === c.value ? "" : c.value }))} className={cn("shrink-0 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25", (filters[g.key] ?? "") === c.value ? "border-primary/30 bg-primary/10 text-primary font-semibold" : "border-border text-muted-foreground hover:bg-accent")}>
-                      {c.label}
-                    </button>)}
-                  </div>
-                </div>)}
-              </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground"><span role="status">{resultCount} 个节点</span><button type="button" disabled={!hasFilters && !search} onClick={() => { setFilters({}); setSearch(""); searchRef.current?.focus(); }} className="text-primary disabled:opacity-40 hover:underline">清除筛选</button></div>
-            </div>}
-            <div id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 overflow-auto" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined}>
-            {options.length === 0 && <div role="status" className="px-3 py-4 text-sm text-muted-foreground">{search || hasFilters ? "没有匹配的选项，请调整筛选条件" : "无选项"}</div>}
-            {options.map((o, i) => {
-              const isSel = o.value === selected?.value;
-              return (
-                <div
-                  key={`${o.value}-${i}`}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  aria-selected={isSel}
-                  aria-disabled={o.disabled || undefined}
-                  data-idx={i}
-                  onMouseEnter={() => !o.disabled && setHl(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => !o.disabled && commit(o.value)}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-sm transition-colors",
-                    i === hl && "bg-accent",
-                    isSel && "font-semibold text-primary",
-                    o.disabled && "cursor-not-allowed opacity-50",
-                  )}
-                >
-                  <span className="flex-1">{o.label}</span>
-                  {isSel && <Check className="h-4 w-4 shrink-0" />}
+        (mobileSheet ? (
+          createPortal(
+            <div className="fixed inset-0 z-60 flex items-end justify-center">
+              <div className="absolute inset-0 bg-slate-900/45 backdrop-blur-xs" onClick={hide} />
+              <div
+                ref={listRef}
+                onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hide(); btnRef.current?.focus(); } }}
+                data-floating=""
+                className="relative flex max-h-[82dvh] w-full animate-fade-up flex-col overflow-hidden rounded-t-3xl border-t border-border/60 bg-card shadow-pop pb-[env(safe-area-inset-bottom)] dark:border-border"
+              >
+                <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-border/80" aria-hidden="true" />
+                <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 border-b border-border/60">
+                  <span className="truncate text-base font-semibold">{ariaLabel || "请选择"}</span>
+                  <button type="button" onClick={hide} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-accent" aria-label="关闭">
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-              );
-            })}
-            </div>
-          </div>,
-          document.body,
-        )}
+                {searchable && <div className="shrink-0 border-b border-border/60 p-3">
+                  <Input ref={searchRef} role="combobox" aria-label={`搜索${ariaLabel ?? "选项"}`} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined} placeholder={searchPlaceholder} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onKeyDown} autoComplete="off" />
+                </div>}
+                {!!quickFilters?.length && <div className="shrink-0 border-b border-border/60 px-3 py-2">
+                  <div className="max-h-36 overflow-y-auto space-y-1">
+                    {quickFilters.map(g => <div key={g.key} role="group" aria-label={`${g.label}快捷筛选`} className="flex min-w-0 items-center gap-2">
+                      <span className="w-12 shrink-0 text-xs text-muted-foreground">{g.label}</span>
+                      <div className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
+                        {[{ value: "", label: "全部" }, ...g.options].map(c => <button key={c.value} type="button" aria-pressed={(filters[g.key] ?? "") === c.value} onClick={() => setFilters(f => ({ ...f, [g.key]: f[g.key] === c.value ? "" : c.value }))} className={cn("shrink-0 rounded-full border px-3 py-1.5 text-xs transition-colors", (filters[g.key] ?? "") === c.value ? "border-primary/30 bg-primary/10 text-primary font-semibold" : "border-border text-muted-foreground hover:bg-accent")}>
+                          {c.label}
+                        </button>)}
+                      </div>
+                    </div>)}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground"><span role="status">{resultCount} 个选项</span><button type="button" disabled={!hasFilters && !search} onClick={() => { setFilters({}); setSearch(""); }} className="text-primary disabled:opacity-40 hover:underline">清除筛选</button></div>
+                </div>}
+                <div id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto p-2 overscroll-contain" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined}>
+                  {options.length === 0 && <div role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">{search || hasFilters ? "没有匹配的选项，请调整筛选条件" : "无选项"}</div>}
+                  {options.map((o, i) => {
+                    const isSel = o.value === selected?.value;
+                    return (
+                      <div
+                        key={`${o.value}-${i}`}
+                        id={`${listId}-${i}`}
+                        role="option"
+                        aria-selected={isSel}
+                        aria-disabled={o.disabled || undefined}
+                        data-idx={i}
+                        onClick={() => !o.disabled && commit(o.value)}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors active:bg-accent",
+                          isSel && "bg-primary/8 font-semibold text-primary",
+                          o.disabled && "cursor-not-allowed opacity-50",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1 break-words">{o.label}</span>
+                        {isSel && <Check className="h-4 w-4 shrink-0" />}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        ) : (
+          pos &&
+          createPortal(
+            <div
+              ref={listRef}
+              onKeyDown={e => { if (e.key === "Escape" && e.target !== searchRef.current) { e.preventDefault(); e.stopPropagation(); hide(); btnRef.current?.focus(); } }}
+              data-floating=""
+              className="fixed z-60 flex flex-col animate-fade-up overflow-hidden rounded-2xl border border-border/60 bg-card p-1.5 shadow-lift dark:border-border"
+              style={{ left: pos.left, minWidth: pos.width, maxWidth: Math.min(480, window.innerWidth - 16), top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
+            >
+              {searchable && <div className="shrink-0 border-b border-border/60 p-1 pb-2 mb-1">
+                <Input ref={searchRef} role="combobox" aria-label={`搜索${ariaLabel ?? "选项"}`} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined} placeholder={searchPlaceholder} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onKeyDown} autoComplete="off" />
+              </div>}
+              {!!quickFilters?.length && <div className="mb-1 shrink-0 border-b border-border/60 px-1 pb-2">
+                <div className="max-h-36 overflow-y-auto space-y-1">
+                  {quickFilters.map(g => <div key={g.key} role="group" aria-label={`${g.label}快捷筛选`} className="flex min-w-0 items-center gap-2">
+                    <span className="w-12 shrink-0 text-xs text-muted-foreground">{g.label}</span>
+                    <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-1">
+                      {[{ value: "", label: "全部" }, ...g.options].map(c => <button key={c.value} type="button" aria-pressed={(filters[g.key] ?? "") === c.value} onClick={() => setFilters(f => ({ ...f, [g.key]: f[g.key] === c.value ? "" : c.value }))} className={cn("shrink-0 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/25", (filters[g.key] ?? "") === c.value ? "border-primary/30 bg-primary/10 text-primary font-semibold" : "border-border text-muted-foreground hover:bg-accent")}>
+                        {c.label}
+                      </button>)}
+                    </div>
+                  </div>)}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground"><span role="status">{resultCount} 个节点</span><button type="button" disabled={!hasFilters && !search} onClick={() => { setFilters({}); setSearch(""); searchRef.current?.focus(); }} className="text-primary disabled:opacity-40 hover:underline">清除筛选</button></div>
+              </div>}
+              <div id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 overflow-auto" aria-activedescendant={options[hl] ? `${listId}-${hl}` : undefined}>
+              {options.length === 0 && <div role="status" className="px-3 py-4 text-sm text-muted-foreground">{search || hasFilters ? "没有匹配的选项，请调整筛选条件" : "无选项"}</div>}
+              {options.map((o, i) => {
+                const isSel = o.value === selected?.value;
+                return (
+                  <div
+                    key={`${o.value}-${i}`}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    aria-selected={isSel}
+                    aria-disabled={o.disabled || undefined}
+                    data-idx={i}
+                    onMouseEnter={() => !o.disabled && setHl(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => !o.disabled && commit(o.value)}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-sm transition-colors",
+                      i === hl && "bg-accent",
+                      isSel && "font-semibold text-primary",
+                      o.disabled && "cursor-not-allowed opacity-50",
+                    )}
+                  >
+                    <span className="flex-1">{o.label}</span>
+                    {isSel && <Check className="h-4 w-4 shrink-0" />}
+                  </div>
+                );
+              })}
+              </div>
+            </div>,
+            document.body,
+          )
+        ))}
     </>
   );
 }
@@ -517,7 +586,13 @@ export function Dialog({
 }) {
   React.useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        onClose();
+      }
+    };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => {
@@ -534,22 +609,23 @@ export function Dialog({
         aria-modal="true"
         className={cn(
           "relative flex min-h-0 w-full animate-fade-up flex-col rounded-t-3xl bg-card shadow-pop sm:rounded-3xl",
-          fill ? "h-[92vh] max-h-[92vh]" : "max-h-[92vh]",
+          fill ? "h-[92dvh] max-h-[92dvh]" : "max-h-[92dvh]",
           dialogWidths[size ?? (wide ? "lg" : "sm")],
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-3">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-border/80 sm:hidden" aria-hidden="true" />
+        <div className="flex shrink-0 items-start justify-between gap-4 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
           <div className="min-w-0">
             <h2 className="text-lg font-bold">{title}</h2>
             {description && <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>}
           </div>
-          <button onClick={onClose} className="-mr-2 -mt-2 shrink-0 rounded-full p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="关闭">
+          <button onClick={onClose} className="-mr-2 -mt-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="关闭">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className={cn("min-h-0 flex-1 px-6 pb-5 pt-3", fill ? "flex flex-col overflow-hidden" : "overflow-y-auto")}>{children}</div>
+        <div className={cn("min-h-0 flex-1 px-4 pb-5 pt-2 sm:px-6 sm:pt-3", fill ? "flex flex-col overflow-hidden" : "overflow-y-auto overscroll-contain")}>{children}</div>
         {/* pb via calc(): the `.safe-bottom` utility would zero out pb-6 on desktop */}
-        {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/60 px-6 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] dark:border-border">{footer}</div>}
+        {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/60 px-4 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-4 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] dark:border-border">{footer}</div>}
       </div>
     </div>
   );
@@ -579,10 +655,10 @@ export function Confirm({
       title={title}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={onClose}>
             取消
           </Button>
-          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} loading={loading}>
+          <Button variant={destructive ? "destructive" : "default"} className="flex-1 sm:flex-none" onClick={onConfirm} loading={loading}>
             确认
           </Button>
         </>
@@ -690,9 +766,10 @@ export function BackLink({ to, children }: { to: string; children: React.ReactNo
       to={to}
       aria-label={`返回${children}`}
       title={`返回${children}`}
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-xs transition-colors hover:bg-accent"
+      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
     >
-      <ChevronLeft className="h-5 w-5" />
+      <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>返回{children}</span>
     </Link>
   );
 }
@@ -709,7 +786,7 @@ export function PageHeader({
   back?: { to: string; label: string };
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         {back && (
           <span className="mt-0.5">
@@ -717,8 +794,8 @@ export function PageHeader({
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-          {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
+          <h1 className="text-xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          {description && <p className="mt-1 text-sm text-muted-foreground sm:mt-1.5">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

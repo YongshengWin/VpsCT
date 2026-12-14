@@ -27,7 +27,7 @@ func ProtocolNetworks(protocol string, params map[string]any) ([]string, error) 
 		return []string{"tcp", "udp"}, nil
 	case "hysteria2", "tuic", "wireguard":
 		return []string{"udp"}, nil
-	case "vless", "vmess", "trojan", "anytls", "snell":
+	case "vless", "vmess", "trojan", "anytls", "snell", "socks5":
 		return []string{"tcp"}, nil
 	case "mieru":
 		transport, _ := params["transport"].(string)
@@ -41,6 +41,28 @@ func ProtocolNetworks(protocol string, params map[string]any) ([]string, error) 
 	default:
 		return nil, fmt.Errorf("无法确定节点协议 %q 的 NAT 入站传输", protocol)
 	}
+}
+
+// NodePortTransport normalizes protocol defaults and returns ("tcp"|"udp"|"both", networks).
+func NodePortTransport(protocol string, params map[string]any) (string, []string, error) {
+	if protocol == "mieru" {
+		if params == nil || params["transport"] == nil || params["transport"] == "" {
+			copied := map[string]any{}
+			for k, v := range params {
+				copied[k] = v
+			}
+			copied["transport"] = "TCP"
+			params = copied
+		}
+	}
+	networks, err := ProtocolNetworks(protocol, params)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(networks) > 1 {
+		return "both", networks, nil
+	}
+	return networks[0], networks, nil
 }
 
 // Pools returns sorted public ports for TCP, UDP, and their intersection.

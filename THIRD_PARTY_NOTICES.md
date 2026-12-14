@@ -19,7 +19,7 @@ VpsCT 的许可证适用于本项目原创代码，不替代第三方组件各�
 
 | 生态 | 组件 | 版本 | 许可与原始声明 |
 |---|---|---|---|
-| go-runtime | Go standard library and runtime | go1.26.11 | BSD-3-Clause; [LICENSE](third_party/go-runtime/go1.26.11/LICENSE), [PATENTS](third_party/go-runtime/go1.26.11/PATENTS) |
+| go-runtime | Go standard library and runtime | go1.26.12 | BSD-3-Clause; [LICENSE](third_party/go-runtime/go1.26.12/LICENSE), [PATENTS](third_party/go-runtime/go1.26.12/PATENTS) |
 | go | cloud.google.com/go/compute/metadata | v0.7.0 | See license text; [LICENSE](third_party/go/cloud.google.com_go_compute_metadata_v0.7.0/LICENSE) |
 | go | github.com/Microsoft/go-winio | v0.6.2 | See license text; [LICENSE](third_party/go/github.com_Microsoft_go-winio_v0.6.2/LICENSE) |
 | go | github.com/cenkalti/backoff/v5 | v5.0.3 | See license text; [LICENSE](third_party/go/github.com_cenkalti_backoff_v5_v5.0.3/LICENSE) |
@@ -93,16 +93,16 @@ VpsCT 的许可证适用于本项目原创代码，不替代第三方组件各�
 | go | go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp | v1.33.0 | See license text; [LICENSE](third_party/go/go.opentelemetry.io_otel_exporters_otlp_otlptrace_otlptracehttp_v1.33.0/LICENSE) |
 | go | go.opentelemetry.io/otel/metric | v1.36.0 | See license text; [LICENSE](third_party/go/go.opentelemetry.io_otel_metric_v1.36.0/LICENSE) |
 | go | go.opentelemetry.io/otel/trace | v1.36.0 | See license text; [LICENSE](third_party/go/go.opentelemetry.io_otel_trace_v1.36.0/LICENSE) |
-| go | golang.org/x/crypto | v0.57.0 | See license text; [LICENSE](third_party/go/golang.org_x_crypto_v0.57.0/LICENSE) |
-| go | golang.org/x/mod | v0.41.0 | See license text; [LICENSE](third_party/go/golang.org_x_mod_v0.41.0/LICENSE) |
-| go | golang.org/x/net | v0.60.0 | See license text; [LICENSE](third_party/go/golang.org_x_net_v0.60.0/LICENSE) |
+| go | golang.org/x/crypto | v0.60.0 | See license text; [LICENSE](third_party/go/golang.org_x_crypto_v0.60.0/LICENSE) |
+| go | golang.org/x/mod | v0.42.0 | See license text; [LICENSE](third_party/go/golang.org_x_mod_v0.42.0/LICENSE) |
+| go | golang.org/x/net | v0.64.0 | See license text; [LICENSE](third_party/go/golang.org_x_net_v0.64.0/LICENSE) |
 | go | golang.org/x/oauth2 | v0.35.0 | See license text; [LICENSE](third_party/go/golang.org_x_oauth2_v0.35.0/LICENSE) |
-| go | golang.org/x/sync | v0.23.0 | See license text; [LICENSE](third_party/go/golang.org_x_sync_v0.23.0/LICENSE) |
-| go | golang.org/x/sys | v0.48.0 | See license text; [LICENSE](third_party/go/golang.org_x_sys_v0.48.0/LICENSE) |
-| go | golang.org/x/term | v0.46.0 | See license text; [LICENSE](third_party/go/golang.org_x_term_v0.46.0/LICENSE) |
-| go | golang.org/x/text | v0.42.0 | See license text; [LICENSE](third_party/go/golang.org_x_text_v0.42.0/LICENSE) |
+| go | golang.org/x/sync | v0.25.0 | See license text; [LICENSE](third_party/go/golang.org_x_sync_v0.25.0/LICENSE) |
+| go | golang.org/x/sys | v0.50.0 | See license text; [LICENSE](third_party/go/golang.org_x_sys_v0.50.0/LICENSE) |
+| go | golang.org/x/term | v0.48.0 | See license text; [LICENSE](third_party/go/golang.org_x_term_v0.48.0/LICENSE) |
+| go | golang.org/x/text | v0.44.0 | See license text; [LICENSE](third_party/go/golang.org_x_text_v0.44.0/LICENSE) |
 | go | golang.org/x/time | v0.0.0-20210723032227-1f47c861a9ac | See license text; [LICENSE](third_party/go/golang.org_x_time_v0.0.0-20210723032227-1f47c861a9ac/LICENSE) |
-| go | golang.org/x/tools | v0.49.0 | See license text; [LICENSE](third_party/go/golang.org_x_tools_v0.49.0/LICENSE) |
+| go | golang.org/x/tools | v0.52.0 | See license text; [LICENSE](third_party/go/golang.org_x_tools_v0.52.0/LICENSE) |
 | go | google.golang.org/genproto | v0.0.0-20230706204954-ccb25ca9f130 | See license text; [LICENSE](third_party/go/google.golang.org_genproto_v0.0.0-20230706204954-ccb25ca9f130/LICENSE) |
 | go | google.golang.org/genproto/googleapis/api | v0.0.0-20250825161204-c5933d9347a5 | See license text; [LICENSE](third_party/go/google.golang.org_genproto_googleapis_api_v0.0.0-20250825161204-c5933d9347a5/LICENSE) |
 | go | google.golang.org/genproto/googleapis/rpc | v0.0.0-20250825161204-c5933d9347a5 | See license text; [LICENSE](third_party/go/google.golang.org_genproto_googleapis_rpc_v0.0.0-20250825161204-c5933d9347a5/LICENSE) |
@@ -189,8 +189,8 @@ VpsCT 的许可证适用于本项目原创代码，不替代第三方组件各�
 | npm | react | 18.3.1 | MIT; [LICENSE](third_party/npm/react_18.3.1/LICENSE) |
 | npm | react-dom | 18.3.1 | MIT; [LICENSE](third_party/npm/react-dom_18.3.1/LICENSE) |
 | npm | react-is | 18.3.1 | MIT; [LICENSE](third_party/npm/react-is_18.3.1/LICENSE) |
-| npm | react-router | 7.18.3 | MIT; [LICENSE.md](third_party/npm/react-router_7.18.3/LICENSE.md) |
-| npm | react-router-dom | 7.18.3 | MIT; [LICENSE.md](third_party/npm/react-router-dom_7.18.3/LICENSE.md) |
+| npm | react-router | 7.18.6 | MIT; [LICENSE.md](third_party/npm/react-router_7.18.6/LICENSE.md) |
+| npm | react-router-dom | 7.18.6 | MIT; [LICENSE.md](third_party/npm/react-router-dom_7.18.6/LICENSE.md) |
 | npm | react-smooth | 4.0.4 | MIT; [LICENSE](third_party/npm/react-smooth_4.0.4/LICENSE) |
 | npm | react-transition-group | 4.4.5 | BSD-3-Clause; [LICENSE](third_party/npm/react-transition-group_4.4.5/LICENSE) |
 | npm | recharts | 2.15.4 | MIT; [LICENSE](third_party/npm/recharts_2.15.4/LICENSE) |

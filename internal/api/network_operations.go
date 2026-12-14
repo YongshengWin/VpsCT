@@ -11,9 +11,9 @@ import (
 
 func networkOperationError(err error) error {
 	switch {
-	case errors.Is(err, store.ErrNodePortRequest):
+	case errors.Is(err, store.ErrNodePortRequest), errors.Is(err, store.ErrNodePortUnchanged), errors.Is(err, store.ErrUnavailablePort):
 		return httpx.BadRequest(err.Error())
-	case errors.Is(err, store.ErrNATNotReady), errors.Is(err, store.ErrNATResources), errors.Is(err, store.ErrNATPublicHost):
+	case errors.Is(err, store.ErrNATNotReady), errors.Is(err, store.ErrNATResources), errors.Is(err, store.ErrNATPublicHost), errors.Is(err, store.ErrNATMappingRequired):
 		return natAPIError(err)
 	case errors.Is(err, store.ErrAccessRouteInUse):
 		return httpx.E(409, "route_in_use", err.Error())

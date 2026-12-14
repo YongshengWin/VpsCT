@@ -214,6 +214,8 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 						return nil, errors.New(corecompat.SS2022Requirement)
 					}
 					compiled, err = CompileResourceSS2022(agentproto.ResourceIdentity{Kind: "node", ID: n.NodeID}, n.Network.SS2022.Config, n.Network.SS2022.Credentials, cfg, *n.RuntimeNetwork.Direct)
+				} else if n.Network.ProxyNode != nil {
+					compiled, err = CompileResourceProxyNode(agentproto.ResourceIdentity{Kind: "node", ID: n.NodeID}, n.Network.ProxyNode.Config, n.Network.ProxyNode.Credentials, cfg, *n.RuntimeNetwork.Direct)
 				} else {
 					compiled, err = CompileSOCKS5(n.NodeID, cfg, n.Network.SOCKS5.Credentials, *n.RuntimeNetwork.Direct)
 				}
@@ -384,6 +386,13 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 			}
 			in["method"] = firstNonEmpty(str(p, "method"), "2022-blake3-aes-128-gcm")
 			in["password"] = str(p, "password")
+		case "socks5", "socks":
+			in["type"] = "socks"
+			u, pw := str(p, "username"), str(p, "password")
+			if u == "" || pw == "" {
+				return nil, fmt.Errorf("sing-box driver: socks5 inbound requires username and password")
+			}
+			in["users"] = []any{map[string]any{"username": u, "password": pw}}
 		default:
 			return nil, fmt.Errorf("sing-box driver: unsupported protocol %s", n.Protocol)
 		}

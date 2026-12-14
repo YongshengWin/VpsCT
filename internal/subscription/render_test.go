@@ -402,11 +402,18 @@ func TestRenderSingBox(t *testing.T) {
 	}
 }
 
-// GEOSITE/GEOIP rules whose rule_set is not declared by the template must be
-// kept by synthesising a remote .srs declaration, not silently dropped.
+// 模板未声明的 GEOSITE/GEOIP 规则会自动补齐 MetaCubeX sing 分支的远程 .srs 声明，
+// 已在模板中声明的规则集不会重复写入。
 func TestRenderSingBoxAutoRuleSets(t *testing.T) {
 	b := sampleBundle()
-	b.Rules = []string{"GEOSITE,openai,节点选择", "GEOIP,telegram,节点选择,no-resolve", "GEOSITE,cn,DIRECT", "MATCH,节点选择"}
+	b.Rules = []string{
+		"GEOSITE,netflix,节点选择",
+		"GEOSITE,openai,节点选择",
+		"GEOIP,telegram,节点选择,no-resolve",
+		"GEOIP,private,DIRECT,no-resolve",
+		"GEOSITE,cn,DIRECT",
+		"MATCH,节点选择",
+	}
 	r, err := RenderSingBox(b)
 	if err != nil {
 		t.Fatal(err)
@@ -421,35 +428,40 @@ func TestRenderSingBoxAutoRuleSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	sets := map[string]string{}
-	cnTags := 0
+	counts := map[string]int{}
 	for _, rs := range doc.Route.RuleSet {
 		tag := rs["tag"].(string)
 		sets[tag] = fmt.Sprint(rs["url"])
-		if tag == "geosite-cn" {
-			cnTags++
+		counts[tag]++
+	}
+	for tag, wantSub := range map[string]string{
+		"geosite-netflix": "MetaCubeX/meta-rules-dat/sing/geo/geosite/netflix.srs",
+		"geosite-openai":  "MetaCubeX/meta-rules-dat/sing/geo/geosite/openai.srs",
+		"geoip-telegram":  "MetaCubeX/meta-rules-dat/sing/geo/geoip/telegram.srs",
+		"geoip-private":   "MetaCubeX/meta-rules-dat/sing/geo/geoip/private.srs",
+	} {
+		if !strings.Contains(sets[tag], wantSub) {
+			t.Fatalf("%s 规则集地址不匹配: got=%q want~=%q", tag, sets[tag], wantSub)
+		}
+		if counts[tag] != 1 {
+			t.Fatalf("%s 规则集重复声明: %d", tag, counts[tag])
 		}
 	}
-	if !strings.Contains(sets["geosite-openai"], "sing-geosite/rule-set/geosite-openai.srs") {
-		t.Fatalf("geosite-openai not declared: %v", sets)
-	}
-	if !strings.Contains(sets["geoip-telegram"], "sing-geoip/rule-set/geoip-telegram.srs") {
-		t.Fatalf("geoip-telegram not declared: %v", sets)
-	}
-	if cnTags != 1 {
-		t.Fatalf("template-declared geosite-cn duplicated: %d", cnTags)
+	if counts["geosite-cn"] != 1 {
+		t.Fatalf("template-declared geosite-cn duplicated: %d", counts["geosite-cn"])
 	}
 	found := false
 	for _, rule := range doc.Route.Rules {
 		if l, ok := rule["rule_set"].([]any); ok {
 			for _, x := range l {
-				if x == "geosite-openai" {
+				if x == "geosite-netflix" {
 					found = true
 				}
 			}
 		}
 	}
 	if !found {
-		t.Fatalf("openai rule dropped: %v", doc.Route.Rules)
+		t.Fatalf("netflix rule dropped: %v", doc.Route.Rules)
 	}
 }
 

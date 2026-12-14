@@ -37,7 +37,7 @@ func rotateCredentials(n *domain.Node, server domain.Server) error {
 	case domain.ProtocolShadowsocks, domain.ProtocolTrojan, domain.ProtocolAnyTLS:
 		client = []string{"password"}
 		svc = client
-	case domain.ProtocolMieru:
+	case domain.ProtocolMieru, domain.ProtocolSocks5:
 		client = []string{"username", "password"}
 		svc = client
 	default:

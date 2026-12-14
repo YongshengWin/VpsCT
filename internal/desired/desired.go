@@ -291,6 +291,16 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 					}
 					spec.Network.SS2022 = &agentproto.SS2022Egress{Config: cfg, Credentials: *item.Credentials}
 					ds.NetworkEgressVersion = agentproto.NetworkEgressVersion
+				case "node":
+					cfg, err := networkconfig.DecodeProxyNode(revision.Config)
+					if err != nil {
+						return nil, fmt.Errorf("node %d proxy-node egress config: %w", n.ID, err)
+					}
+					if item.Credentials == nil || item.Credentials.ValidateProxyNode(cfg) != nil {
+						return nil, fmt.Errorf("node %d proxy-node egress credentials unavailable", n.ID)
+					}
+					spec.Network.ProxyNode = &agentproto.ProxyNodeEgress{Config: cfg, Credentials: *item.Credentials}
+					ds.NetworkEgressVersion = agentproto.NetworkEgressVersion
 				default:
 					return nil, fmt.Errorf("node %d egress kind is unsupported", n.ID)
 				}

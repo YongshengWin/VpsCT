@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -87,6 +88,55 @@ func advanceRoute(t *testing.T, s *Store, r AccessRoute) AccessRoute {
 		t.Fatal(err)
 	}
 	return got
+}
+
+func TestAccessRouteFirstInstall(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		relay, raw bool
+	}{
+		{"direct", false, false}, {"relay", true, false},
+		{"raw_direct", false, true}, {"raw_relay", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTest(t)
+			entry, _ := emptyForwardServer(t, s, "203.0.113.11")
+			in := AccessRouteRequest{ID: strings.Repeat("f", 32), Name: tc.name, EntryServerID: entry.ID,
+				LandingHost: "203.0.113.30", Network: "tcp", SourceMode: "all"}
+			if tc.relay {
+				ix, _ := emptyForwardServer(t, s, "203.0.113.20")
+				in.IXServerID = ix.ID
+			}
+			if tc.raw {
+				in.LandingPort = 443
+			} else {
+				landing, _, _ := readyNetworkFixture(t, s)
+				in.LandingNodeID = landing.NodeID
+			}
+			r := createTestRoute(t, s, in)
+			if r.Request.EntryPort == 0 || (tc.relay && r.Request.IXPort == 0) || (r.SubscriptionID == nil) != tc.raw {
+				t.Fatal("invalid route listener or subscription")
+			}
+			if !tc.raw {
+				applyRouteSource(t, s, r)
+			}
+			if tc.relay {
+				r = advanceRoute(t, s, r)
+				if r.Stage != "pending_ix" {
+					t.Fatal(r.Stage, r.Message)
+				}
+				acknowledgeRouteServer(t, s, in.IXServerID)
+			}
+			r = advanceRoute(t, s, r)
+			if r.Stage != "pending_entry" {
+				t.Fatal(r.Stage, r.Message)
+			}
+			acknowledgeRouteServer(t, s, in.EntryServerID)
+			if r = advanceRoute(t, s, r); r.Stage != "applied" {
+				t.Fatal(r.Stage, r.Message)
+			}
+		})
+	}
 }
 
 func TestAccessRouteCreationIsAtomicReviewedAndIdempotent(t *testing.T) {
@@ -637,5 +687,229 @@ func TestDirectPrivateRouteWaitsForExactGrant(t *testing.T) {
 	f, _ = s.GetPortForward(ctx, r.EntryForwardID)
 	if f.Enabled {
 		t.Fatal("grant revocation did not close entry")
+	}
+}
+
+func TestRawTargetAccessRouteLifecycleAndValidation(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	in := accessRouteFixture(t, s)
+	in.LandingNodeID = 0
+	in.LandingProtocol = ""
+	in.LandingSourceHost = ""
+
+	// 缺少目标地址或端口必须被拒绝
+	badHost := in
+	badHost.LandingHost = ""
+	badHost.LandingPort = 443
+	if _, err := s.PreviewAccessRoute(ctx, badHost); !errors.Is(err, ErrAccessRoute) {
+		t.Fatalf("expected ErrAccessRoute for missing host, got %v", err)
+	}
+	badPort := in
+	badPort.LandingHost = "203.0.113.30"
+	badPort.LandingPort = 0
+	if _, err := s.PreviewAccessRoute(ctx, badPort); !errors.Is(err, ErrAccessRoute) {
+		t.Fatalf("expected ErrAccessRoute for missing port, got %v", err)
+	}
+
+	// 正常三跳纯端口目标组网（不绑定落地节点、不生成订阅）
+	in.LandingHost = "203.0.113.30"
+	in.LandingPort = 443
+	r := createTestRoute(t, s, in)
+	if r.SubscriptionID != nil || r.Request.LandingNodeID != 0 {
+		t.Fatalf("expected nil subscription and zero landing node, got sub=%v node=%d", r.SubscriptionID, r.Request.LandingNodeID)
+	}
+	var subCount int
+	if err := s.db.QueryRow(`SELECT count(*) FROM subscriptions`).Scan(&subCount); err != nil || subCount != 0 {
+		t.Fatalf("raw target route must not create subscription, count=%d err=%v", subCount, err)
+	}
+
+	// 收敛至 applied（先中转，后入口，无需落地节点）
+	r = advanceRoute(t, s, r)
+	if r.Stage != "pending_ix" {
+		t.Fatalf("expected pending_ix, got %s (%s)", r.Stage, r.Message)
+	}
+	acknowledgeRouteServer(t, s, in.IXServerID)
+	r = advanceRoute(t, s, r)
+	if r.Stage != "pending_entry" {
+		t.Fatalf("expected pending_entry, got %s (%s)", r.Stage, r.Message)
+	}
+	acknowledgeRouteServer(t, s, in.EntryServerID)
+	r = advanceRoute(t, s, r)
+	if r.Stage != "applied" {
+		t.Fatalf("expected applied, got %s (%s)", r.Stage, r.Message)
+	}
+
+	// 纯转发组网不导出代理节点
+	if _, _, usable, err := s.AccessRouteLanding(ctx, r.ID); err != nil || usable {
+		t.Fatalf("expected usable=false for raw target route, usable=%v err=%v", usable, err)
+	}
+
+	// 列表查询能正常返回且无落地节点名
+	list, err := s.AccessRoutes(ctx, in.EntryServerID)
+	if err != nil || len(list) != 1 || list[0].LandingNodeName != "" {
+		t.Fatalf("unexpected list result: %+v err=%v", list, err)
+	}
+
+	// 停止并按顺序退役两段转发
+	if err := s.StopAccessRoute(ctx, r.ID, r.Revision, domain.AuditEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM port_forwards WHERE id=?`, r.EntryForwardID); err != nil {
+		t.Fatal(err)
+	}
+	r = advanceRoute(t, s, r)
+	if r.Stage != "stopping_ix" {
+		t.Fatalf("expected stopping_ix, got %s", r.Stage)
+	}
+	if _, err := s.db.Exec(`DELETE FROM port_forwards WHERE id=?`, r.IXForwardID); err != nil {
+		t.Fatal(err)
+	}
+	r = advanceRoute(t, s, r)
+	if r.Stage != "retired" {
+		t.Fatalf("expected retired, got %s", r.Stage)
+	}
+}
+
+func TestAccessRouteAllowsTunnelEgressOnLandingNode(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	in := directRouteFixture(t, s)
+
+	// 给落地节点绑定一个已启用的 SOCKS5 隧道出口（模拟「前置专线 → 落地节点 → 家宽 SOCKS5」组合）
+	landingNode, err := s.GetNode(ctx, in.LandingNodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var profileID int64
+	if err := s.Tx(ctx, func(tx *sql.Tx) error {
+		res, e := tx.ExecContext(ctx, `INSERT INTO egress_profiles(server_id,name,kind,enabled,current_revision,created_at,updated_at) VALUES(?,?,?,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, *landingNode.ServerID, "住宅SOCKS5", "socks5", 1)
+		if e != nil {
+			return e
+		}
+		profileID, _ = res.LastInsertId()
+		_, e = tx.ExecContext(ctx, `INSERT INTO egress_profile_revisions(profile_id,server_id,revision,config,created_at) VALUES(?,?,1,'{"kind":"socks5","server":"203.0.113.55","port":1080}','2026-01-01T00:00:00Z')`, profileID, *landingNode.ServerID)
+		return e
+	}); err != nil {
+		t.Fatal(err)
+	}
+	netJSON, _ := json.Marshal(networkconfig.Node{ListenMode: "all", AdvertiseMode: "inherit", OnUnavailable: "block", EgressProfileID: profileID, EgressRevision: 1})
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO node_networks(node_id,server_id,egress_profile_id,egress_revision,policy,revision,updated_at) VALUES(?,?,?,1,?,1,'2026-01-01T00:00:00Z')`, landingNode.ID, *landingNode.ServerID, profileID, string(netJSON)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 启用状态的 SOCKS5 出口允许组网并收敛到 applied
+	r := createTestRoute(t, s, in)
+	applyRouteSource(t, s, r)
+	r = advanceRoute(t, s, r)
+	acknowledgeRouteServer(t, s, in.EntryServerID)
+	r = advanceRoute(t, s, r)
+	if r.Stage != "applied" {
+		t.Fatalf("expected applied for landing node with active socks5 egress, got %s (%s)", r.Stage, r.Message)
+	}
+	if _, _, usable, err := s.AccessRouteLanding(ctx, r.ID); err != nil || !usable {
+		t.Fatalf("expected usable=true, usable=%v err=%v", usable, err)
+	}
+
+	// 2. 停用该 SOCKS5 出口后，线路应自动阻断以防流量打向失效出口
+	if _, err := s.db.ExecContext(ctx, `UPDATE egress_profiles SET enabled=0 WHERE id=?`, profileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, usable, err := s.AccessRouteLanding(ctx, r.ID); err != nil || usable {
+		t.Fatalf("expected usable=false after disabling egress, usable=%v err=%v", usable, err)
+	}
+	r = advanceRoute(t, s, r)
+	if r.Stage != "blocked" {
+		t.Fatalf("expected blocked after disabling egress, got %s", r.Stage)
+	}
+}
+
+func TestUpdateAccessRouteInPlaceAndValidation(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	in := accessRouteFixture(t, s)
+	r := createTestRoute(t, s, in)
+	applyRouteSource(t, s, r)
+	r = advanceRoute(t, s, r)
+	acknowledgeRouteServer(t, s, in.IXServerID)
+	r = advanceRoute(t, s, r)
+	r = advanceRoute(t, s, r)
+	acknowledgeRouteServer(t, s, in.EntryServerID)
+	r = advanceRoute(t, s, r)
+	if r.Stage != "applied" {
+		t.Fatalf("expected applied, got %s (%s)", r.Stage, r.Message)
+	}
+
+	// 1. 仅修改名称与接入地址：不重置生效状态，且同步更新对应订阅名
+	editReq := r.Request
+	editReq.Name = "香港 → 日本 → 美国新名称"
+	editReq.AdvertiseHost = "entry-alt.example.test"
+	editReq.ExpectedRevision = r.Revision
+	prev, err := s.PreviewUpdateAccessRoute(ctx, r.ID, editReq)
+	if err != nil || !prev.Ready {
+		t.Fatalf("preview rename failed: ready=%v err=%v", prev.Ready, err)
+	}
+	commitReq := prev.Candidate
+	commitReq.ExpectedRevision = r.Revision
+	commitReq.ExpectedImpact = prev.Token
+	updated, err := s.UpdateAccessRoute(ctx, r.ID, commitReq, domain.AuditEvent{})
+	if err != nil {
+		t.Fatalf("update rename failed: %v", err)
+	}
+	if updated.Name != editReq.Name || updated.Request.AdvertiseHost != editReq.AdvertiseHost || updated.Stage != "applied" || updated.Revision != r.Revision+1 {
+		t.Fatalf("unexpected updated route: %+v", updated)
+	}
+	var subName string
+	if err := s.db.QueryRow(`SELECT name FROM subscriptions WHERE id=?`, *updated.SubscriptionID).Scan(&subName); err != nil || subName != editReq.Name {
+		t.Fatalf("subscription name not synced: %q err=%v", subName, err)
+	}
+
+	// 2. 修改入口端口与来源限制：保留原转发 ID，自动走重新收敛并最终 applied
+	portReq := updated.Request
+	portReq.EntryPort = 24666
+	portReq.SourceMode = "cidr"
+	portReq.SourceCIDRs = []string{"198.51.100.0/24"}
+	portReq.ExpectedRevision = updated.Revision
+	prev2, err := s.PreviewUpdateAccessRoute(ctx, updated.ID, portReq)
+	if err != nil || !prev2.Ready {
+		t.Fatalf("preview port update failed: ready=%v err=%v checks=%+v/%+v", prev2.Ready, err, prev2.Entry.Checks, prev2.IX.Checks)
+	}
+	commit2 := prev2.Candidate
+	commit2.ExpectedRevision = updated.Revision
+	commit2.ExpectedImpact = prev2.Token
+	updated2, err := s.UpdateAccessRoute(ctx, updated.ID, commit2, domain.AuditEvent{})
+	if err != nil {
+		t.Fatalf("update port failed: %v", err)
+	}
+	if updated2.Stage != "pending_landing" || updated2.Request.EntryPort != 24666 || updated2.Request.SourceMode != "cidr" {
+		t.Fatalf("unexpected port updated route: %+v", updated2)
+	}
+	// pending_landing -> pending_ix（重检并启用中转/推进），再确认中转和入口回执收敛回 applied
+	updated2 = advanceRoute(t, s, updated2)
+	acknowledgeRouteServer(t, s, in.IXServerID)
+	updated2 = advanceRoute(t, s, updated2)
+	acknowledgeRouteServer(t, s, in.EntryServerID)
+	updated2 = advanceRoute(t, s, updated2)
+	if updated2.Stage != "applied" {
+		t.Fatalf("expected re-applied after port update, got %s (%s)", updated2.Stage, updated2.Message)
+	}
+
+	// 3. 拒绝更换入口/中转服务器、过期 revision、以及切换为纯转发模式
+	badServer := updated2.Request
+	badServer.IXServerID = 0
+	if _, err := s.PreviewUpdateAccessRoute(ctx, updated2.ID, badServer); !errors.Is(err, ErrAccessRoute) {
+		t.Fatalf("expected ErrAccessRoute for changing ix_server_id, got %v", err)
+	}
+	badMode := updated2.Request
+	badMode.LandingNodeID = 0
+	badMode.LandingHost = "203.0.113.99"
+	badMode.LandingPort = 443
+	if _, err := s.PreviewUpdateAccessRoute(ctx, updated2.ID, badMode); !errors.Is(err, ErrAccessRoute) {
+		t.Fatalf("expected ErrAccessRoute for switching to raw mode, got %v", err)
+	}
+	staleReq := commit2
+	staleReq.ExpectedRevision = 1
+	if _, err := s.UpdateAccessRoute(ctx, updated2.ID, staleReq, domain.AuditEvent{}); !errors.Is(err, ErrNetworkConflict) {
+		t.Fatalf("expected ErrNetworkConflict for stale revision, got %v", err)
 	}
 }

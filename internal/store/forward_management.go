@@ -18,13 +18,25 @@ var ErrForwardRequest = errors.New("转发请求无效")
 
 func (s *Store) PreviewPortForward(ctx context.Context, in PortForwardRequest) (NetworkReadiness, error) {
 	in.ID, in.ExpectedImpact = "00000000000000000000000000000000", ""
-	if _, err := in.normalize(); err != nil {
-		return NetworkReadiness{}, fmt.Errorf("%w: %w", ErrForwardRequest, err)
-	}
 	var view NetworkReadiness
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		f := domain.PortForward{ServerID: in.ServerID}
 		var err error
+		resolved := 0
+		if in.Action == "create" && in.Config != nil && in.Config.ListenPort == 0 {
+			// Resolve in the review snapshot, before validation and hashing.
+			// Keep the caller's draft unchanged and never allocate on commit.
+			resolved, err = s.routeFreePort(ctx, tx, f.ServerID, 0, in.Config.Network)
+			if err != nil {
+				return err
+			}
+			cfg := *in.Config
+			cfg.ListenPort = resolved
+			in.Config = &cfg
+		}
+		if _, err := in.normalize(); err != nil {
+			return fmt.Errorf("%w: %w", ErrForwardRequest, err)
+		}
 		if in.Action != "create" {
 			f, err = scanForward(tx.QueryRowContext(ctx, `SELECT `+forwardCols+` FROM port_forwards WHERE id=?`, in.ForwardID))
 			if err != nil {
@@ -38,6 +50,7 @@ func (s *Store) PreviewPortForward(ctx context.Context, in PortForwardRequest) (
 			}
 		}
 		view, err = s.previewPortForward(ctx, tx, f, in)
+		view.ResolvedListenPort = resolved
 		return err
 	})
 	return view, err
@@ -48,6 +61,7 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 	if err != nil {
 		return state.view, err
 	}
+	state.allowFirstSingBoxInstall()
 	v := &state.view
 	// Stopping a listener must remain possible after an interface or target
 	// disappears. The agent still needs permission to apply and report cleanup.
@@ -107,7 +121,7 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 					return *v, decodeErr
 				}
 				direct = &d
-			case "socks5", "ssh", "wireguard", "ss2022":
+			case "socks5", "ssh", "wireguard", "ss2022", "node":
 				var cfg networkconfig.SOCKS5
 				if kind == "socks5" {
 					decoded, decodeErr := networkconfig.DecodeSOCKS5([]byte(raw))
@@ -123,6 +137,12 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 					cfg = decoded.Transport()
 				} else if kind == "ssh" {
 					decoded, decodeErr := networkconfig.DecodeSSH([]byte(raw))
+					if decodeErr != nil {
+						return *v, decodeErr
+					}
+					cfg = decoded.Transport()
+				} else if kind == "node" {
+					decoded, decodeErr := networkconfig.DecodeProxyNode([]byte(raw))
 					if decodeErr != nil {
 						return *v, decodeErr
 					}

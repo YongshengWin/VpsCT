@@ -53,6 +53,9 @@ func (in *PortForwardRequest) normalize() (string, error) {
 		if in.Config == nil {
 			return "", errors.New("缺少转发配置")
 		}
+		if in.Action == "create" && in.Config.ListenPort == 0 {
+			return "", errors.New("仅创建预览可使用 listen_port=0，提交时请将 resolved_listen_port 回填到 config.listen_port")
+		}
 		f, _, err := validateForward(domain.PortForward{ServerID: max(1, in.ServerID), Name: in.Name, Config: *in.Config})
 		if err != nil {
 			return "", err

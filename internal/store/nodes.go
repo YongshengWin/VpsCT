@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"ctlvps/internal/domain"
@@ -135,6 +136,13 @@ func (s *Store) createNode(ctx context.Context, q querier, n *domain.Node) error
 		if json.Unmarshal([]byte(raw), &capabilities) != nil || capabilities.MitaVersion != 1 {
 			return errors.New("请先升级并等待 agent 上报 mita 部署能力")
 		}
+	}
+	if n.SortOrder <= 0 {
+		nextOrder, err := s.nextNodeSortOrder(ctx, q)
+		if err != nil {
+			return err
+		}
+		n.SortOrder = nextOrder
 	}
 	now := s.Now()
 	args := append(s.nodeArgs(n), fmtTime(now), fmtTime(now))
@@ -335,6 +343,10 @@ func (s *Store) ReplaceExternalNodes(ctx context.Context, extID int64, fresh []d
 		}
 		rows.Close()
 		now := fmtTime(s.Now())
+		nextOrder, err := s.nextNodeSortOrder(ctx, tx)
+		if err != nil {
+			return err
+		}
 		seen := map[string]bool{}
 		for i := range fresh {
 			n := &fresh[i]
@@ -362,7 +374,8 @@ func (s *Store) ReplaceExternalNodes(ctx context.Context, extID int64, fresh []d
 				continue
 			}
 			n.Enabled = true
-			n.SortOrder = i
+			n.SortOrder = nextOrder
+			nextOrder++
 			if err := s.createNode(ctx, tx, n); err != nil {
 				return err
 			}
@@ -415,11 +428,76 @@ func (s *Store) usedListenPorts(ctx context.Context, q querier, serverID int64) 
 	return out, rows.Err()
 }
 
-// ReorderNodes applies a new sort order for the given ids.
+// nextNodeSortOrder 返回全局下一个递增排序号（从 1 开始），避免不同来源或新增节点全落在 0 导致交叉洗牌。
+func (s *Store) nextNodeSortOrder(ctx context.Context, q querier) (int, error) {
+	var maxOrder sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT MAX(sort_order) FROM nodes`).Scan(&maxOrder); err != nil {
+		return 0, err
+	}
+	if !maxOrder.Valid || maxOrder.Int64 < 0 {
+		return 1, nil
+	}
+	return int(maxOrder.Int64) + 1, nil
+}
+
+// ReorderNodes 为给定节点 ID 列表写入新的排序顺序：
+// 若这批节点原有的 sort_order 槽位均大于 0 且互不冲突，则复用原有槽位池，避免在子分类中重排时与其他来源节点撞号；
+// 若存在历史遗留的 0 或重复值，则分配一段连续递增区间。
 func (s *Store) ReorderNodes(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	return s.Tx(ctx, func(tx *sql.Tx) error {
-		for i, id := range ids {
-			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET sort_order=? WHERE id=?`, i, id); err != nil {
+		slots := make([]int, 0, len(ids))
+		validIDs := make([]int64, 0, len(ids))
+		seen := make(map[int64]bool, len(ids))
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			var so int
+			if err := tx.QueryRowContext(ctx, `SELECT sort_order FROM nodes WHERE id=?`, id).Scan(&so); err != nil {
+				if isNoRows(err) {
+					continue
+				}
+				return err
+			}
+			validIDs = append(validIDs, id)
+			slots = append(slots, so)
+		}
+		if len(validIDs) == 0 {
+			return nil
+		}
+		sort.Ints(slots)
+		reuseSlots := slots[0] > 0
+		if reuseSlots {
+			for i := 1; i < len(slots); i++ {
+				if slots[i] <= slots[i-1] {
+					reuseSlots = false
+					break
+				}
+			}
+		}
+		if !reuseSlots {
+			var total int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes`).Scan(&total); err != nil {
+				return err
+			}
+			base := 1
+			if len(validIDs) < total {
+				var err error
+				base, err = s.nextNodeSortOrder(ctx, tx)
+				if err != nil {
+					return err
+				}
+			}
+			for i := range slots {
+				slots[i] = base + i
+			}
+		}
+		for i, id := range validIDs {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET sort_order=? WHERE id=?`, slots[i], id); err != nil {
 				return err
 			}
 		}

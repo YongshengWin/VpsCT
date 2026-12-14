@@ -108,7 +108,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &hb); err != nil {
 		return err
 	}
-	if len(hb.Ports) > 4096 || len(hb.Diagnostics.Cores) > 32 || len(hb.Diagnostics.Certs) > 2048 || len(hb.Diagnostics.Warnings) > 64 || len(hb.Diagnostics.RecentErrors) > 64 || len(hb.ApplyError) > 4096 || len(hb.Version) > 128 || len(hb.Epoch) > 256 {
+	if len(hb.Ports) > 4096 || len(hb.PortConflicts) > 64 || len(hb.Diagnostics.Cores) > 32 || len(hb.Diagnostics.Certs) > 2048 || len(hb.Diagnostics.Warnings) > 64 || len(hb.Diagnostics.RecentErrors) > 64 || len(hb.ApplyError) > 4096 || len(hb.Version) > 128 || len(hb.Epoch) > 256 {
 		return httpx.BadRequest("设备上报超出限额")
 	}
 	if hb.ForwardReceipt != nil {
@@ -233,6 +233,11 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := a.Store.RecordNetworkApply(ctx, ac.Server.ID, hb.AppliedRevision, hb.AppliedHash, status); err != nil {
 			return err
+		}
+		if status == "failed" && len(hb.PortConflicts) > 0 {
+			if err := a.Store.RecordAgentPortConflicts(ctx, ac.Server.ID, hb.AppliedRevision, hb.AppliedHash, hb.PortConflicts); err != nil {
+				a.Logger.Warn("record agent port conflicts", "server_id", ac.Server.ID, "err", err)
+			}
 		}
 	}
 	// deployed nodes without an explicit public host follow the agent's IP
@@ -549,6 +554,9 @@ func (a *API) agentApplyReport(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &rep); err != nil {
 		return err
 	}
+	if len(rep.PortConflicts) > 64 {
+		return httpx.BadRequest("设备上报超出限额")
+	}
 	floor, err := a.Store.TLSTransportVersion(r.Context(), ac.Server.ID)
 	if err != nil {
 		return err
@@ -581,6 +589,11 @@ func (a *API) agentApplyReport(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := a.Store.RecordNetworkApply(r.Context(), ac.Server.ID, rep.Revision, rep.Hash, status); err != nil {
 		return err
+	}
+	if status == "failed" && len(rep.PortConflicts) > 0 {
+		if err := a.Store.RecordAgentPortConflicts(r.Context(), ac.Server.ID, rep.Revision, rep.Hash, rep.PortConflicts); err != nil {
+			a.Logger.Warn("record agent port conflicts", "server_id", ac.Server.ID, "err", err)
+		}
 	}
 	if st == domain.DesiredFailed && a.Notify != nil {
 		a.Notify.SendDedup(r.Context(), fmt.Sprintf("apply:%d", ac.Server.ID), time.Hour, fmt.Sprintf("🔴 %s 配置下发失败 (rev %d): %s", ac.Server.Name, rep.Revision, rep.Error))

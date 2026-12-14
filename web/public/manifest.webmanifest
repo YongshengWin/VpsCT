@@ -1,0 +1,19 @@
+{
+  "name": "VpsCT",
+  "short_name": "VpsCT",
+  "description": "多台 VPS 节点部署、线路组网与订阅管理面板",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f5f7",
+  "theme_color": "#f26b21",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -23,6 +23,9 @@ import (
 const proxyConfigRoot = "/etc/ctlvps-proxy"
 const proxyStateRoot = "/var/lib/ctlvps-proxy"
 
+// The proxy writes its own 0600 log file under this fixed root-owned directory.
+const officialLogRoot = "/var/log/ctlvps"
+
 func SingBoxSlice(private bool) string {
 	if private {
 		return "ctlvps-proxy-private.slice"
@@ -50,12 +53,12 @@ func (s *Systemd) EnsureSingBoxSlice(ctx context.Context, private bool) (string,
 // secureDir refuses links and writable parents before any ownership change.
 func secureDir(path string, uid, gid int, mode fs.FileMode) error {
 	path = filepath.Clean(path)
-	if !filepath.IsAbs(path) || path == "/" {
+	if !filepath.IsAbs(path) || path == "/" || path == "/var/log" {
 		return fmt.Errorf("invalid proxy directory")
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	cur := "/"
-	for i, p := range parts {
+	for _, p := range parts {
 		cur = filepath.Join(cur, p)
 		if e := os.Mkdir(cur, 0755); e != nil && !os.IsExist(e) {
 			return e
@@ -64,20 +67,48 @@ func secureDir(path string, uid, gid int, mode fs.FileMode) error {
 		if e != nil {
 			return e
 		}
-		if stat, ok := st.Sys().(*syscall.Stat_t); !ok || (i < len(parts)-1 && stat.Uid != 0) {
+		stat, ok := st.Sys().(*syscall.Stat_t)
+		if !ok {
 			return fmt.Errorf("untrusted proxy parent %s", cur)
 		}
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("unsafe proxy directory %s", cur)
-		}
-		if i < len(parts)-1 && st.Mode().Perm()&0022 != 0 {
-			return fmt.Errorf("writable proxy parent %s", cur)
+		if e = checkProxyDir(path, cur, stat.Uid, st.Mode()); e != nil {
+			return e
 		}
 	}
 	if e := os.Chown(path, uid, gid); e != nil {
 		return e
 	}
 	return os.Chmod(path, mode)
+}
+
+func checkProxyDir(path, cur string, owner uint32, mode fs.FileMode) error {
+	if !mode.IsDir() || mode&os.ModeSymlink != 0 {
+		return fmt.Errorf("unsafe proxy directory %s", cur)
+	}
+	if cur == path {
+		return nil
+	}
+	if owner != 0 {
+		return fmt.Errorf("untrusted proxy parent %s", cur)
+	}
+	if mode.Perm()&0022 != 0 && !distroSyslogParent(path, cur, mode) {
+		return fmt.Errorf("writable proxy parent %s", cur)
+	}
+	return nil
+}
+
+// Debian and Ubuntu may keep /var/log group-writable for syslog. Only
+// the official log tree may have this writable ancestor. checkProxyDir
+// has already verified that the parent is a root-owned directory.
+func distroSyslogParent(secured, parent string, mode fs.FileMode) bool {
+	if filepath.Clean(parent) != "/var/log" {
+		return false
+	}
+	secured = filepath.Clean(secured)
+	if secured != officialLogRoot && !strings.HasPrefix(secured, officialLogRoot+"/") {
+		return false
+	}
+	return mode&0020 != 0 && mode&^(fs.ModeDir|0775) == 0
 }
 
 func proxyFile(path string, data []byte, gid int) (bool, error) {

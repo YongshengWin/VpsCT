@@ -27,14 +27,8 @@ func managedTransitLifecycle(t *testing.T, host, protocol string) {
 	s := openTest(t)
 	ctx := context.Background()
 	entryReq, diag, _ := readyNetworkFixture(t, s)
-	landingReq, _, _ := readyNetworkFixture(t, s)
 	n, _ := s.GetNode(ctx, entryReq.NodeID)
-	landingNode, _ := s.GetNode(ctx, landingReq.NodeID)
-	landing, _ := s.GetServer(ctx, *landingNode.ServerID)
-	landing.PublicHost = host
-	if err := s.UpdateServer(ctx, &landing); err != nil {
-		t.Fatal(err)
-	}
+	landing, fresh := emptyForwardServer(t, s, host)
 	diag.NetworkEgressVersion = 1
 	diag.NetworkWireGuardVersion = 1
 	diag.MeterInventoryVersion = 1
@@ -44,10 +38,22 @@ func managedTransitLifecycle(t *testing.T, host, protocol string) {
 		}
 		diag.Cores = []agentproto.CoreStatus{{Name: "sing-box", Version: corecompat.NetworkBaseline, Installed: true}}
 	}
-	writeNetworkDiagnostics(t, s, *n.ServerID, diag)
-	writeNetworkDiagnostics(t, s, landing.ID, diag)
 	dns := networkconfig.Resolver{Transport: "udp", Address: "203.0.113.53", Port: 53}
 	in := TransitRequest{Protocol: protocol, Family: "ipv4", ID: strings.Repeat("a", 32), EntryNodeID: n.ID, LandingServerID: landing.ID, LandingAddress: landing.PublicHost, LandingPort: 51820, Outer: networkconfig.Direct{Family: "ipv4", DNS: dns}, DNS: dns}
+	fresh.NetworkWireGuardVersion, fresh.MeterInventoryVersion = 1, 1
+	writeNetworkDiagnostics(t, s, landing.ID, fresh)
+	writeNetworkDiagnostics(t, s, *n.ServerID, fresh)
+	if v, err := s.PreviewManagedTransit(ctx, in); err != nil || v.Ready {
+		t.Fatal("uninstalled entry admitted", err)
+	}
+	writeNetworkDiagnostics(t, s, *n.ServerID, diag)
+	old := fresh
+	old.Cores = []agentproto.CoreStatus{{Name: "sing-box", Installed: true, Version: "1.13.21"}}
+	writeNetworkDiagnostics(t, s, landing.ID, old)
+	if v, err := s.PreviewManagedTransit(ctx, in); err != nil || v.Ready {
+		t.Fatal("stale landing core admitted", err)
+	}
+	writeNetworkDiagnostics(t, s, landing.ID, fresh)
 	preview, err := s.PreviewManagedTransit(ctx, in)
 	if err != nil || !preview.Ready {
 		t.Fatalf("preview: %v %+v", err, preview.Checks)

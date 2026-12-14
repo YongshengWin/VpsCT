@@ -64,8 +64,8 @@ func (c SOCKS5Credentials) SSHClient(cfg SSH) sshconfig.Client {
 }
 
 func (c SOCKS5Credentials) ValidateSSH(cfg SSH) error {
-	if c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" {
-		return errors.New("SSH 不能附带 WireGuard 凭据")
+	if c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" || c.OutboundJSON != "" {
+		return errors.New("SSH 不能附带其他协议凭据")
 	}
 	if cfg.Authentication == "password" && (c.PrivateKey != "" || c.Password == "") || cfg.Authentication == "private_key" && (c.Password != "" || c.PrivateKey == "") {
 		return errors.New("SSH 凭据与认证方式不一致")

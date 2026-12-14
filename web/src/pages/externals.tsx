@@ -1,14 +1,14 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw, Trash2, Pencil, Upload, ExternalLink } from "lucide-react";
+import { Plus, RefreshCw, Trash2, Pencil, Upload, ExternalLink, Search } from "lucide-react";
 import { del, get, post, put } from "@/lib/api";
 import type { ExternalSubscription, Node, Series } from "@/lib/types";
-import { fmtBytes, fmtAgo, fmtDate } from "@/lib/utils";
+import { fmtBytes, fmtAgo, fmtDate, PROTOCOL_LABELS } from "@/lib/utils";
 import { trafficUsage } from "@/lib/traffic-billing";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Confirm, Dialog, Empty, Field, Input, PageHeader, Progress, Spinner, Switch, Table, Th, Textarea, Code } from "@/components/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Confirm, Dialog, Empty, Field, Input, PageHeader, Progress, Select, Spinner, Switch, Table, Th, Textarea, Code } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { TrafficBars } from "@/components/charts";
-import { NodeRow, NodeDetailDialog } from "@/pages/nodes";
+import { NodeCard, NodeRow, NodeDetailDialog } from "@/pages/nodes";
 
 interface Form { name: string; url: string; user_agent: string; sync_interval_min: number; enabled: boolean }
 const empty: Form = { name: "", url: "", user_agent: "", sync_interval_min: 360, enabled: true };
@@ -140,6 +140,35 @@ function ExternalDetail({ ext }: { ext: ExternalSubscription }) {
   const nodes = useQuery({ queryKey: ["nodes", { external_sub_id: ext.id }], queryFn: () => get<Node[]>(`/api/v1/nodes?external_sub_id=${ext.id}`) });
   const traffic = useQuery({ queryKey: ["externals", ext.id, "traffic"], queryFn: () => get<Series>(`/api/v1/externals/${ext.id}/traffic?days=30`) });
   const [detail, setDetail] = React.useState<Node | null>(null);
+  const [q, setQ] = React.useState("");
+  const [protoFilter, setProtoFilter] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState<"" | "enabled" | "disabled">("");
+  const allNodes = nodes.data ?? [];
+  const protocols = React.useMemo(() => {
+    const map = new Map<string, number>();
+    for (const n of allNodes) map.set(n.protocol, (map.get(n.protocol) ?? 0) + 1);
+    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [allNodes]);
+  const kw = q.trim().toLowerCase();
+  const filtered = React.useMemo(
+    () =>
+      allNodes.filter((n) => {
+        if (protoFilter && n.protocol !== protoFilter) return false;
+        if (statusFilter === "enabled" && !n.enabled) return false;
+        if (statusFilter === "disabled" && n.enabled) return false;
+        if (!kw) return true;
+        const pLabel = (PROTOCOL_LABELS[n.protocol] ?? n.protocol).toLowerCase();
+        return (
+          n.name.toLowerCase().includes(kw) ||
+          n.server.toLowerCase().includes(kw) ||
+          String(n.port).includes(kw) ||
+          n.protocol.toLowerCase().includes(kw) ||
+          pLabel.includes(kw)
+        );
+      }),
+    [allNodes, protoFilter, statusFilter, kw],
+  );
+  const hasFilters = Boolean(kw || protoFilter || statusFilter);
   return (
     <div className="grid gap-4 border-t p-4 lg:grid-cols-2">
       <Card>
@@ -148,14 +177,61 @@ function ExternalDetail({ ext }: { ext: ExternalSubscription }) {
           {traffic.data?.points?.length ? <TrafficBars points={traffic.data.points} height={180} /> : <p className="text-sm text-muted-foreground">每次同步记录 Userinfo 差值；数据需要至少两次同步后出现。</p>}
         </CardContent>
       </Card>
-      <div>
-        <p className="mb-2 text-sm font-medium">节点（{nodes.data?.length ?? 0}）<span className="ml-2 text-xs text-muted-foreground">每次同步以订阅内容为准覆盖，手工修改会被还原；如需固定请用 <Code>手动</Code> 节点。</span></p>
+      <div className="min-w-0">
+        <p className="mb-2 text-sm font-medium">
+          节点（{hasFilters ? `${filtered.length} / ${allNodes.length}` : allNodes.length}）
+          <span className="ml-2 text-xs text-muted-foreground">每次同步以订阅内容为准覆盖，手工修改会被还原；如需固定请用 <Code>手动</Code> 节点。</span>
+        </p>
+        {allNodes.length > 0 && (
+          <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 basis-full sm:basis-40">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-9 pl-8 text-xs"
+                placeholder="搜索名称 / 地址 / 协议"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+            {protocols.length > 1 && (
+              <div className="w-[calc(50%-0.25rem)] sm:w-32">
+                <Select aria-label="按协议筛选导入节点" value={protoFilter} onChange={(e) => setProtoFilter(e.target.value)}>
+                  <option value="">全部协议</option>
+                  {protocols.map(([p, cnt]) => (
+                    <option key={p} value={p}>{PROTOCOL_LABELS[p] ?? p}（{cnt}）</option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            <div className="w-[calc(50%-0.25rem)] sm:w-28">
+              <Select aria-label="按状态筛选导入节点" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "" | "enabled" | "disabled")}>
+                <option value="">全部状态</option>
+                <option value="enabled">仅启用</option>
+                <option value="disabled">仅禁用</option>
+              </Select>
+            </div>
+            {hasFilters && (
+              <Button size="sm" variant="ghost" onClick={() => { setQ(""); setProtoFilter(""); setStatusFilter(""); }}>
+                清除
+              </Button>
+            )}
+          </div>
+        )}
         <div className="max-h-96 overflow-auto">
-          {nodes.isLoading ? <Spinner /> : !nodes.data?.length ? <p className="text-sm text-muted-foreground">无节点</p> : (
-            <Table>
-              <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>来源</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
-              <tbody>{nodes.data.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setDetail(n)} />)}</tbody>
-            </Table>
+          {nodes.isLoading ? <Spinner /> : !allNodes.length ? <p className="text-sm text-muted-foreground">无节点</p> : !filtered.length ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">当前筛选条件下没有匹配的导入节点</p>
+          ) : (
+            <>
+              <div className="space-y-2.5 md:hidden">
+                {filtered.map((n) => <NodeCard key={n.id} n={n} onOpen={() => setDetail(n)} />)}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>来源</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
+                  <tbody>{filtered.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setDetail(n)} />)}</tbody>
+                </Table>
+              </div>
+            </>
           )}
         </div>
       </div>

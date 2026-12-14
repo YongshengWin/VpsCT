@@ -117,6 +117,8 @@ func CompileForward(f agentproto.ForwardSpec, ds *agentproto.DesiredState) (Forw
 				return result, errors.New(corecompat.SS2022Requirement)
 			}
 			compiled, err = CompileResourceSS2022(resource, f.SS2022.Config, f.SS2022.Credentials, cfg, *f.RuntimeNetwork.Direct)
+		} else if f.ProxyNode != nil {
+			compiled, err = CompileResourceProxyNode(resource, f.ProxyNode.Config, f.ProxyNode.Credentials, cfg, *f.RuntimeNetwork.Direct)
 		} else {
 			compiled, err = CompileResourceSOCKS5(resource, cfg, f.SOCKS5.Credentials, *f.RuntimeNetwork.Direct)
 		}
