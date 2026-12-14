@@ -68,6 +68,8 @@ API key 无法调用登录/初始化接口，不能获取 CSRF、修改自己或
 
 转发线路（组网）支持 `GET /api/v1/access-routes/{op}` 按稳定编号查询，不必扫描最多 256 条的列表，并支持通过 `POST /api/v1/access-routes/{op}/preview` 与 `PUT /api/v1/access-routes/{op}` 原地编辑名称、落地节点/目标端点、端口、连接类型、接入地址、出站路径及来源限制（入口/中转服务器与跳数不可原地更改，须停止后新建）。预览/创建合约提供两台/三台结构、端口自动分配、来源模式和影响凭证说明；这些操作的响应提供 stage、message、revision 或 candidate/token/checks 的结构。API 的 `ix_server_id=0` 或省略明确表示无额外中转；`landing_node_id=0` 或省略表示纯端口目标组网（须显式提供 `landing_host` 和 `landing_port`，不生成订阅与节点链接）。绑定落地节点时，`GET /api/v1/access-routes/{op}/node` 在线路应用后返回结构化节点。仅 TCP 的 SS 等无法生成等价链接的组合会返回空 `uri`，可使用线路订阅。完整请求与超时恢复示例见 [线路指引](../skills/vpsct/references/api.md#18-转发线路两台三台及导入落地)。
 
+独立端口转发支持在**零节点服务器**上直接创建（无需先建占位代理节点）；当目标服务器尚未安装 `sing-box` 且当前锁定版本兼容时，预览放行首次按需安装，提交后 agent 自动安装锁定版本并启动转发（已安装不匹配旧版仍严格拒绝，不静默升级）。创建预览 `POST /api/v1/servers/{id}/forwards/preview` 支持 `config.listen_port=0` 由控制端自动挑选可用端口（NAT 机自动从已确认映射池分配）并在 `resolved_listen_port` 中返回；提交 `POST /api/v1/servers/{id}/forwards` 须原样携带该已解析端口与 `expected_impact`。出口支持宿主机默认路由、直连网卡、SOCKS5、SSH、WireGuard、SS-2022 以及代理节点（`node`）出口；202 后按返回的 `operation.id` 轮询 `GET /api/v1/network/operations/{op}` 至 `status=applied`（首次自动安装内核耗时略长，不得将 202 当作已应用）。同样，托管双端中转（`/transits`）的落地服务器与跨机接入组网的入口/中转服务器均无需预先部署代理节点。
+
 目录覆盖服务器、节点、外部订阅、订阅、模板、预设、分享、流量、网络/出口/转发/中转、连接日志、账户、设置、审计、封禁、系统状态与维护。会话专用接口会标记 `session_only=true`；发现并不授权绕过该限制。公开订阅与 VPS 专用通信接口使用各自凭据，不接收开发者 key。
 
 ## 1.4 配合 skill 使用

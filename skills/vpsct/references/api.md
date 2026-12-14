@@ -185,7 +185,7 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 }
 ```
 
-两台时明确设置 `ix_server_id=0`，同时不填写中转地址/端口/出口字段；受管落地须在入口以外的服务器。若不需要绑定代理节点或自动生成订阅（纯 2～3 跳端口转发专线），可将 `landing_node_id` 设为 `0` 并显式提供 `landing_host` 与 `landing_port`（1–65535），此时 `subscription_id` 为 `null` 且 `GET /api/v1/access-routes/{op}/node` 返回 409。入口与中转不需重复部署代理节点，绑定落地节点时用户使用投影后的入口订阅。产品配置不会自动购买、建立物理专线；主机之间的网络与路由需预先接通。
+两台时明确设置 `ix_server_id=0`，同时不填写中转地址/端口/出口字段；受管落地须在入口以外的服务器。若不需要绑定代理节点或自动生成订阅（纯 2～3 跳端口转发专线），可将 `landing_node_id` 设为 `0` 并显式提供 `landing_host` 与 `landing_port`（1–65535），此时 `subscription_id` 为 `null` 且 `GET /api/v1/access-routes/{op}/node` 返回 409。**入口与中转均不需要部署任何代理节点**，即使尚未安装 `sing-box`（`installed_core_version == ""`），只要当前锁定版本兼容，预览会放行首次按需安装并由 agent 自动拉取锁定版官方 `sing-box`（若已安装旧版仍须先在设置页显式升级，禁止创建临时占位节点）。绑定落地节点时用户使用投影后的入口订阅。产品配置不会自动购买、建立物理专线；主机之间的网络与路由需预先接通。
 
 1. 用 `GET /api/v1/nodes` 按 `q`、`source`、`server_id` 等筛选。落地支持 `deployed`、`imported`、`manual`，不是只支持 SS。用 `/nodes/parse` 和 `/nodes/import` 导入时通过私有 body 文件传 `text`，不要把 URI 放命令参数。
 2. 向 `POST /api/v1/access-routes/preview` 提交选择。`network` 为 `tcp` 或 `both`，应根据节点的实际线缆传输协议选择；VLESS 的 UDP 业务并不等于要 UDP 转发。按实际能力/错误提示处理，不擅自降级。
@@ -202,9 +202,9 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 
 用户仍连接原节点，服务端再通过目标出口访问网站，与端口接入转发不同。
 
-- 受管 VPS：使用 `/transits/preview`、`/transits`，从实际网络能力选择可用协议；源节点可为服务端已支持的 VLESS 等协议，不根据旧 SS 示例限制。查询 `/servers/{id}/transits` 的两端状态及 stage。
+- 受管 VPS：使用 `/transits/preview`、`/transits`，从实际网络能力选择可用协议；源节点可为服务端已支持的 VLESS 等协议，不根据旧 SS 示例限制。落地 VPS 无需预先部署代理节点（未安装 `sing-box` 时首次应用自动安装锁定版本）。查询 `/servers/{id}/transits` 的两端状态及 stage。
 - 已有代理/面板节点/网卡：先查询 `/servers/{id}/network` 和出口列表；按 OpenAPI `config` 的 `x-kind-schemas` 创建 direct、SOCKS5、SS-2022、SSH、WireGuard 或 `node`（直接传 `node_id`，支持自己其他服务器部署或外部导入的 VLESS/Trojan/Hysteria2/AnyTLS/TUIC v5/VMess/SS/SOCKS5/HTTP 节点，由控制端自动编译出站凭据，不可手工上传 `credentials`）出口。随后 `/nodes/{id}/network/preview` 预览绑定、`PUT /nodes/{id}/network` 提交，并查询返回的网络任务。
-- 仅转发固定端口：使用 `/servers/{id}/forwards/preview` 和 `/servers/{id}/forwards`。多段线路交给 access-routes 管理，不在不同功能中重复创建。
+- 仅转发固定端口（单机直转）：使用 `POST /api/v1/servers/{id}/forwards/preview` 和 `POST /api/v1/servers/{id}/forwards`（支持零节点服务器直接创建并首次自动安装锁定版 `sing-box`）。创建预览时可传 `config.listen_port: 0` 由控制端自动分配可用端口（NAT 机自动从已确认映射池挑选），响应返回 `resolved_listen_port` 与 `impact.token`；提交时须将 `config.listen_port` 设为 `resolved_listen_port` 并携带 `expected_impact` 与固定 `operation_id`。出口支持默认路由、`direct`、`socks5`、`ssh`、`wireguard`、`ss2022` 与 `node`；`source_mode: "cidr"` 时 `source_cidrs` 留空将拒绝任何来源。202 后轮询 `GET /api/v1/network/operations/{op}` 至 `status=applied`（首次安装内核耗时略长，超时先查原 `operation_id` 再决定是否原样重放）。多段线路交给 `access-routes` 管理，不在不同功能中重复创建。
 
 这些步骤需实际 preview 凭证和 revision。完成条件由最新节点回执与网络任务决定，不能仅凭 PUT 成功或旧的 applied 状态认定本次修改成功。
 
