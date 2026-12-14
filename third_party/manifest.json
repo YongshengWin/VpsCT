@@ -2,11 +2,11 @@
   {
     "ecosystem": "go-runtime",
     "name": "Go standard library and runtime",
-    "version": "go1.26.11",
+    "version": "go1.26.12",
     "license": "BSD-3-Clause",
     "notices": [
-      "third_party/go-runtime/go1.26.11/LICENSE",
-      "third_party/go-runtime/go1.26.11/PATENTS"
+      "third_party/go-runtime/go1.26.12/LICENSE",
+      "third_party/go-runtime/go1.26.12/PATENTS"
     ]
   },
   {
@@ -695,28 +695,28 @@
   {
     "ecosystem": "go",
     "name": "golang.org/x/crypto",
-    "version": "v0.57.0",
+    "version": "v0.60.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_crypto_v0.57.0/LICENSE"
+      "third_party/go/golang.org_x_crypto_v0.60.0/LICENSE"
     ]
   },
   {
     "ecosystem": "go",
     "name": "golang.org/x/mod",
-    "version": "v0.41.0",
+    "version": "v0.42.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_mod_v0.41.0/LICENSE"
+      "third_party/go/golang.org_x_mod_v0.42.0/LICENSE"
     ]
   },
   {
     "ecosystem": "go",
     "name": "golang.org/x/net",
-    "version": "v0.60.0",
+    "version": "v0.64.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_net_v0.60.0/LICENSE"
+      "third_party/go/golang.org_x_net_v0.64.0/LICENSE"
     ]
   },
   {
@@ -731,37 +731,37 @@
   {
     "ecosystem": "go",
     "name": "golang.org/x/sync",
-    "version": "v0.23.0",
+    "version": "v0.25.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_sync_v0.23.0/LICENSE"
+      "third_party/go/golang.org_x_sync_v0.25.0/LICENSE"
     ]
   },
   {
     "ecosystem": "go",
     "name": "golang.org/x/sys",
-    "version": "v0.48.0",
+    "version": "v0.50.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_sys_v0.48.0/LICENSE"
+      "third_party/go/golang.org_x_sys_v0.50.0/LICENSE"
     ]
   },
   {
     "ecosystem": "go",
     "name": "golang.org/x/term",
-    "version": "v0.46.0",
+    "version": "v0.48.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_term_v0.46.0/LICENSE"
+      "third_party/go/golang.org_x_term_v0.48.0/LICENSE"
     ]
   },
   {
     "ecosystem": "go",
     "name": "golang.org/x/text",
-    "version": "v0.42.0",
+    "version": "v0.44.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_text_v0.42.0/LICENSE"
+      "third_party/go/golang.org_x_text_v0.44.0/LICENSE"
     ]
   },
   {
@@ -776,10 +776,10 @@
   {
     "ecosystem": "go",
     "name": "golang.org/x/tools",
-    "version": "v0.49.0",
+    "version": "v0.52.0",
     "license": "See license text",
     "notices": [
-      "third_party/go/golang.org_x_tools_v0.49.0/LICENSE"
+      "third_party/go/golang.org_x_tools_v0.52.0/LICENSE"
     ]
   },
   {

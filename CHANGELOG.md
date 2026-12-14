@@ -25,7 +25,7 @@
 - 内置 Mihomo 默认模板规则集升级为官方 `MetaCubeX/meta-rules-dat` 二进制 `.mrs` 格式（区分 `domain` 与 `ipcidr`）。
 - 同步更新 AI 能力目录与工作流（新增 `node_chain`、`update_access_route`、单机转发自动端口与零节点免占位节点语义等）、OpenAPI 合约、VpsCT Skill、面板内置使用手册及产品文档。
 - 吸收社区宿主机兼容修复（PR #67，感谢 @hamton0x0）：放行 Debian/Ubuntu 默认 root 拥有且仅组可写的 `/var/log` 作为 `/var/log/ctlvps` 代理日志父目录；通过规则证明放行 Tailscale 在 `ip`/`ip6 filter INPUT` 跳转至 `ts-input` 的安全规则（兼容节点与纯端口转发，不改写外部防火墙）。
-- 升级 `react-router-dom` / `react-router` 修复 High 级安全漏洞并同步第三方许可文本 `THIRD_PARTY_NOTICES.md`。
+- 升级 Go 构建基线至 `1.26.12`、`golang.org/x/net` 至 `v0.64.0` 以及 `react-router-dom` / `react-router` 至 `7.18.6`，修复 `govulncheck` 与 `npm audit` 报告的高危漏洞，并同步锁文件与第三方许可文本 `THIRD_PARTY_NOTICES.md`。
 
 ## 2. v0.1.9
 

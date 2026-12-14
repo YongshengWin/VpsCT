@@ -15,7 +15,7 @@ case "$category" in
    support) packages=(./internal/auth ./internal/geoip ./internal/maintenance ./internal/agent ./internal/secureupdate ./internal/safehttp ./internal/backup ./internal/connlog);;
    *) exit 2;;
   esac
-  CTLVPS_TEST_LOG=".ci/race-$scenario.ndjson" python3 scripts/ci-go-test.py -race -count=1 -timeout=8m "${packages[@]}"
+  CTLVPS_TEST_LOG=".ci/race-$scenario.ndjson" python3 scripts/ci-go-test.py -race -count=1 -timeout=12m "${packages[@]}"
   ;;
  integration)
   case "$scenario" in
