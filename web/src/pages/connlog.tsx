@@ -351,76 +351,112 @@ export function ConnlogPage() {
               {hasFilter ? "没有匹配的记录" : "还没有记录。用上方芯片开关按订阅开启；agent 需在线并已应用新配置。"}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border/60 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground dark:border-border">
-                    <th className="w-7 py-2 pl-4 pr-1" />
-                    <th className="px-2 py-2">ID</th>
-                    <th className="px-2 py-2">时间</th>
-                    <th className="px-2 py-2">来源</th>
-                    <th className="px-2 py-2">客户端</th>
-                    <th className="px-2 py-2">节点</th>
-                    <th className="px-2 py-2">协议</th>
-                    <th className="px-2 py-2 pr-4">请求地址</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40 dark:divide-border/60">
-                  {events.data.events.map((e) => {
-                    const p = protoOf(e.network, e.dest_port);
-                    return (
-                      <tr key={e.id} className="transition-colors hover:bg-muted/50">
-                        <td className="py-1.5 pl-4 pr-1">
-                          <span className={cn("block h-2 w-2 rounded-full", toneDot[p.tone])} />
-                        </td>
-                        <td className="mono px-2 py-1.5 tabular-nums text-muted-foreground">{e.id}</td>
-                        <td className="mono whitespace-nowrap px-2 py-1.5 tabular-nums text-muted-foreground" title={fmtDate(e.ts)}>
+            <>
+              <div className="divide-y divide-border/50 md:hidden">
+                {events.data.events.map((e) => {
+                  const p = protoOf(e.network, e.dest_port);
+                  return (
+                    <div key={e.id} className="space-y-1.5 px-3.5 py-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className={cn("h-2 w-2 shrink-0 rounded-full", toneDot[p.tone])} />
+                          <span className={cn("rounded-md px-1.5 py-px text-2xs font-bold leading-4", toneBadge[p.tone])}>{p.label}</span>
+                          <span className="text-muted-foreground">{e.share_id ? shareName(e.share_id) : "自用"}</span>
+                        </div>
+                        <span className="mono text-[11px] tabular-nums text-muted-foreground" title={fmtDate(e.ts)}>
                           {fmtClock(e.ts)}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-1.5">
-                          {e.share_id ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              <UserRound className="h-3.5 w-3.5 shrink-0 text-sky-500" />
-                              {shareName(e.share_id)}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">自用</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-1.5">
-                          {e.src_host ? (
-                            <button className="hover:underline" onClick={() => filterSrc(e.src_host!)} title={src === e.src_host ? "取消客户端过滤" : "按此客户端过滤"}>
-                              <span className="mono">{e.src_host}</span>
-                              {e.src_geo?.label ? <span className="ml-1.5 font-sans text-muted-foreground">{e.src_geo.label}</span> : null}
-                            </button>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-1.5">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Waypoints className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            {nodeName(e.node_id)}
-                            <span className="text-muted-foreground">· {serverName(e.server_id)}</span>
-                          </span>
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <span className={cn("inline-block rounded-md px-1.5 py-px text-2xs font-bold leading-4", toneBadge[p.tone])} title={`${e.network.toUpperCase()} · 按端口推断`}>
-                            {p.label}
-                          </span>
-                        </td>
-                        <td className="mono min-w-56 break-all px-2 py-1.5 pr-4">
-                          <button className="hover:underline" onClick={() => filterHost(e.dest_host)} title={host === e.dest_host ? "取消目标过滤" : "按此目标过滤"}>
-                            {e.dest_host}
+                        </span>
+                      </div>
+                      <p className="mono break-all text-xs font-medium text-foreground">
+                        <button type="button" className="text-left hover:underline" onClick={() => filterHost(e.dest_host)}>
+                          {e.dest_host}
+                        </button>
+                        <span className="text-muted-foreground">:{e.dest_port}</span>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        <span>{nodeName(e.node_id)} · {serverName(e.server_id)}</span>
+                        {e.src_host && (
+                          <button type="button" className="hover:underline" onClick={() => filterSrc(e.src_host!)}>
+                            <span className="mono">{e.src_host}</span>
+                            {e.src_geo?.label ? ` ${e.src_geo.label}` : ""}
                           </button>
-                          <span className="text-muted-foreground">:{e.dest_port}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-border/60 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground dark:border-border">
+                      <th className="w-7 py-2 pl-4 pr-1" />
+                      <th className="px-2 py-2">ID</th>
+                      <th className="px-2 py-2">时间</th>
+                      <th className="px-2 py-2">来源</th>
+                      <th className="px-2 py-2">客户端</th>
+                      <th className="px-2 py-2">节点</th>
+                      <th className="px-2 py-2">协议</th>
+                      <th className="px-2 py-2 pr-4">请求地址</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40 dark:divide-border/60">
+                    {events.data.events.map((e) => {
+                      const p = protoOf(e.network, e.dest_port);
+                      return (
+                        <tr key={e.id} className="transition-colors hover:bg-muted/50">
+                          <td className="py-1.5 pl-4 pr-1">
+                            <span className={cn("block h-2 w-2 rounded-full", toneDot[p.tone])} />
+                          </td>
+                          <td className="mono px-2 py-1.5 tabular-nums text-muted-foreground">{e.id}</td>
+                          <td className="mono whitespace-nowrap px-2 py-1.5 tabular-nums text-muted-foreground" title={fmtDate(e.ts)}>
+                            {fmtClock(e.ts)}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-1.5">
+                            {e.share_id ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <UserRound className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                                {shareName(e.share_id)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">自用</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-1.5">
+                            {e.src_host ? (
+                              <button className="hover:underline" onClick={() => filterSrc(e.src_host!)} title={src === e.src_host ? "取消客户端过滤" : "按此客户端过滤"}>
+                                <span className="mono">{e.src_host}</span>
+                                {e.src_geo?.label ? <span className="ml-1.5 font-sans text-muted-foreground">{e.src_geo.label}</span> : null}
+                              </button>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-1.5">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Waypoints className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              {nodeName(e.node_id)}
+                              <span className="text-muted-foreground">· {serverName(e.server_id)}</span>
+                            </span>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <span className={cn("inline-block rounded-md px-1.5 py-px text-2xs font-bold leading-4", toneBadge[p.tone])} title={`${e.network.toUpperCase()} · 按端口推断`}>
+                              {p.label}
+                            </span>
+                          </td>
+                          <td className="mono min-w-56 break-all px-2 py-1.5 pr-4">
+                            <button className="hover:underline" onClick={() => filterHost(e.dest_host)} title={host === e.dest_host ? "取消目标过滤" : "按此目标过滤"}>
+                              {e.dest_host}
+                            </button>
+                            <span className="text-muted-foreground">:{e.dest_port}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
       </Card>
 

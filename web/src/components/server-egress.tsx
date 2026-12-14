@@ -14,7 +14,21 @@ import { EgressEditor } from "@/components/egress-editor";
 
 type EgressDelete = { operation_id: string; expected_revision: number; id: number; name: string; result?: EgressPreview };
 
-export function ServerEgress({ server, inlineBinding = false, showOperations = true }: { server: Server; inlineBinding?: boolean; showOperations?: boolean }) {
+export function ServerEgress({
+  server,
+  inlineBinding = false,
+  hideManaged = false,
+  showOperations = true,
+  title,
+  description,
+}: {
+  server: Server;
+  inlineBinding?: boolean;
+  hideManaged?: boolean;
+  showOperations?: boolean;
+  title?: string;
+  description?: string;
+}) {
   const [nodeID, setNodeID] = React.useState(0);
   const nodes = useQuery({ queryKey: ["transit-entry-nodes", server.id], enabled: inlineBinding, queryFn: () => get<Node[]>(`/api/v1/nodes?server_id=${server.id}`) });
   const eligibleNodes = nodes.data?.filter(n => n.enabled && !n.revoked && canBindNodeNetwork(n)) ?? [];
@@ -27,21 +41,28 @@ export function ServerEgress({ server, inlineBinding = false, showOperations = t
   const [receipt, setReceipt] = React.useState("");
   const profiles = useQuery({ queryKey: ["egress-profiles", server.id], queryFn: () => get<EgressProfile[]>(`/api/v1/servers/${server.id}/egress-profiles`), refetchInterval: 10000 });
   const inventory = useQuery({ queryKey: ["server-network", server.id], queryFn: () => get<NetworkView>(`/api/v1/servers/${server.id}/network`), refetchInterval: 10000 });
-  const visibleProfiles = profiles.data?.filter(p => !inlineBinding || !p.managed_stage) ?? [];
+  const visibleProfiles = profiles.data?.filter(p => (!inlineBinding && !hideManaged) || !p.managed_stage) ?? [];
   const detail = useQuery({ queryKey: ["egress-profile", selected, page], enabled: selected !== null, queryFn: () => get<EgressView>(`/api/v1/egress-profiles/${selected}?limit=10&offset=${page * 10}`), refetchInterval: 10000 });
   const saved = (op: NetworkOperation) => {
     setReceipt(op.id); setEdit(null); setRemove(null);
-    void qc.invalidateQueries({ queryKey: ["egress-profiles", server.id] }); void qc.invalidateQueries({ queryKey: ["egress-profile"] }); void qc.invalidateQueries({ queryKey: ["network-operations", server.id] }); void qc.invalidateQueries({ queryKey: ["servers"] });
-    if (op.kind === "egress_delete") setSelected(null); else { setSelected(op.resource_id); setPage(0); }
+    if (op.kind === "egress_delete") {
+      setSelected(null);
+      qc.removeQueries({ queryKey: ["egress-profile", op.resource_id] });
+    } else {
+      setSelected(op.resource_id);
+      setPage(0);
+      void qc.invalidateQueries({ queryKey: ["egress-profile"] });
+    }
+    void qc.invalidateQueries({ queryKey: ["egress-profiles", server.id] }); void qc.invalidateQueries({ queryKey: ["network-operations", server.id] }); void qc.invalidateQueries({ queryKey: ["servers"] });
     toast.success(op.kind === "egress_delete" ? "出口已删除" : op.status === "saved" ? "出口版本已保存" : "变更已提交，等待服务器应用");
   };
   const previewDelete = useMutation({ mutationFn: (request: EgressDelete) => post<EgressPreview>(`/api/v1/egress-profiles/${request.id}/preview`, { action: "delete", expected_revision: request.expected_revision }), onSuccess: (result, request) => setRemove({ ...request, result }), onError: (e) => toast.fromError(e, "无法预览删除影响") });
   const deleteM = useMutation({ mutationFn: () => api<NetworkOperation>(`/api/v1/egress-profiles/${remove!.id}`, { method: "DELETE", json: { operation_id: remove!.operation_id, expected_revision: remove!.expected_revision, expected_impact: remove!.result!.impact.token } }), onSuccess: saved, onError: (e) => { toast.fromError(e); void qc.invalidateQueries({ queryKey: ["egress-profile"] }); } });
   return <div className="space-y-4">
-    <Card><CardHeader className="flex-row items-center justify-between gap-3"><CardTitle>{inlineBinding ? "1. 配置要使用的出口" : "已有代理出口"}</CardTitle><Button onClick={() => setEdit({ initial: null })}>添加出口</Button></CardHeader><CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">填写已有 SOCKS5、SSH、WireGuard 等服务，或指定本机直连网卡。先保存出口，再在下方选择节点应用。</p>
+    <Card><CardHeader className="flex-row items-center justify-between gap-3"><CardTitle>{title ?? (inlineBinding ? "1. 配置要使用的出口" : "已有代理出口")}</CardTitle><Button size="sm" onClick={() => setEdit({ initial: null })}>添加出口</Button></CardHeader><CardContent className="space-y-4">
+      <p className="text-sm text-muted-foreground">{description ?? "填写已有 SOCKS5、SSH、WireGuard 等服务，或指定本机直连网卡。先保存出口，再在下方选择节点应用。"}</p>
       {inventory.isError && <p className="text-sm text-amber-700">网卡清单加载失败，可查看已有配置；新地址选择需等待清单恢复。</p>}
-      {profiles.isPending ? <Spinner /> : profiles.isError ? <p className="text-destructive">出口加载失败：{profiles.error.message}</p> : !visibleProfiles.length ? <Empty compact title="还没有配置出口" description="点击“添加出口”填写已有代理或选择直连网卡。" /> : <div className="grid gap-2 sm:grid-cols-2">{visibleProfiles.map((p) => <button key={p.id} aria-pressed={selected === p.id} className={`rounded-lg border p-3 text-left ${selected === p.id ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`} onClick={() => { setSelected(p.id); setPage(0); }}><div className="flex items-center justify-between gap-2"><span className="wrap-break-word font-medium">{p.name}</span><Badge variant={p.enabled ? "outline" : "secondary"}>{p.enabled ? "配置：启用" : "配置：停用"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">最新版本 {p.current_revision} · {p.kind === "wireguard" ? "WireGuard 中转" : p.kind === "ssh" ? "SSH 中转" : p.kind === "ss2022" ? "SS-2022 中转" : p.kind === "socks5" ? "SOCKS5 中转" : "直连"}</p></button>)}</div>}
+      {profiles.isPending ? <Spinner /> : profiles.isError ? <p className="text-destructive">出口加载失败：{profiles.error.message}</p> : !visibleProfiles.length ? <Empty compact title="还没有配置出口" description="点击“添加出口”选择面板已有节点、填写外部代理或指定本机网卡。" /> : <div className="grid gap-2 sm:grid-cols-2">{visibleProfiles.map((p) => <button key={p.id} aria-pressed={selected === p.id} className={`rounded-lg border p-3 text-left ${selected === p.id ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`} onClick={() => { setSelected(p.id); setPage(0); }}><div className="flex items-center justify-between gap-2"><span className="wrap-break-word font-medium">{p.name}</span><Badge variant={p.enabled ? "outline" : "secondary"}>{p.enabled ? "配置：启用" : "配置：停用"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">最新版本 {p.current_revision} · {p.kind === "node" ? "节点落地" : p.kind === "wireguard" ? "WireGuard 中转" : p.kind === "ssh" ? "SSH 中转" : p.kind === "ss2022" ? "SS-2022 中转" : p.kind === "socks5" ? "SOCKS5 中转" : "直连"}</p></button>)}</div>}
       {selected !== null && (detail.isPending ? <Spinner /> : detail.isError ? <p role="alert" className="text-destructive">出口详情加载失败：{detail.error.message}</p> : <div className="space-y-3 rounded-lg border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{detail.data.profile.name} · 最新版本 {detail.data.profile.current_revision}</h3><div className="flex gap-2">{detail.data.profile.managed_stage ? <Badge>由托管中转管理</Badge> : <Button size="sm" variant="outline" onClick={() => setEdit({ initial: detail.data })}>编辑出口</Button>}<Button size="sm" variant="outline" disabled={Boolean(detail.data.profile.managed_stage && detail.data.profile.managed_stage !== "retired") || detail.data.reference_count > 0 || (detail.data.forward_reference_count ?? 0) > 0} onClick={() => { deleteM.reset(); const request = { operation_id: networkOperationID(), expected_revision: detail.data.profile.current_revision, id: selected, name: detail.data.profile.name }; setRemove(request); previewDelete.mutate(request); }}>删除</Button></div></div>
         <p className="break-all text-sm">{egressSummary(detail.data.revision.config, inventory.data)}</p>

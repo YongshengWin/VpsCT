@@ -51,6 +51,7 @@ func TestSingBoxConfigPassesCheck(t *testing.T) {
 		specFor(t, srv, 5, "trojan", 20005, false),
 		specFor(t, srv, 6, "ss", 20006, false),
 		specFor(t, srv, 7, "snell", 20007, false),
+		specFor(t, srv, 9, "socks5", 20009, false),
 	}
 	blocked := specFor(t, srv, 8, "vless", 20008, false)
 	blocked.Blocked = true
@@ -64,15 +65,15 @@ func TestSingBoxConfigPassesCheck(t *testing.T) {
 			sbNodes = append(sbNodes, n)
 		}
 	}
-	if len(sbNodes) != 7 {
-		t.Fatalf("expected 7 sing-box nodes, got %d", len(sbNodes))
+	if len(sbNodes) != 8 {
+		t.Fatalf("expected 8 sing-box nodes, got %d", len(sbNodes))
 	}
 	cfg, err := d.BuildConfig(ds, sbNodes)
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbounds := cfg["inbounds"].([]any)
-	if len(inbounds) != 7 {
+	if len(inbounds) != 8 {
 		t.Fatalf("blocked node is enforced by the firewall without restarting other nodes: got %d inbounds", len(inbounds))
 	}
 	if cfg["log"].(map[string]any)["level"] != "info" {
@@ -82,8 +83,29 @@ func TestSingBoxConfigPassesCheck(t *testing.T) {
 		t.Fatal("ipv4_only strategy")
 	}
 	outs := cfg["outbounds"].([]any)
-	if len(outs) != 7 {
+	if len(outs) != 8 {
 		t.Fatalf("want a marked direct outbound per node, got %d", len(outs))
+	}
+	// 单独验证新接入的 SOCKS5 入站配置可被官方 sing-box check 通过且强制包含认证用户。
+	socksOne, err := d.BuildConfig(ds, []agentproto.NodeSpec{sbNodes[6]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	socksIn := socksOne["inbounds"].([]any)[0].(map[string]any)
+	if socksIn["type"] != "socks" || len(socksIn["users"].([]any)) != 1 {
+		t.Fatalf("unexpected socks inbound: %#v", socksIn)
+	}
+	if runtime.GOOS != "linux" {
+		// macOS 的 sing-box check 不支持 Linux 专属字段 routing_mark，去掉该字段后仍验证 socks inbound 语法。
+		delete(socksOne["outbounds"].([]any)[0].(map[string]any), "routing_mark")
+	}
+	socksData, _ := json.MarshalIndent(socksOne, "", "  ")
+	socksPath := filepath.Join(dir, "20009.json")
+	if err := os.WriteFile(socksPath, socksData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(bin, "check", "-c", socksPath).CombinedOutput(); err != nil {
+		t.Fatalf("sing-box check socks5 failed: %v\n%s\n%s", err, out, socksData)
 	}
 	one, err := d.BuildConfig(ds, []agentproto.NodeSpec{sbNodes[0]})
 	if err != nil {

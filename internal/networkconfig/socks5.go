@@ -34,10 +34,11 @@ type SOCKS5Credentials struct {
 	PrivateKeyPassphrase  string `json:"private_key_passphrase,omitempty"`
 	WireGuardPrivateKey   string `json:"wireguard_private_key,omitempty"`
 	WireGuardPresharedKey string `json:"wireguard_preshared_key,omitempty"`
+	OutboundJSON          string `json:"outbound_json,omitempty"`
 }
 
 func (s SOCKS5) Validate() error {
-	if s.Purpose != "" && s.Purpose != "ssh" && s.Purpose != "wireguard" && s.Purpose != "ss2022" || s.Purpose == "ssh" && s.UDP || (s.Purpose == "wireguard" || s.Purpose == "ss2022") && !s.UDP {
+	if s.Purpose != "" && s.Purpose != "ssh" && s.Purpose != "wireguard" && s.Purpose != "ss2022" && s.Purpose != "node" && s.Purpose != "node_udp" || s.Purpose == "ssh" && s.UDP || (s.Purpose == "wireguard" || s.Purpose == "ss2022" || s.Purpose == "node_udp") && !s.UDP {
 		return errors.New("上游传输用途无效")
 	}
 	if err := ValidateAdvertiseHost(s.Server); err != nil {
@@ -68,8 +69,8 @@ func (s SOCKS5) Validate() error {
 }
 
 func (c SOCKS5Credentials) Validate(authentication string) error {
-	if c.PrivateKey != "" || c.PrivateKeyPassphrase != "" || c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" {
-		return errors.New("SOCKS5 不能附带 SSH 私钥")
+	if c.PrivateKey != "" || c.PrivateKeyPassphrase != "" || c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" || c.OutboundJSON != "" {
+		return errors.New("SOCKS5 不能附带其他协议凭据")
 	}
 	if authentication == "none" {
 		if c.Username != "" || c.Password != "" {

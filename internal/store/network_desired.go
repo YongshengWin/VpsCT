@@ -63,7 +63,7 @@ func (s *Store) DeployedNodeNetworks(ctx context.Context, serverID int64) ([]Dep
 					return err
 				}
 				revisions[k] = &domain.EgressRevision{ProfileID: id, ServerID: serverID, Revision: revision, Config: json.RawMessage(config), CreatedAt: parseTime(created)}
-				if profiles[id].Kind == "ssh" || profiles[id].Kind == "wireguard" || profiles[id].Kind == "ss2022" {
+				if profiles[id].Kind == "ssh" || profiles[id].Kind == "wireguard" || profiles[id].Kind == "ss2022" || profiles[id].Kind == "node" {
 					secret, err := s.egressCredentials(ctx, tx, serverID, id, revision)
 					if err != nil {
 						return err

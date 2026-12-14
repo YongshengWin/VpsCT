@@ -64,9 +64,9 @@ API key 无法调用登录/初始化接口，不能获取 CSRF、修改自己或
 
 目录从现有受认证路由自动登记。`available`/`x-available` 表示当前身份的调用权限，不保证目标资源存在、资源归属正确或对应 VPS 已具备运行能力。请求字段类型从处理器提取；业务必填组合、字段范围、协议能力及响应语义仍须遵循业务校验和请求示例，不能把未列出的约束当作不存在。
 
-设置写入目录列出当前可编辑键，包含尚未配置的可选项；出口的 `config` 按 `kind` 提供 direct、SOCKS5、SS-2022、SSH、WireGuard 的字段类型分支。这些描述只包含产品结构，不带用户配置或凭据值。
+设置写入目录列出当前可编辑键，包含尚未配置的可选项；出口的 `config` 按 `kind` 提供 direct、SOCKS5、SS-2022、SSH、WireGuard 以及 `node`（引用面板已有 VLESS/Trojan/Hysteria2/AnyTLS/TUIC/VMess/SS/SOCKS5/HTTP 节点，由控制端自动编译加密出站凭据）的字段类型分支。这些描述只包含产品结构，不带用户配置或凭据值。
 
-转发线路支持 `GET /api/v1/access-routes/{op}` 按稳定编号查询，不必扫描最多 256 条的列表。预览/创建合约提供两台/三台结构、端口自动分配、来源模式和影响凭证说明；这些操作的响应提供 stage、message、revision 或 candidate/token/checks 的结构。UI 默认三台；API 的 `ix_server_id=0` 或省略明确表示无额外中转。`GET /api/v1/access-routes/{op}/node` 在线路应用后返回结构化节点。仅 TCP 的 SS 等无法生成等价链接的组合会返回空 `uri`，可使用线路订阅。完整请求与超时恢复示例见 [线路指引](../skills/vpsct/references/api.md#18-转发线路两台三台及导入落地)。
+转发线路（组网）支持 `GET /api/v1/access-routes/{op}` 按稳定编号查询，不必扫描最多 256 条的列表，并支持通过 `POST /api/v1/access-routes/{op}/preview` 与 `PUT /api/v1/access-routes/{op}` 原地编辑名称、落地节点/目标端点、端口、连接类型、接入地址、出站路径及来源限制（入口/中转服务器与跳数不可原地更改，须停止后新建）。预览/创建合约提供两台/三台结构、端口自动分配、来源模式和影响凭证说明；这些操作的响应提供 stage、message、revision 或 candidate/token/checks 的结构。API 的 `ix_server_id=0` 或省略明确表示无额外中转；`landing_node_id=0` 或省略表示纯端口目标组网（须显式提供 `landing_host` 和 `landing_port`，不生成订阅与节点链接）。绑定落地节点时，`GET /api/v1/access-routes/{op}/node` 在线路应用后返回结构化节点。仅 TCP 的 SS 等无法生成等价链接的组合会返回空 `uri`，可使用线路订阅。完整请求与超时恢复示例见 [线路指引](../skills/vpsct/references/api.md#18-转发线路两台三台及导入落地)。
 
 目录覆盖服务器、节点、外部订阅、订阅、模板、预设、分享、流量、网络/出口/转发/中转、连接日志、账户、设置、审计、封禁、系统状态与维护。会话专用接口会标记 `session_only=true`；发现并不授权绕过该限制。公开订阅与 VPS 专用通信接口使用各自凭据，不接收开发者 key。
 
@@ -225,12 +225,20 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
 
 UDP 容量自动化须区分准入上限和已验证负载：8192 是整机启用配置预算上限，默认 256 MiB 代理预算的发布负载基线为 1024 个持续活跃会话。不要把配置通过或 202 接受当成 8192 会话容量认证；必须核对应用状态与 UDP 健康诊断，发生保护性暂停时应降低负载并查询错误。
 
-## 1.8 节点换端口与人工不可用记录
+## 1.8 节点换端口与不可用端口黑名单
 
-换端口复用节点网络预览及提交接口，新增可选 `listen_port`，保留已有网络策略；返回的稳定网络操作编号用于查询、版本冲突检查及失败重试。客户端订阅仅使用已被 agent 确认的配置，`status=applied` 不代表用户本地可达。延迟、代理请求与分段探测接口及工作流已移除。
+快捷换端口使用 `GET /api/v1/nodes/{id}/port-candidate`（按需获取避开黑名单的候选随机端口）与 `POST /api/v1/nodes/{id}/port`（管理员 write scope，支持全部受管部署协议，传 `port: 0` 自动随机分配可用端口，`mark_old_unavailable: true` 同步将原端口记入黑名单）。返回 `202 Accepted` 及持久化 `operation`，须查询 `GET /api/v1/network/operations/{op}` 至 `status=applied` 才表示服务器已确认新端口；相同 `operation_id` 与完整请求支持幂等重放。原 `/api/v1/nodes/{id}/network/preview` 与 `PUT /api/v1/nodes/{id}/network` 继续支持同时调整监听、来源限制、出口与 `listen_port`。
 
-管理员 read scope 可 GET `/api/v1/servers/{id}/unavailable-ports` 或 `/api/v1/servers/{id}/unavailable-ports/{port}`。管理员 write scope 可 PUT/DELETE 单条记录地址，无 Cookie 可执行。PUT 正文为 `{"transport":"tcp","network":"本地网络或地区","reason":"人工观察到的原因"}`，transport 必填且为 tcp/udp/both；network/reason 可选，去除首尾空格后分别最多 120/500 UTF-8 字节，不允许 NUL。端口为 1–65535，每台服务器最多 512 条。
+不可用端口黑名单同时汇总三类来源：换端口时顺手标记、agent 检测到本机外部进程占用目标节点端口自动上报记录，以及管理员手工维护。部署新节点、创建分享与随机换端口自动跳过匹配传输（`tcp`/`udp`/`both`）的黑名单端口；显式手填端口仅在 preview 中以 `unavailable_port` 提示而不阻断。
 
-服务器 ID+端口为稳定资源键。PUT 200 同步保存并审计；完整重放更新同一条记录，覆盖传输、网络和原因。响应为 server_id/port/transport/network/reason/created_at/updated_at。断连先 GET 同条核对；DELETE 204 可重放，删除后 GET 404。普通用户不能读取或写入服务器端口记录；有 ai.access 权限时可使用受账户权限约束的开发者 key。服务器不存在返回 404，上限返回 409。记录不改节点或流量，不自动执行任何探测；删除节点不删除记录，删除服务器时级联清理。
+管理员 read scope 可 GET `/api/v1/servers/{id}/unavailable-ports` 或 `/api/v1/servers/{id}/unavailable-ports/{port}`；管理员 write scope 可 PUT/DELETE 单条记录，无 Cookie 可执行。PUT 正文为 `{"transport":"tcp","network":"本地网络或地区","reason":"原因"}`，transport 必填且为 tcp/udp/both；network/reason 可选，去除首尾空格后分别最多 120/500 UTF-8 字节，不允许 NUL。端口为 1–65535，每台服务器最多 512 条。普通用户无权访问，删除节点不删除记录，删除服务器时级联清理。延迟、代理请求与分段探测接口已移除。
 
-换端口 preview 的 `unavailable_port` 可选字段提供目标端口匹配的人工记录，不影响 ready 的配置准入判定，不是实时网络结论。自动化应向用户说明记录适用的网络和传输，再按既有预览、提交和回执流程执行。普通地区 IP／域名不是远程探测服务，不能从其位置发起 Ping/TCPing；本地视角测试仍需当地实际探测端。
+## 1.9 链式节点与节点排序
+
+链式节点通过 `POST /api/v1/nodes/chain` 创建、原地更新或解除（管理员 write scope，请求体 `{"front_id": 1, "landing_id": 2, "name": "可选名称"}`）。前置节点 `front_id` 必须为未撤销的原始节点，不能嵌套链式节点：
+
+- 当 `landing_id` 为原始节点（已部署、手动或导入）时，创建新的 `source=chain` 节点；若已存在相同前置与落地端点的链式节点则复用并按需更新名称。
+- 当 `landing_id` 已是 `source=chain` 节点时，原地更换其 `chain_front_node_id`（并可选重命名），**保留原节点 ID**，不破坏已有订阅对该链式节点的引用；前置与落地端点相同返回 400，与其它链式冲突返回 409。
+- 解除链式时提交 `front_id: 0` 且 `landing_id` 为该链式节点，返回 204；仅删除链式组合记录，不影响原始前置和落地节点。
+
+自定义订阅顺序通过 `POST /api/v1/nodes/reorder` 提交 `{"ids": [...]}` 调整。新创建的节点统一使用全局单调递增的 `sort_order`；提交部分节点 ID 子集重排时，仅在传入子集原有位置槽内互换顺序，不与其它来源或未传入的节点发生 `sort_order` 碰撞。

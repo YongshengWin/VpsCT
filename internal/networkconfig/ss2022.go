@@ -36,7 +36,7 @@ func (s SS2022) Validate() error {
 }
 
 func (c SOCKS5Credentials) ValidateSS2022(method string) error {
-	if c.Username != "" || c.PrivateKey != "" || c.PrivateKeyPassphrase != "" || c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" {
+	if c.Username != "" || c.PrivateKey != "" || c.PrivateKeyPassphrase != "" || c.WireGuardPrivateKey != "" || c.WireGuardPresharedKey != "" || c.OutboundJSON != "" {
 		return errors.New("SS-2022 密钥字段无效")
 	}
 	n := 16

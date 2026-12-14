@@ -29,11 +29,24 @@ export interface WireGuardEgress {
   mtu: number; persistent_keepalive: number; reserved?: number[];
   family: DirectEgress["family"]; dns: DirectEgress["dns"]; outer: DirectEgress; connect_timeout_seconds: number;
 }
-export type EgressConfig = DirectEgress | SOCKS5Egress | SSHEgress | WireGuardEgress | SS2022Egress;
+export interface ProxyNodeEgress {
+  node_id: number;
+  protocol: string;
+  server: string;
+  server_port: number;
+  udp: boolean;
+  family: DirectEgress["family"];
+  dns: DirectEgress["dns"];
+  outer: DirectEgress;
+  connect_timeout_seconds: number;
+}
+export const NODE_EGRESS_PROTOCOLS = new Set(["vless", "trojan", "hysteria2", "anytls", "tuic", "vmess", "ss", "socks5", "http"]);
+export type EgressConfig = DirectEgress | SOCKS5Egress | SSHEgress | WireGuardEgress | SS2022Egress | ProxyNodeEgress;
 export interface SOCKS5Credentials { username: string; password: string; private_key?: string; private_key_passphrase?: string }
+export function isProxyNode(config: EgressConfig): config is ProxyNodeEgress { return "node_id" in config; }
 export function isWireGuard(config: EgressConfig): config is WireGuardEgress { return "public_key" in config; }
 export function isSS2022(config: EgressConfig): config is SS2022Egress { return "method" in config; }
-export function isUpstream(config: EgressConfig): config is SOCKS5Egress | SSHEgress { return "outer" in config && !isWireGuard(config); }
+export function isUpstream(config: EgressConfig): config is SOCKS5Egress | SSHEgress { return "outer" in config && !isWireGuard(config) && !isSS2022(config) && !isProxyNode(config); }
 export function isSSH(config: EgressConfig): config is SSHEgress { return "host_keys" in config; }
 export function isSOCKS5(config: EgressConfig): config is SOCKS5Egress { return isUpstream(config) && !isSSH(config); }
 export function validSOCKS5Credentials(value: SOCKS5Credentials) {
@@ -41,6 +54,10 @@ export function validSOCKS5Credentials(value: SOCKS5Credentials) {
   return [value.username, value.password].every((v) => v.length > 0 && !v.includes("\u0000") && encoder.encode(v).length <= 255);
 }
 export function egressSummary(config: EgressConfig, inventory?: NetworkView) {
+  if (isProxyNode(config)) {
+    const host = config.server.includes(":") ? `[${config.server}]` : config.server;
+    return `节点落地（${config.protocol.toUpperCase()}）${host}:${config.server_port} · ${config.udp ? "TCP + UDP" : "仅 TCP"} · 外层 ${interfaceName(inventory, config.outer.interface_id)} · 业务 ${config.family}`;
+  }
   if (isWireGuard(config)) return `WireGuard ${config.server}:${config.server_port} · ${interfaceName(inventory, config.outer.interface_id)} · ${config.family} · MTU ${config.mtu}`;
   if (isSS2022(config)) return `SS-2022 ${config.server}:${config.server_port} · ${interfaceName(inventory, config.outer.interface_id)} · ${config.family} · TCP + UDP`;
   const outer = isUpstream(config) ? config.outer : config;
@@ -68,7 +85,7 @@ export interface IngressPolicy {
   geo_version?: string;
 }
 export interface EgressProfile {
- managed_stage?: string; id: number; server_id: number; name: string; kind: "direct" | "socks5" | "ssh" | "wireguard" | "ss2022"; enabled: boolean; current_revision: number }
+ managed_stage?: string; id: number; server_id: number; name: string; kind: "direct" | "socks5" | "ssh" | "wireguard" | "ss2022" | "node"; enabled: boolean; current_revision: number }
 export interface EgressRevision { profile_id: number; server_id: number; revision: number; config: EgressConfig; has_credentials?: boolean }
 export interface EgressView {
   profile: EgressProfile;
@@ -150,7 +167,7 @@ export const networkTerminal = (op?: NetworkOperation) => !!op && ["saved", "app
 export function canBindNodeNetwork(node: Pick<Node, "core" | "protocol" | "params">) {
   if (node.protocol === "vless" && !node.params["reality-opts"]) return false;
   if (node.protocol === "trojan" && ["ws", "grpc"].includes(String(node.params.network))) return false;
-  return (node.core === "snell" && node.protocol === "snell") || (node.core === "mieru" && node.protocol === "mieru") || node.core === "singbox" && (["vless", "trojan", "anytls", "hysteria2", "tuic"].includes(node.protocol) || (node.protocol === "ss" && ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"].includes(String(node.params.cipher))));
+  return (node.core === "snell" && node.protocol === "snell") || (node.core === "mieru" && node.protocol === "mieru") || node.core === "singbox" && (["vless", "trojan", "anytls", "hysteria2", "tuic", "socks5"].includes(node.protocol) || (node.protocol === "ss" && ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"].includes(String(node.params.cipher))));
 }
 export function networkRequestUncertain(error: unknown) {
   return !!error && !(error instanceof Error && "status" in error && typeof error.status === "number" && error.status >= 400 && error.status < 500);

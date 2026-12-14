@@ -198,10 +198,26 @@ function AccessLogDialog({ sub, onClose }: { sub: Subscription | null; onClose: 
   return (
     <Dialog open={!!sub} onClose={onClose} title={`访问记录：${sub?.name ?? ""}`} wide description="客户端拉取订阅的记录（IP、UA、识别到的格式）">
       {q.isLoading ? <Spinner /> : !q.data?.length ? <p className="text-sm text-muted-foreground">尚无访问</p> : (
-        <Table>
-          <thead><tr className="border-b"><Th>时间</Th><Th>IP</Th><Th>格式</Th><Th>状态</Th><Th>User-Agent</Th></tr></thead>
-          <tbody>{q.data.map((l) => <Tr key={l.id}><Td className="whitespace-nowrap text-xs">{fmtDate(l.ts)}</Td><Td className="mono text-xs">{l.ip}</Td><Td className="text-xs">{l.format}</Td><Td><Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge></Td><Td className="max-w-md break-all text-xs text-muted-foreground">{l.user_agent}</Td></Tr>)}</tbody>
-        </Table>
+        <>
+          <div className="space-y-2 md:hidden">
+            {q.data.map((l) => (
+              <div key={l.id} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="mono font-medium">{l.ip}</span>
+                  <Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge>
+                </div>
+                <p className="mt-1 text-muted-foreground">{fmtDate(l.ts)} · {l.format}</p>
+                {l.user_agent && <p className="mt-1 break-all text-[11px] text-muted-foreground">{l.user_agent}</p>}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block">
+            <Table>
+              <thead><tr className="border-b"><Th>时间</Th><Th>IP</Th><Th>格式</Th><Th>状态</Th><Th>User-Agent</Th></tr></thead>
+              <tbody>{q.data.map((l) => <Tr key={l.id}><Td className="whitespace-nowrap text-xs">{fmtDate(l.ts)}</Td><Td className="mono text-xs">{l.ip}</Td><Td className="text-xs">{l.format}</Td><Td><Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge></Td><Td className="max-w-md break-all text-xs text-muted-foreground">{l.user_agent}</Td></Tr>)}</tbody>
+            </Table>
+          </div>
+        </>
       )}
     </Dialog>
   );

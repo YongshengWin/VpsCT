@@ -185,7 +185,7 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 }
 ```
 
-两台时明确设置 `ix_server_id=0`，同时不填写中转地址/端口/出口字段；受管落地须在入口以外的服务器。入口与中转不需重复部署代理节点，用户使用投影后的入口订阅。产品配置不会自动购买、建立物理专线；主机之间的网络与路由需预先接通。
+两台时明确设置 `ix_server_id=0`，同时不填写中转地址/端口/出口字段；受管落地须在入口以外的服务器。若不需要绑定代理节点或自动生成订阅（纯 2～3 跳端口转发专线），可将 `landing_node_id` 设为 `0` 并显式提供 `landing_host` 与 `landing_port`（1–65535），此时 `subscription_id` 为 `null` 且 `GET /api/v1/access-routes/{op}/node` 返回 409。入口与中转不需重复部署代理节点，绑定落地节点时用户使用投影后的入口订阅。产品配置不会自动购买、建立物理专线；主机之间的网络与路由需预先接通。
 
 1. 用 `GET /api/v1/nodes` 按 `q`、`source`、`server_id` 等筛选。落地支持 `deployed`、`imported`、`manual`，不是只支持 SS。用 `/nodes/parse` 和 `/nodes/import` 导入时通过私有 body 文件传 `text`，不要把 URI 放命令参数。
 2. 向 `POST /api/v1/access-routes/preview` 提交选择。`network` 为 `tcp` 或 `both`，应根据节点的实际线缆传输协议选择；VLESS 的 UDP 业务并不等于要 UDP 转发。按实际能力/错误提示处理，不擅自降级。
@@ -193,7 +193,8 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 4. 202 后按返回 `id` 查询 `GET /api/v1/access-routes/{op}`，关注 `stage`、`message`、`revision`。`pending_landing`、`pending_ix`、`pending_entry` 是待应用，`blocked` 是阻塞；只有 `applied` 才可继续。用有界轮询和合理间隔，不无限等待。
 5. `GET /api/v1/access-routes/{op}/node` 在线路应用后返回入口节点 `node`。若 `uri` 为空，表示单节点链接无法完整表达连接参数（例如仅 TCP 的 SS），可按 `subscription_id` 获取兼容订阅。线路未就绪时返回 409。响应含认证信息，应保存到私有输出文件。
 6. 超时或断连后先 GET 原 `id`；不存在时也先确认是否请求尚在执行。创建支持同一 `operation_id` 和相同完整 candidate 的核对后重放；同编号但配置不同会冲突。409/428 重新读取和预览，不生成新编号盲目重建。
-7. 用户要求停止时，GET 当前线路，把最新 `revision` 作为 `expected_revision` 提交 `DELETE /api/v1/access-routes/{op}`。继续查询至 `retired`；`stopping_entry`、`stopping_ix` 尚未清理完成。阻塞重试使用 `POST /api/v1/access-routes/{op}/retry` 和最新 `expected_revision`。不要直接删除其底层转发。
+7. 用户要求修改已有线路时，先 `GET /api/v1/access-routes/{op}` 获取当前配置和最新 `revision`，保持 `entry_server_id` 与 `ix_server_id` 不变，向 `POST /api/v1/access-routes/{op}/preview` 预览，再携带 `expected_revision` 和 `expected_impact=token` 提交 `PUT /api/v1/access-routes/{op}`（202 后轮询至 `applied`）。如需更换入口/中转服务器或增减中转跳数，须先停止再新建。
+8. 用户要求停止时，GET 当前线路，把最新 `revision` 作为 `expected_revision` 提交 `DELETE /api/v1/access-routes/{op}`。继续查询至 `retired`；`stopping_entry`、`stopping_ix` 尚未清理完成。阻塞重试使用 `POST /api/v1/access-routes/{op}/retry` 和最新 `expected_revision`。不要直接删除其底层转发。
 
 接口字段保留 `ix_*` 兼容已有客户端，这些字段的产品含义是“中转”，不表示所有专线均为 IX。导入订阅更新导致落地端点/身份变化时，线路可能阻塞，应重新核对并按产品流程处理。
 
@@ -202,26 +203,44 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 用户仍连接原节点，服务端再通过目标出口访问网站，与端口接入转发不同。
 
 - 受管 VPS：使用 `/transits/preview`、`/transits`，从实际网络能力选择可用协议；源节点可为服务端已支持的 VLESS 等协议，不根据旧 SS 示例限制。查询 `/servers/{id}/transits` 的两端状态及 stage。
-- 已有代理/网卡：先查询 `/servers/{id}/network` 和出口列表；按 OpenAPI `config` 的 `x-kind-schemas` 创建 direct、SOCKS5、SS-2022、SSH 或 WireGuard 出口。随后 `/nodes/{id}/network/preview` 预览绑定、`PUT /nodes/{id}/network` 提交，并查询返回的网络任务。
+- 已有代理/面板节点/网卡：先查询 `/servers/{id}/network` 和出口列表；按 OpenAPI `config` 的 `x-kind-schemas` 创建 direct、SOCKS5、SS-2022、SSH、WireGuard 或 `node`（直接传 `node_id`，支持自己其他服务器部署或外部导入的 VLESS/Trojan/Hysteria2/AnyTLS/TUIC v5/VMess/SS/SOCKS5/HTTP 节点，由控制端自动编译出站凭据，不可手工上传 `credentials`）出口。随后 `/nodes/{id}/network/preview` 预览绑定、`PUT /nodes/{id}/network` 提交，并查询返回的网络任务。
 - 仅转发固定端口：使用 `/servers/{id}/forwards/preview` 和 `/servers/{id}/forwards`。多段线路交给 access-routes 管理，不在不同功能中重复创建。
 
 这些步骤需实际 preview 凭证和 revision。完成条件由最新节点回执与网络任务决定，不能仅凭 PUT 成功或旧的 applied 状态认定本次修改成功。
 
-## 1.10 换端口与不可用记录
+## 1.10 换端口与不可用黑名单
 
-先 GET `/api/v1/nodes/{id}`，保留 `network`，若其 `advertise_mode=override`，也保留 `server` 为 `advertise_host`。向 `/api/v1/nodes/{id}/network/preview` POST 原网络及 `listen_port`（1–65535，mieru 至少 1025）；确认返回的影响范围和新旧端口。再 PUT `/api/v1/nodes/{id}/network`：
+快捷换端口适用于全部受管部署协议，先 GET `/api/v1/nodes/{id}` 读取 `network_revision`（可选调用 `GET /api/v1/nodes/{id}/port-candidate` 预览候选端口），再 POST `/api/v1/nodes/{id}/port`：
 
 ```json
-{"operation_id":"0123456789abcdef0123456789abcdef","expected_revision":0,"network":null,"listen_port":23001,"expected_impact":"使用本次预览返回的 impact.token"}
+{"operation_id":"0123456789abcdef0123456789abcdef","expected_revision":0,"port":0,"mark_old_unavailable":true}
 ```
 
-示例仅适用于原网络为 null 的节点；不要用 null 覆盖已有出口/监听策略。202 后 GET `/api/v1/network/operations/{op}`，只有 `applied` 表示当前版本已确认。发布/应用失败使用该操作的 `/retry` 及 `expected_retry_revision`；断连先读原编号，相同完整请求可幂等重放。恢复旧端口也是一次新的预览/版本操作，不能修改数据库绕过确认。节点 ID、凭据、分享归属及用量保留；云安全组由主机管理员预先放行。NAT 须有商家确认映射；正被线路管理的节点不允许独立改端口。
+`port: 0` 表示自动随机分配一个避开已占用端口和不可用黑名单的新端口，`mark_old_unavailable: true` 同步将原端口记入黑名单。202 后 GET `/api/v1/network/operations/{op}` 至 `status=applied`；超时或断连可先查原操作，相同 `operation_id` 与完整请求可幂等重放。若需同时变更监听、来源限制或出口，仍可使用 `/api/v1/nodes/{id}/network/preview` 与 `PUT /api/v1/nodes/{id}/network`。节点 ID、凭据、分享归属及用量保留；云安全组由主机管理员预先放行。NAT 须有商家确认映射；正被线路管理的节点不允许独立改端口。
 
-人工不可用端口按服务器记录：GET `/api/v1/servers/{id}/unavailable-ports` 读取列表；PUT `/api/v1/servers/{id}/unavailable-ports/{port}`，正文为 `{"transport":"tcp","network":"本地电信","reason":"人工观察到连接失败"}`；再 GET 同条核对。transport 必填，tcp/udp/both；network/reason 分别最多 120/500 UTF-8 字节。port 为 1–65535，每台服务器最多 512 条。同一服务器同端口一条，再次 PUT 覆盖；断连先 GET。DELETE 同条可重放，成功后 GET 为 404。
-
-管理员 read key 读取，write key 写入；成员无权访问。记录不改变节点、流量或服务器配置，删除节点后仍保留。换端口 preview 可带 unavailable_port，表示目标端口的人工记录，须说明其适用的网络／地区，不冒充全网封禁或实时探测；ready 仍只表示配置准入。
+不可用端口黑名单按服务器保存：部署节点、创建分享与随机换端口会自动跳过匹配传输（tcp/udp/both）的黑名单端口；agent 检测到宿主机外部进程占用目标节点端口也会自动写入。管理员可通过 GET `/api/v1/servers/{id}/unavailable-ports` 读取列表，PUT `/api/v1/servers/{id}/unavailable-ports/{port}` 补录/更新，DELETE 移除恢复可用（成员无权访问，每台服务器最多 512 条）。显式手填端口时，preview 仅以 `unavailable_port` 提示而不阻断准入。
 
 延迟、实际代理请求及分段探测接口已移除。用户本地视角的端口验证需要用户本地工具或当地实际探测服务，不能把普通同地区 IP 当作可发起 Ping/TCPing 的 API。
+
+## 1.11 链式节点与自定义排序
+
+先用 `GET /api/v1/nodes` 确定未撤销的原始前置节点与落地节点，调用 `POST /api/v1/nodes/chain`：
+
+```json
+{"front_id": 10, "landing_id": 20, "name": "香港→美国 链式"}
+```
+
+- `landing_id` 为原始节点时创建新的链式节点；若已存在相同前置与落地端点的链式节点则直接返回原记录并按需更新名称。
+- `landing_id` 已是 `source=chain` 节点时，原地更换 `chain_front_node_id`（并可选更新 `name`），**保留原节点 ID** 与既有订阅引用。前置不能为链式节点，且前置与落地端点不能相同；与其它链式冲突返回 409。
+- 解除链式时提交 `{"front_id": 0, "landing_id": <链式节点 ID>}`，返回 204，仅删除链式组合，原前置和落地节点不受影响。链式节点依赖客户端代理链配置，需更新订阅生效，无独立单节点 `/uri`。
+
+调整自定义订阅顺序使用 `POST /api/v1/nodes/reorder`：
+
+```json
+{"ids": [12, 8, 15]}
+```
+
+新节点按全局单调递增 `sort_order` 分配；传入子集 ID 仅在该子集原有槽位内重排，不会覆盖或碰撞其它来源未传入节点的顺序。
 
 # 2. 部署与恢复
 

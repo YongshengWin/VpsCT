@@ -18,6 +18,7 @@ var agentEgressConfigTypes = []struct {
 	{"ss2022", reflect.TypeFor[networkconfig.SS2022]()},
 	{"ssh", reflect.TypeFor[networkconfig.SSH]()},
 	{"wireguard", reflect.TypeFor[networkconfig.WireGuard]()},
+	{"node", reflect.TypeFor[networkconfig.ProxyNode]()},
 }
 
 // agentEgressConfigSchema describes the public configuration structs, never
@@ -74,8 +75,18 @@ func agentDescribeRequestBody(handler string, body map[string]any) map[string]an
 		return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"transport"}, "properties": map[string]any{
 			"transport": map[string]any{"type": "string", "enum": []string{"tcp", "udp", "both"}},
 			"network":   map[string]any{"type": "string", "description": "可选，适用的本地网络、运营商或地区，去除首尾空格后最多 120 UTF-8 字节；不需要本地 IP。"},
-			"reason":    map[string]any{"type": "string", "description": "可选，人工观察到的不可用原因，去除首尾空格后最多 500 UTF-8 字节。"},
-		}, "description": "URL 端口须为 1–65535。同一服务器同一端口只保存一条记录，重复 PUT 更新该条记录；不修改节点或执行网络探测。每台服务器最多 512 条。"}
+			"reason":    map[string]any{"type": "string", "description": "可选，不可用原因，去除首尾空格后最多 500 UTF-8 字节。"},
+		}, "description": "URL 端口须为 1–65535。同一服务器同一端口只保存一条记录；自动分配端口与随机换端口会自动跳过匹配传输的黑名单端口。每台服务器最多 512 条。"}
+	}
+	if handler == "changeNodePort" {
+		return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"operation_id", "expected_revision"}, "properties": map[string]any{
+			"operation_id":         map[string]any{"type": "string", "pattern": "^[a-f0-9]{32}$", "description": "32 位小写十六进制操作编号；超时或结果未知时使用同一编号与相同参数安全重试。"},
+			"expected_revision":    map[string]any{"type": "integer", "minimum": 0, "maximum": int64(1<<53 - 1), "description": "节点当前的 network_revision（从 GET /api/v1/nodes/{id} 读取）。"},
+			"port":                 map[string]any{"type": "integer", "minimum": 0, "maximum": 65535, "description": "0 或省略表示自动分配一个避开已占用端口和不可用端口黑名单的新端口；1–65535 表示切换到指定端口（mieru 至少 1025）。"},
+			"mark_old_unavailable": map[string]any{"type": "boolean", "description": "为 true 时将更换前的原端口按节点传输类型自动记入不可用端口黑名单，后续自动分配将跳过。"},
+			"unavailable_network":  map[string]any{"type": "string", "maxLength": 120, "description": "可选，记入黑名单时附带的适用网络或地区备注。"},
+			"unavailable_reason":   map[string]any{"type": "string", "maxLength": 500, "description": "可选，记入黑名单的原因说明；省略时使用默认原因。"},
+		}, "description": "快捷更换受管部署节点的监听与连接端口（适用于全部受管协议，保留原有凭据、流量记录和网络策略）。线路或受管中转占用时拒绝。"}
 	}
 	if handler == "previewNodeNetwork" || handler == "updateNodeNetwork" {
 		result, props := map[string]any{}, map[string]any{}
@@ -94,6 +105,9 @@ func agentDescribeRequestBody(handler string, body map[string]any) map[string]an
 	}
 	if handler == "previewAccessRoute" || handler == "createAccessRoute" {
 		return agentAccessRouteRequestSchema(handler == "createAccessRoute")
+	}
+	if handler == "previewUpdateAccessRoute" || handler == "updateAccessRoute" {
+		return agentAccessRouteUpdateSchema(handler == "updateAccessRoute")
 	}
 	if handler == "saveServerNAT" {
 		return agentNATConfigSchema()

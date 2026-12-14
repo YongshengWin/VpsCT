@@ -95,28 +95,51 @@ export function Layout() {
   }, [menu]);
 
   const isAdmin = user?.role === "admin";
-	const permissions = useProductPermissions();
+  const permissions = useProductPermissions();
   const isManual = loc.pathname === "/manual" || loc.pathname === "/manual/";
-  const visible = isAdmin ? items.filter((i) => !i.admin || isAdmin || i.to === "/templates" && ["templates.create", "templates.edit", "templates.delete"].some(permissions.can)) : [];
+  const canTemplates = ["templates.create", "templates.edit", "templates.delete"].some(permissions.can);
+  const visible = isAdmin
+    ? items
+    : items.filter((i) => i.to === "/shares" || (i.to === "/templates" && canTemplates));
   const account = accountItems.filter((i) => (!i.admin || isAdmin) && (!i.permission || permissions.can(i.permission)));
-  const mobileItems = visible.slice(0, 4);
+  // 移动端底部导航按角色精选最高频入口：管理员为「总览/服务器/节点/订阅/更多」，普通用户按可见项动态铺满
+  const mobileBarItems: (Item & { shortLabel?: string })[] = isAdmin
+    ? [
+        { to: "/", label: "总览", icon: LayoutDashboard },
+        { to: "/servers", label: "服务器", icon: Server },
+        { to: "/nodes", label: "节点", icon: Network },
+        { to: "/subscriptions", label: "订阅链接", shortLabel: "订阅", icon: Link2 },
+      ]
+    : [...visible, ...account].slice(0, 4);
+  const showMoreInBar = isAdmin || visible.length + account.length > mobileBarItems.length;
+  const mobileGridCols =
+    mobileBarItems.length + (showMoreInBar ? 1 : 0) <= 2
+      ? "grid-cols-2"
+      : mobileBarItems.length + (showMoreInBar ? 1 : 0) === 3
+        ? "grid-cols-3"
+        : mobileBarItems.length + (showMoreInBar ? 1 : 0) === 4
+          ? "grid-cols-4"
+          : "grid-cols-5";
   const siteName = meta?.site_name ?? "VpsCT";
+  const drawerItems: Item[] = isAdmin
+    ? [...visible, { to: "/manual", label: "使用手册", icon: BookOpen }, ...account]
+    : [...visible, ...account];
 
   const drawerNav = (
-    <nav className="flex flex-1 flex-col gap-0.5 px-3">
-      {[...visible, ...account].map((it) => (
+    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-1 overscroll-contain">
+      {drawerItems.map((it) => (
         <NavLink
           key={it.to}
           to={it.to}
           end={it.to === "/"}
           className={({ isActive }) =>
             cn(
-              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+              "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
               isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )
           }
         >
-          <it.icon className="h-4 w-4" />
+          <it.icon className="h-4 w-4 shrink-0" />
           {it.label}
         </NavLink>
       ))}
@@ -124,12 +147,12 @@ export function Layout() {
   );
 
   return (
-    <div className={cn("flex min-h-screen flex-col", isManual && "lg:h-dvh lg:min-h-0 lg:overflow-hidden")}>
+    <div className={cn("flex min-h-dvh flex-col overflow-x-clip", isManual && "lg:h-dvh lg:min-h-0 lg:overflow-hidden")}>
       {/* header */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-card/85 backdrop-blur-md dark:border-border">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-card/85 backdrop-blur-md safe-top dark:border-border">
         <div className="px-4 sm:px-6">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4">
-          <button onClick={() => setOpen(true)} className="-ml-2 rounded-full p-2 hover:bg-accent lg:hidden" aria-label="菜单">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 sm:h-16 sm:gap-4">
+          <button onClick={() => setOpen(true)} className="-ml-2 inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-accent lg:hidden" aria-label="菜单">
             <Menu className="h-5 w-5" />
           </button>
           <Brand name={siteName} />
@@ -216,10 +239,10 @@ export function Layout() {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-card shadow-pop">
-            <div className="flex h-16 items-center justify-between px-4">
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-card shadow-pop safe-top safe-bottom">
+            <div className="flex h-14 items-center justify-between px-4 sm:h-16">
               <Brand name={siteName} />
-              <button onClick={() => setOpen(false)} className="rounded-full p-2 hover:bg-accent" aria-label="关闭">
+              <button onClick={() => setOpen(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-accent" aria-label="关闭">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -231,7 +254,7 @@ export function Layout() {
                   <p className="wrap-break-word text-sm font-semibold">{displayName(user)}</p>
                   <p className="text-xs text-muted-foreground">{displayName(user) !== user?.username ? `${user?.username} · ` : ""}{isAdmin ? "管理员" : "普通用户"}</p>
                 </div>
-                <IconButton onClick={logout} title="退出登录" aria-label="退出登录">
+                <IconButton onClick={logout} title="退出登录" aria-label="退出登录" className="h-10 w-10">
                   <LogOut className="h-4 w-4" />
                 </IconButton>
               </div>
@@ -240,7 +263,7 @@ export function Layout() {
         </div>
       )}
 
-      <main className={cn("flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:pb-10", isManual && "lg:min-h-0 lg:overflow-hidden lg:pb-8")}>
+      <main className={cn("flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pt-8 lg:pb-10", isManual && "lg:min-h-0 lg:overflow-hidden lg:pb-8")}>
         <div className={cn("mx-auto w-full max-w-6xl animate-fade-up", isManual && "lg:flex lg:h-full lg:min-h-0 lg:flex-col")}>
           {isAdmin && !(loc.pathname === "/settings" && new URLSearchParams(loc.search).get("tab") === "cores") && <CoreUpgradeNotice />}
           <Outlet />
@@ -248,22 +271,44 @@ export function Layout() {
       </main>
 
       {/* mobile bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border/70 bg-card/95 backdrop-blur-sm safe-bottom lg:hidden">
-        {mobileItems.map((it) => (
+      <nav aria-label="移动端底部导航" className={cn("fixed inset-x-0 bottom-0 z-30 grid border-t border-border/70 bg-card/95 backdrop-blur-md safe-bottom lg:hidden", mobileGridCols)}>
+        {mobileBarItems.map((it) => (
           <NavLink
             key={it.to}
             to={it.to}
             end={it.to === "/"}
-            className={({ isActive }) => cn("flex flex-col items-center gap-1 py-2.5 text-2xs font-medium", isActive ? "text-primary" : "text-muted-foreground")}
+            onClick={() => {
+              if (loc.pathname === it.to) window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={({ isActive }) =>
+              cn(
+                "flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-2xs font-medium transition-colors",
+                isActive ? "text-primary" : "text-muted-foreground",
+              )
+            }
           >
-            <it.icon className="h-5 w-5" />
-            {it.label}
+            {({ isActive }) => (
+              <>
+                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-primary/12")}>
+                  <it.icon className="h-5 w-5" />
+                </span>
+                <span>{it.shortLabel ?? it.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
-        <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-2xs font-medium text-muted-foreground">
-          <Menu className="h-5 w-5" />
-          更多
-        </button>
+        {showMoreInBar && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-2xs font-medium text-muted-foreground"
+          >
+            <span className="flex h-7 w-12 items-center justify-center rounded-full">
+              <Menu className="h-5 w-5" />
+            </span>
+            <span>更多</span>
+          </button>
+        )}
       </nav>
     </div>
   );

@@ -80,7 +80,7 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 			for _, network := range networks {
 				ports[network][n.ListenPort] = true
 			}
-		case "vless", "vmess", "trojan", "anytls", "snell":
+		case "vless", "vmess", "trojan", "anytls", "snell", "socks5":
 			ports["tcp"][n.ListenPort] = true
 		default:
 			return "", fmt.Errorf("无法确定节点协议 %q 的入站端口", n.Protocol)

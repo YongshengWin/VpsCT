@@ -36,6 +36,8 @@ func validateEgress(name, kind string, config json.RawMessage) (string, json.Raw
 		value, err = networkconfig.DecodeSSH(config)
 	case "wireguard":
 		value, err = networkconfig.DecodeWireGuard(config)
+	case "node":
+		value, err = networkconfig.DecodeProxyNode(config)
 	default:
 		return "", nil, errors.New("尚未开放该出口类型")
 	}

@@ -401,6 +401,16 @@ func NewNode(server domain.Server, host string, opts Options) (domain.Node, erro
 		}
 		delete(srv, "cert_mode")
 		delete(srv, "tls_domain")
+	case domain.ProtocolSocks5:
+		// 强制生成随机高强度用户名和密码，禁止部署无认证的公网开放代理。
+		username, password := "vpsct-"+Password(8), Password(24)
+		client["username"] = username
+		client["password"] = password
+		client["udp"] = false
+		srv["username"] = username
+		srv["password"] = password
+		delete(srv, "cert_mode")
+		delete(srv, "tls_domain")
 	case domain.ProtocolWireGuard:
 		c, serverConfig, err := wgconfig.Generate(server.IPv4Only)
 		if err != nil {

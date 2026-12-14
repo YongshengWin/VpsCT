@@ -62,17 +62,17 @@ func (g TransportGrant) Validate() error {
 	if g.NodeID < 1 || g.NodeID > 0x00ffffff || g.EgressProfileID < 1 || g.EgressProfileID > 1<<53-1 {
 		return errors.New("端点授权必须指定有效节点和出口 ID")
 	}
-	if (g.Purpose != "socks5" && g.Purpose != "ssh" && g.Purpose != "wireguard" && g.Purpose != "ss2022" && g.Purpose != "bootstrap_dns") || (g.Network != "tcp" && g.Network != "udp") {
+	if (g.Purpose != "socks5" && g.Purpose != "ssh" && g.Purpose != "wireguard" && g.Purpose != "ss2022" && g.Purpose != "node" && g.Purpose != "node_udp" && g.Purpose != "bootstrap_dns") || (g.Network != "tcp" && g.Network != "udp") {
 		return errors.New("端点授权用途或传输协议无效")
 	}
 	if g.Port < 1 || g.Port > 65535 || g.LastPort() < g.Port || g.LastPort() > 65535 || (g.PortEnd != 0 && g.PortEnd == g.Port) {
 		return errors.New("端点授权端口范围无效")
 	}
-	if g.Purpose == "wireguard" && (g.Network != "udp" || g.PortEnd != 0) {
-		return errors.New("WireGuard 授权须为固定 UDP 端口")
+	if (g.Purpose == "wireguard" || g.Purpose == "node_udp") && (g.Network != "udp" || g.PortEnd != 0) {
+		return errors.New("UDP 专用协议授权须为固定 UDP 端口")
 	}
-	if g.Purpose == "ss2022" && g.PortEnd != 0 {
-		return errors.New("SS-2022 授权须为固定端口")
+	if (g.Purpose == "ss2022" || g.Purpose == "node") && g.PortEnd != 0 {
+		return errors.New("节点 / SS-2022 授权须为固定端口")
 	}
 	if g.Purpose == "ssh" && (g.Network != "tcp" || g.PortEnd != 0) {
 		return errors.New("SSH 传输授权仅接受固定 TCP 端口")

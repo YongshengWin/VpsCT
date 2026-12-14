@@ -133,6 +133,12 @@ type NodeNetworkSpec struct {
 	SS2022    *SS2022Egress         `json:"ss2022,omitempty"`
 	WireGuard *WireGuardEgress      `json:"wireguard,omitempty"`
 	SSH       *SSHEgress            `json:"ssh,omitempty"`
+	ProxyNode *ProxyNodeEgress      `json:"proxy_node,omitempty"`
+}
+
+type ProxyNodeEgress struct {
+	Config      networkconfig.ProxyNode         `json:"config"`
+	Credentials networkconfig.SOCKS5Credentials `json:"credentials"`
 }
 
 type WireGuardEgress struct {
@@ -148,6 +154,9 @@ type SSHEgress struct {
 // TransportConfig shares endpoint resolution and fencing, never authentication
 // or the wire identity. Old agents reject SSH instead of interpreting it as SOCKS.
 func (n NodeNetworkSpec) TransportConfig() (networkconfig.SOCKS5, bool) {
+	if n.ProxyNode != nil {
+		return n.ProxyNode.Config.Transport(), true
+	}
 	if n.SS2022 != nil {
 		return n.SS2022.Config.Transport(), true
 	}
@@ -164,7 +173,7 @@ func (n NodeNetworkSpec) TransportConfig() (networkconfig.SOCKS5, bool) {
 }
 
 func (n NodeNetworkSpec) HasTransport() bool {
-	return n.SOCKS5 != nil || n.SSH != nil || n.WireGuard != nil || n.SS2022 != nil
+	return n.SOCKS5 != nil || n.SSH != nil || n.WireGuard != nil || n.SS2022 != nil || n.ProxyNode != nil
 }
 
 // This type belongs only to the authenticated agent payload, never public
@@ -180,6 +189,9 @@ type SS2022Egress struct {
 }
 
 func (n NodeNetworkSpec) OuterBinding() *networkconfig.Direct {
+	if n.ProxyNode != nil {
+		return &n.ProxyNode.Config.Outer
+	}
 	if n.SS2022 != nil {
 		return &n.SS2022.Config.Outer
 	}
@@ -215,11 +227,20 @@ func (n NodeNetworkSpec) Validate() error {
 	if n.SS2022 != nil {
 		count++
 	}
+	if n.ProxyNode != nil {
+		count++
+	}
 	if count > 1 {
 		return errors.New("每个节点只能指定一种出口配置")
 	}
 	if (n.Policy.EgressProfileID == 0) != (count == 0) {
 		return errors.New("出口版本与配置必须同时提供")
+	}
+	if n.ProxyNode != nil {
+		if err := n.ProxyNode.Config.Validate(); err != nil {
+			return err
+		}
+		return n.ProxyNode.Credentials.ValidateProxyNode(n.ProxyNode.Config)
 	}
 	if n.WireGuard != nil {
 		return n.WireGuard.Credentials.ValidateWireGuard(n.WireGuard.Config)
@@ -260,14 +281,14 @@ func NetworkBindingSupported(core, version string) bool {
 
 // Direct inbounds share a marked dial path; Reality also binds its handshake.
 func DirectBindingProtocols() []string {
-	return []string{"ss", "vless", "trojan", "anytls", "hysteria2", "tuic"}
+	return []string{"ss", "vless", "trojan", "anytls", "hysteria2", "tuic", "socks5"}
 }
 func DirectBindingSupported(n NodeSpec, version string) bool {
 	if NeedsTLSTransport(n.Protocol, n.Params) || n.Core != "singbox" || !NetworkBindingSupported(n.Core, version) {
 		return false
 	}
 	switch n.Protocol {
-	case "vless", "trojan", "anytls", "hysteria2", "tuic":
+	case "vless", "trojan", "anytls", "hysteria2", "tuic", "socks5":
 		return true
 	default:
 		return SOCKS5BindingSupported(n, version)
@@ -281,7 +302,7 @@ func SOCKS5BindingSupported(n NodeSpec, version string) bool {
 		return false
 	}
 	switch n.Protocol {
-	case "ss", "shadowsocks", "vless", "trojan", "anytls", "hysteria2", "tuic":
+	case "ss", "shadowsocks", "vless", "trojan", "anytls", "hysteria2", "tuic", "socks5":
 		return true
 	default:
 		return false

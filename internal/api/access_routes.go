@@ -64,6 +64,40 @@ func (a *API) createAccessRoute(w http.ResponseWriter, r *http.Request) error {
 	httpx.JSON(w, http.StatusAccepted, v)
 	return nil
 }
+func (a *API) previewUpdateAccessRoute(w http.ResponseWriter, r *http.Request) error {
+	id, err := networkOperationID(r)
+	if err != nil {
+		return err
+	}
+	var in store.AccessRouteRequest
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.ID = id
+	v, err := a.Store.PreviewUpdateAccessRoute(r.Context(), id, in)
+	if err != nil {
+		return networkOperationError(err)
+	}
+	httpx.OK(w, v)
+	return nil
+}
+func (a *API) updateAccessRoute(w http.ResponseWriter, r *http.Request) error {
+	id, err := networkOperationID(r)
+	if err != nil {
+		return err
+	}
+	var in store.AccessRouteRequest
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.ID = id
+	v, err := a.Store.UpdateAccessRoute(r.Context(), id, in, a.auditIdentity(r))
+	if err != nil {
+		return networkOperationError(err)
+	}
+	httpx.JSON(w, http.StatusAccepted, v)
+	return nil
+}
 func (a *API) stopAccessRoute(w http.ResponseWriter, r *http.Request) error {
 	id, err := networkOperationID(r)
 	if err != nil {
@@ -110,6 +144,13 @@ func (a *API) accessRouteNode(w http.ResponseWriter, r *http.Request) error {
 	id, err := networkOperationID(r)
 	if err != nil {
 		return err
+	}
+	route, err := a.Store.AccessRoute(r.Context(), id)
+	if err != nil {
+		return networkOperationError(err)
+	}
+	if route.Request.LandingNodeID == 0 {
+		return httpx.E(409, "route_no_landing_node", "纯转发组网未绑定落地节点，不生成代理节点配置")
 	}
 	n, usable, err := a.Subs.AccessRouteNode(r.Context(), id)
 	if err != nil {

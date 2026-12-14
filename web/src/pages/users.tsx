@@ -35,52 +35,103 @@ export function UsersPage() {
     <div>
       <PageHeader title="用户" actions={<Button onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> 添加用户</Button>} />
       {q.isLoading ? <Spinner /> : !q.data?.length ? <Empty title="没有用户" /> : (
-        <Card>
-          <Table>
-            <thead><tr className="border-b"><Th>用户</Th><Th>角色</Th><Th>启用</Th><Th>两步验证</Th><Th>分享</Th><Th>授权订阅</Th><Th>最近登录</Th><Th>创建</Th><Th></Th></tr></thead>
-            <tbody>
-              {q.data.map((u) => {
-                const myShares = shares.data?.filter((s) => s.user_id === u.id) ?? [];
-                const mySubs = subs.data?.filter((s) => s.allowed_user_ids?.includes(u.id) || s.owner_user_id === u.id) ?? [];
-                return (
-                  <Tr key={u.id}>
-                    <Td>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar user={u} size={32} />
-                        <span className="min-w-0">
-                          <span className="font-medium">{displayName(u)}{me?.id === u.id && <span className="ml-1 text-xs text-muted-foreground">(我)</span>}</span>
-                          {displayName(u) !== u.username && <span className="ml-1.5 text-xs text-muted-foreground">{u.username}</span>}
-                        </span>
+        <>
+          <div className="space-y-2.5 md:hidden">
+            {q.data.map((u) => {
+              const myShares = shares.data?.filter((s) => s.user_id === u.id) ?? [];
+              const mySubs = subs.data?.filter((s) => s.allowed_user_ids?.includes(u.id) || s.owner_user_id === u.id) ?? [];
+              return (
+                <Card key={u.id} className="p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar user={u} size={36} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">
+                          {displayName(u)}
+                          {me?.id === u.id && <span className="ml-1 text-xs font-normal text-muted-foreground">(我)</span>}
+                        </p>
+                        {displayName(u) !== u.username && <p className="truncate text-xs text-muted-foreground">{u.username}</p>}
                       </div>
-                    </Td>
-                    <Td><Badge variant={u.role === "admin" ? "default" : "secondary"}>{owner.data?.user_id === u.id ? "系统所有者" : u.role === "admin" ? "管理员" : "普通用户"}</Badge></Td>
-                    <Td><Switch checked={u.enabled} disabled={me?.id === u.id || owner.data?.user_id === u.id} onChange={() => toggle.mutate(u)} /></Td>
-                    <Td>
-                      {u.totp_enabled ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Badge variant="success"><ShieldCheck className="mr-1 h-3 w-3" />已开启</Badge>
-                          {owner.data?.user_id !== u.id && <button className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setReset2fa(u)} title="用户丢失验证器时由管理员关闭">重置</button>}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldOff className="h-3.5 w-3.5" />未开启</span>
-                      )}
-                    </Td>
-                    <Td className="text-xs">{myShares.length ? myShares.map((s) => s.name).join("、") : "—"}</Td>
-                    <Td className="text-xs">{mySubs.length ? mySubs.map((s) => s.name).join("、") : "—"}</Td>
-                    <Td className="text-xs text-muted-foreground">{fmtAgo(u.last_login_at)}</Td>
-                    <Td className="text-xs text-muted-foreground">{fmtDate(u.created_at, false)}</Td>
-                    <Td className="text-right">
+                    </div>
+                    <Badge variant={u.role === "admin" ? "default" : "secondary"}>
+                      {owner.data?.user_id === u.id ? "系统所有者" : u.role === "admin" ? "管理员" : "普通用户"}
+                    </Badge>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {u.totp_enabled ? (
+                      <Badge variant="success"><ShieldCheck className="mr-1 h-3 w-3" />2FA 已开启</Badge>
+                    ) : (
+                      <span className="inline-flex items-center gap-1"><ShieldOff className="h-3.5 w-3.5" />2FA 未开启</span>
+                    )}
+                    <span>最近登录 {fmtAgo(u.last_login_at)}</span>
+                  </div>
+                  {(myShares.length > 0 || mySubs.length > 0) && (
+                    <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                      {myShares.length > 0 && <p className="wrap-break-word">分享：{myShares.map((s) => s.name).join("、")}</p>}
+                      {mySubs.length > 0 && <p className="wrap-break-word">授权订阅：{mySubs.map((s) => s.name).join("、")}</p>}
+                    </div>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                    <Switch checked={u.enabled} disabled={me?.id === u.id || owner.data?.user_id === u.id} onChange={() => toggle.mutate(u)} label={u.enabled ? "启用" : "禁用"} />
+                    <div className="flex flex-wrap items-center gap-1">
+                      {u.totp_enabled && owner.data?.user_id !== u.id && <Button size="sm" variant="ghost" onClick={() => setReset2fa(u)}>重置 2FA</Button>}
                       {u.role !== "admin" && <Button size="sm" variant="ghost" onClick={() => setPermissions(u)}>权限</Button>}
-                      {owner.data?.is_owner && u.role === "admin" && u.enabled && u.id !== me?.id && <Button size="sm" variant="ghost" onClick={() => setTransfer(u)}>移交所有权</Button>}
-                      {(owner.data?.user_id !== u.id || owner.data?.is_owner) && <Button size="icon" variant="ghost" onClick={() => setEdit(u)}><Pencil className="h-4 w-4" /></Button>}
-                      {me?.id !== u.id && owner.data?.user_id !== u.id && <Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(u)}><Trash2 className="h-4 w-4" /></Button>}
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        </Card>
+                      {owner.data?.is_owner && u.role === "admin" && u.enabled && u.id !== me?.id && <Button size="sm" variant="ghost" onClick={() => setTransfer(u)}>移交</Button>}
+                      {(owner.data?.user_id !== u.id || owner.data?.is_owner) && <Button size="icon" variant="ghost" onClick={() => setEdit(u)} aria-label="编辑用户"><Pencil className="h-4 w-4" /></Button>}
+                      {me?.id !== u.id && owner.data?.user_id !== u.id && <Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(u)} aria-label="删除用户"><Trash2 className="h-4 w-4" /></Button>}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+          <Card className="hidden md:block">
+            <Table>
+              <thead><tr className="border-b"><Th>用户</Th><Th>角色</Th><Th>启用</Th><Th>两步验证</Th><Th>分享</Th><Th>授权订阅</Th><Th>最近登录</Th><Th>创建</Th><Th></Th></tr></thead>
+              <tbody>
+                {q.data.map((u) => {
+                  const myShares = shares.data?.filter((s) => s.user_id === u.id) ?? [];
+                  const mySubs = subs.data?.filter((s) => s.allowed_user_ids?.includes(u.id) || s.owner_user_id === u.id) ?? [];
+                  return (
+                    <Tr key={u.id}>
+                      <Td>
+                        <div className="flex items-center gap-2.5">
+                          <Avatar user={u} size={32} />
+                          <span className="min-w-0">
+                            <span className="font-medium">{displayName(u)}{me?.id === u.id && <span className="ml-1 text-xs text-muted-foreground">(我)</span>}</span>
+                            {displayName(u) !== u.username && <span className="ml-1.5 text-xs text-muted-foreground">{u.username}</span>}
+                          </span>
+                        </div>
+                      </Td>
+                      <Td><Badge variant={u.role === "admin" ? "default" : "secondary"}>{owner.data?.user_id === u.id ? "系统所有者" : u.role === "admin" ? "管理员" : "普通用户"}</Badge></Td>
+                      <Td><Switch checked={u.enabled} disabled={me?.id === u.id || owner.data?.user_id === u.id} onChange={() => toggle.mutate(u)} /></Td>
+                      <Td>
+                        {u.totp_enabled ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Badge variant="success"><ShieldCheck className="mr-1 h-3 w-3" />已开启</Badge>
+                            {owner.data?.user_id !== u.id && <button className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setReset2fa(u)} title="用户丢失验证器时由管理员关闭">重置</button>}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldOff className="h-3.5 w-3.5" />未开启</span>
+                        )}
+                      </Td>
+                      <Td className="text-xs">{myShares.length ? myShares.map((s) => s.name).join("、") : "—"}</Td>
+                      <Td className="text-xs">{mySubs.length ? mySubs.map((s) => s.name).join("、") : "—"}</Td>
+                      <Td className="text-xs text-muted-foreground">{fmtAgo(u.last_login_at)}</Td>
+                      <Td className="text-xs text-muted-foreground">{fmtDate(u.created_at, false)}</Td>
+                      <Td className="text-right">
+                        {u.role !== "admin" && <Button size="sm" variant="ghost" onClick={() => setPermissions(u)}>权限</Button>}
+                        {owner.data?.is_owner && u.role === "admin" && u.enabled && u.id !== me?.id && <Button size="sm" variant="ghost" onClick={() => setTransfer(u)}>移交所有权</Button>}
+                        {(owner.data?.user_id !== u.id || owner.data?.is_owner) && <Button size="icon" variant="ghost" onClick={() => setEdit(u)}><Pencil className="h-4 w-4" /></Button>}
+                        {me?.id !== u.id && owner.data?.user_id !== u.id && <Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(u)}><Trash2 className="h-4 w-4" /></Button>}
+                      </Td>
+                    </Tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          </Card>
+        </>
       )}
       <UserDialog u={edit} onClose={() => setEdit(null)} />
       <UserPermissionsDialog target={permissions} onClose={() => setPermissions(null)} />

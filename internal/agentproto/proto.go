@@ -185,6 +185,7 @@ type Heartbeat struct {
 	AppliedHash             string                 `json:"applied_hash"`
 	ApplyStatus             string                 `json:"apply_status"` // applied|failed|pending
 	ApplyError              string                 `json:"apply_error,omitempty"`
+	PortConflicts           []PortConflict         `json:"port_conflicts,omitempty"`
 	NodeApplicationRevision int64                  `json:"node_application_revision,omitempty"`
 	NodeApplicationHash     string                 `json:"node_application_hash,omitempty"`
 	NodeApplicationSequence int64                  `json:"node_application_sequence,omitempty"`
@@ -315,10 +316,17 @@ type Tuning struct {
 	GoMemLimitMB int  `json:"gomemlimit_mb"`
 }
 
+// PortConflict reports a host listener collision with a desired node port.
+type PortConflict struct {
+	Port      int    `json:"port"`
+	Transport string `json:"transport"` // tcp | udp | both
+}
+
 // ApplyReport is sent after the agent reconciles a revision.
 type ApplyReport struct {
 	NodeApplications        []NodeApplication `json:"node_applications,omitempty"`
 	NodeApplicationSequence int64             `json:"node_application_sequence,omitempty"`
+	PortConflicts           []PortConflict    `json:"port_conflicts,omitempty"`
 	Revision                int64             `json:"revision"`
 	Hash                    string            `json:"hash"`
 	Status                  string            `json:"status"` // applied|failed

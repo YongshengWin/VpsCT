@@ -223,7 +223,7 @@ func (a *API) agentOpenAPI(w http.ResponseWriter, r *http.Request) error {
 		responses := map[string]any{"2XX": map[string]any{"description": description, "content": map[string]any{contentType: map[string]any{"schema": map[string]any{}}}}, "default": map[string]any{"description": "接口错误；429 时遵循 Retry-After，写入失败须先查询现状。", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/APIError"}}}}}
 		if schema := agentRouteResponseSchema(op.Handler); schema != nil {
 			status := "200"
-			if op.Handler == "createAccessRoute" || op.Handler == "stopAccessRoute" || op.Handler == "retryAccessRoute" {
+			if op.Handler == "createAccessRoute" || op.Handler == "updateAccessRoute" || op.Handler == "stopAccessRoute" || op.Handler == "retryAccessRoute" {
 				status = "202"
 			}
 			delete(responses, "2XX")

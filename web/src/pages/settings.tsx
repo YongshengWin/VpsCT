@@ -273,10 +273,31 @@ function SecurityTab() {
           <CardHeader className="flex-row items-center justify-between"><CardTitle>封禁规则</CardTitle><Button size="sm" variant="outline" onClick={() => setAdd(true)}><Plus className="h-4 w-4" /> 添加</Button></CardHeader>
           <CardContent>
             {!bans.data?.length ? <p className="text-sm text-muted-foreground">无。可按 IP、CIDR 或 User-Agent 关键字拒绝订阅访问。</p> : (
-              <Table>
-                <thead><tr className="border-b"><Th>类型</Th><Th>值</Th><Th>原因</Th><Th>启用</Th><Th></Th></tr></thead>
-                <tbody>{bans.data.map((b) => <Tr key={b.id}><Td><Badge variant="outline">{b.kind}</Badge></Td><Td className="mono text-xs">{b.value}</Td><Td className="text-xs text-muted-foreground">{b.reason}</Td><Td><Switch checked={b.enabled} onChange={() => toggle.mutate(b)} /></Td><Td className="text-right"><Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(b)}><Trash2 className="h-4 w-4" /></Button></Td></Tr>)}</tbody>
-              </Table>
+              <>
+                <div className="space-y-2 md:hidden">
+                  {bans.data.map((b) => (
+                    <div key={b.id} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Badge variant="outline">{b.kind}</Badge>
+                          <span className="mono truncate font-medium">{b.value}</span>
+                        </div>
+                        <Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(b)} aria-label="删除封禁规则"><Trash2 className="h-4 w-4" /></Button>
+                      </div>
+                      {b.reason && <p className="mt-1 text-muted-foreground">{b.reason}</p>}
+                      <div className="mt-2 border-t border-border/60 pt-2">
+                        <Switch checked={b.enabled} onChange={() => toggle.mutate(b)} label={b.enabled ? "已启用" : "已禁用"} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block">
+                  <Table>
+                    <thead><tr className="border-b"><Th>类型</Th><Th>值</Th><Th>原因</Th><Th>启用</Th><Th></Th></tr></thead>
+                    <tbody>{bans.data.map((b) => <Tr key={b.id}><Td><Badge variant="outline">{b.kind}</Badge></Td><Td className="mono text-xs">{b.value}</Td><Td className="text-xs text-muted-foreground">{b.reason}</Td><Td><Switch checked={b.enabled} onChange={() => toggle.mutate(b)} /></Td><Td className="text-right"><Button size="icon" variant="ghost" className="text-red-500" onClick={() => setConfirmDel(b)}><Trash2 className="h-4 w-4" /></Button></Td></Tr>)}</tbody>
+                  </Table>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
@@ -286,18 +307,34 @@ function SecurityTab() {
         <CardContent>
           {access.isLoading ? <Spinner /> : !access.data?.length ? <p className="text-sm text-muted-foreground">无</p> : (
             <div className="max-h-128 overflow-auto">
-              <Table>
-                <thead><tr className="border-b"><Th>时间</Th><Th>IP</Th><Th>格式</Th><Th>状态</Th><Th></Th></tr></thead>
-                <tbody>{access.data.map((l) => (
-                  <Tr key={l.id}>
-                    <Td className="whitespace-nowrap text-xs">{fmtDate(l.ts)}</Td>
-                    <Td className="mono text-xs">{l.ip}</Td>
-                    <Td className="text-xs">{l.format}</Td>
-                    <Td><Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge></Td>
-                    <Td className="text-right"><Button size="sm" variant="ghost" title="封禁此 IP" onClick={() => { setF({ kind: "ip", value: l.ip, reason: "来自访问日志" }); setAdd(true); }}>封禁</Button></Td>
-                  </Tr>
-                ))}</tbody>
-              </Table>
+              <div className="space-y-2 md:hidden">
+                {access.data.map((l) => (
+                  <div key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="mono font-medium">{l.ip}</span>
+                        <Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">{fmtDate(l.ts)} · {l.format}</p>
+                    </div>
+                    <Button size="sm" variant="outline" title="封禁此 IP" onClick={() => { setF({ kind: "ip", value: l.ip, reason: "来自访问日志" }); setAdd(true); }}>封禁</Button>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <thead><tr className="border-b"><Th>时间</Th><Th>IP</Th><Th>格式</Th><Th>状态</Th><Th></Th></tr></thead>
+                  <tbody>{access.data.map((l) => (
+                    <Tr key={l.id}>
+                      <Td className="whitespace-nowrap text-xs">{fmtDate(l.ts)}</Td>
+                      <Td className="mono text-xs">{l.ip}</Td>
+                      <Td className="text-xs">{l.format}</Td>
+                      <Td><Badge variant={l.status === 200 ? "success" : "destructive"}>{l.status}</Badge></Td>
+                      <Td className="text-right"><Button size="sm" variant="ghost" title="封禁此 IP" onClick={() => { setF({ kind: "ip", value: l.ip, reason: "来自访问日志" }); setAdd(true); }}>封禁</Button></Td>
+                    </Tr>
+                  ))}</tbody>
+                </Table>
+              </div>
             </div>
           )}
         </CardContent>
@@ -320,19 +357,36 @@ function AuditTab() {
     <Card>
       <CardContent className="pt-4">
         {q.isLoading ? <Spinner /> : !q.data?.length ? <p className="text-sm text-muted-foreground">无记录</p> : (
-          <Table>
-            <thead><tr className="border-b"><Th>时间</Th><Th>用户</Th><Th>操作</Th><Th>对象</Th><Th>详情</Th><Th>IP</Th></tr></thead>
-            <tbody>{q.data.map((e) => (
-              <Tr key={e.id}>
-                <Td className="whitespace-nowrap text-xs">{fmtDate(e.ts)}</Td>
-                <Td className="text-xs">{e.username || "—"}</Td>
-                <Td><Code>{e.action}</Code></Td>
-                <Td className="max-w-[16rem] break-all text-xs">{e.target}</Td>
-                <Td className="max-w-md text-xs text-muted-foreground">{e.detail ? <pre className="mono whitespace-pre-wrap break-all text-2xs leading-snug">{JSON.stringify(e.detail)}</pre> : ""}</Td>
-                <Td className="mono text-xs text-muted-foreground">{e.ip}</Td>
-              </Tr>
-            ))}</tbody>
-          </Table>
+          <>
+            <div className="space-y-2 md:hidden">
+              {q.data.map((e) => (
+                <div key={e.id} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Code>{e.action}</Code>
+                    <span className="text-muted-foreground">{fmtDate(e.ts)}</span>
+                  </div>
+                  <p className="mt-1.5 break-all font-medium">{e.target || "—"}</p>
+                  <p className="mt-1 text-muted-foreground">{e.username || "—"} · <span className="mono">{e.ip}</span></p>
+                  {e.detail ? <pre className="mono mt-1.5 whitespace-pre-wrap break-all rounded-lg bg-card p-2 text-2xs leading-snug text-muted-foreground">{JSON.stringify(e.detail)}</pre> : null}
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block">
+              <Table>
+                <thead><tr className="border-b"><Th>时间</Th><Th>用户</Th><Th>操作</Th><Th>对象</Th><Th>详情</Th><Th>IP</Th></tr></thead>
+                <tbody>{q.data.map((e) => (
+                  <Tr key={e.id}>
+                    <Td className="whitespace-nowrap text-xs">{fmtDate(e.ts)}</Td>
+                    <Td className="text-xs">{e.username || "—"}</Td>
+                    <Td><Code>{e.action}</Code></Td>
+                    <Td className="max-w-[16rem] break-all text-xs">{e.target}</Td>
+                    <Td className="max-w-md text-xs text-muted-foreground">{e.detail ? <pre className="mono whitespace-pre-wrap break-all text-2xs leading-snug">{JSON.stringify(e.detail)}</pre> : ""}</Td>
+                    <Td className="mono text-xs text-muted-foreground">{e.ip}</Td>
+                  </Tr>
+                ))}</tbody>
+              </Table>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
@@ -388,17 +442,33 @@ function SystemTab() {
       <p className="mt-4 text-xs leading-5 text-muted-foreground">备份在数据目录：<Code>ctlvps.db</Code>、<Code>connlog.db</Code>，每日快照进 <Code>backups/</Code>，留 7 份。</p>
       <h3 className="mb-3 mt-8 text-base font-bold">后台任务</h3>
       {!jobs.length ? <p className="text-sm text-muted-foreground">无</p> : (
-        <Table>
-          <thead><tr className="border-b"><Th>任务</Th><Th>周期</Th><Th>上次运行</Th><Th>错误</Th></tr></thead>
-          <tbody>{jobs.map(([name, j]) => (
-            <Tr key={name}>
-              <Td className="text-sm">{JOB_LABEL[name] ?? name}</Td>
-              <Td className="text-sm text-muted-foreground">{jobInterval(j.interval_sec)}</Td>
-              <Td className="text-sm text-muted-foreground">{j.last_run ? fmtDate(j.last_run) : "—"}</Td>
-              <Td className="text-sm text-red-500">{j.error || "—"}</Td>
-            </Tr>
-          ))}</tbody>
-        </Table>
+        <>
+          <div className="space-y-2 md:hidden">
+            {jobs.map(([name, j]) => (
+              <div key={name} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">{JOB_LABEL[name] ?? name}</span>
+                  <span className="text-muted-foreground">每 {jobInterval(j.interval_sec)}</span>
+                </div>
+                <p className="mt-1 text-muted-foreground">上次运行：{j.last_run ? fmtDate(j.last_run) : "—"}</p>
+                {j.error && <p className="mt-1 break-all text-red-500">{j.error}</p>}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block">
+            <Table>
+              <thead><tr className="border-b"><Th>任务</Th><Th>周期</Th><Th>上次运行</Th><Th>错误</Th></tr></thead>
+              <tbody>{jobs.map(([name, j]) => (
+                <Tr key={name}>
+                  <Td className="text-sm">{JOB_LABEL[name] ?? name}</Td>
+                  <Td className="text-sm text-muted-foreground">{jobInterval(j.interval_sec)}</Td>
+                  <Td className="text-sm text-muted-foreground">{j.last_run ? fmtDate(j.last_run) : "—"}</Td>
+                  <Td className="text-sm text-red-500">{j.error || "—"}</Td>
+                </Tr>
+              ))}</tbody>
+            </Table>
+          </div>
+        </>
       )}
     </Card>
   );

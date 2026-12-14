@@ -268,19 +268,24 @@ func toBool(v any) bool {
 	return false
 }
 
-// autoRuleSet builds a remote rule_set declaration for a GEOSITE/GEOIP tag
-// (SagerNet's pre-built .srs files) so rules referencing sets the template
-// did not declare are kept instead of being dropped.
+// autoRuleSet 为未在模板中声明的 GEOSITE/GEOIP 标签生成远程 .srs 规则集声明，
+// 使用 MetaCubeX/meta-rules-dat 的 sing 分支（包含 telegram/private 等非国家 GeoIP）。
 func autoRuleSet(tag string) map[string]any {
-	repo := "sing-geosite"
-	if strings.HasPrefix(tag, "geoip-") {
-		repo = "sing-geoip"
+	kind := "geosite"
+	name := tag
+	switch {
+	case strings.HasPrefix(tag, "geoip-"):
+		kind = "geoip"
+		name = strings.TrimPrefix(tag, "geoip-")
+	case strings.HasPrefix(tag, "geosite-"):
+		kind = "geosite"
+		name = strings.TrimPrefix(tag, "geosite-")
 	}
 	return map[string]any{
 		"tag":             tag,
 		"type":            "remote",
 		"format":          "binary",
-		"url":             fmt.Sprintf("https://raw.githubusercontent.com/SagerNet/%s/rule-set/%s.srs", repo, tag),
+		"url":             fmt.Sprintf("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/%s/%s.srs", kind, name),
 		"download_detour": "direct",
 	}
 }

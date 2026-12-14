@@ -284,7 +284,7 @@ func (s *Store) previewNodeNetworkForEgress(ctx context.Context, q querier, n do
 				return *v, err
 			}
 			direct = &cfg
-		case "socks5", "ssh", "wireguard", "ss2022":
+		case "socks5", "ssh", "wireguard", "ss2022", "node":
 			v.check("transport_inbound", agentproto.SOCKS5BindingSupported(spec, v.PinnedCoreVersion), "所选入口需支持 sing-box 出口绑定")
 			if !agentproto.LegacyProxyInbound(spec) {
 				v.check("proxy_inbound_agent", v.ProxyInboundVersion == agentproto.NetworkProxyInboundVersion, "请先升级入口 agent，以支持 VLESS 等代理节点绑定中转出口")
@@ -314,6 +314,10 @@ func (s *Store) previewNodeNetworkForEgress(ctx context.Context, q querier, n do
 				var ss networkconfig.SS2022
 				ss, err = networkconfig.DecodeSS2022([]byte(raw))
 				cfg = ss.Transport()
+			} else if p.Kind == "node" {
+				var pn networkconfig.ProxyNode
+				pn, err = networkconfig.DecodeProxyNode([]byte(raw))
+				cfg = pn.Transport()
 			} else {
 				cfg, err = networkconfig.DecodeSOCKS5([]byte(raw))
 			}

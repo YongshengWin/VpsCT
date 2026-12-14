@@ -54,14 +54,13 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 超时、断连或 5xx 后先查询状态；不要自动重试部署、创建分享、轮换凭据、卸载等写操作。对没有任务编号的创建操作，核对新增资源 ID、完整请求字段和创建时间；不能只凭同名记录认定成功，无法唯一识别时保持结果未知。仅明确支持幂等任务编号的接口可在核对原任务后继续使用同一编号。429 遵循 `Retry-After`；客户端不会自行重试。
 - 更新/卸载仍需管理员密码、已启用的两步验证码及具体目标确认，API key 不会替代它们。先检查维护能力和目标版本；卸载、清空数据必须属于用户明确请求。不要替用户保存密码/恢复码，也不要通过 SSH 绕过维护边界。
 
-## 节点换端口与不可用记录
+## 节点换端口与不可用黑名单
 
-- 换端口复用节点网络 preview/PUT，附 `listen_port`，保留原 `network` 和独立访问地址，按网络版本、影响凭证、稳定 operation_id 提交；等原操作 `status=applied`。不支持直接编辑受管节点普通 PUT 的端口。NAT 仅允许已映射端口；线路占用时先按线路生命周期处理。详见 [请求示例](references/api.md#110-换端口与不可用记录)。
+- 快捷换端口优先使用 `GET /api/v1/nodes/{id}/port-candidate` 与 `POST /api/v1/nodes/{id}/port`（支持全部受管部署协议，传 `port: 0` 自动避开黑名单分配新端口，`mark_old_unavailable: true` 同步将原端口拉黑），按返回的 `operation.id` 核对至 `status=applied`；若需同时修改监听、来源限制或出口，仍走 `network/preview` + `PUT /api/v1/nodes/{id}/network`。NAT 仅允许已映射端口；线路占用时先按线路生命周期处理。详见 [请求示例](references/api.md#110-换端口与不可用黑名单)。
 - 限制节点入口来源时保留完整 `network` 走 preview/PUT：`network.ingress.mode=relay_only` 只允许落地实际看到的中转出口 `source_cidrs`；`deny_countries` 只按控制端在“设置 → IP 数据”中选定并固定版本的 GeoIP 地址集合拒绝实际源 IP，不能识别被中转隐藏的原始地区。预览响应中的 `network` 必须原样提交，等待网络 operation `status=applied`；地区库刷新使用 `POST /api/v1/geoip/refresh`，完成后逐服务器核对 desired 和 agent 回执。
 - 部署仅 IPv6 节点时复用 `deploy_ipv6_node` workflow。读取独立 `public_host_ipv6` 或节点独立地址，可在保存服务器前调用 `GET /api/v1/servers/{id}/ipv6-endpoint/check`。核对预览的监听地址、DNS 和端口，带固定操作 ID 部署。等单节点详情显示 `ipv6_ingress_ready=true` 后再导出客户端参数。
 
-- 管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 的 PUT/GET/DELETE 保存、核对和移除人工记录；正文含 transport=tcp/udp/both、可选 network/reason。同一服务器同端口一条记录，重放 PUT 会更新该条记录，断连先 GET。
-- 换端口预览的 unavailable_port 是人工提醒，不代表全网封禁，不阻断配置准入，也不执行网络探测。当前没有延迟或代理可用性测试接口；普通同地区 IP 不是探测服务，不可声称能代表用户本地网络。
+- 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。当前没有延迟或代理可用性探测接口。
 
 ## 产品语义
 
@@ -72,6 +71,7 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 成员可使用 `/api/v1/me/templates` 管理自己的模板，按格式为自己获分配的分享预览和应用；具体步骤见 [个人模板](references/api.md#14-创建和管理分享)。预览可能含节点凭据，不要回显。使用中的模板先复制再改；转交分享会清除旧用户的选择。
 - Mihomo 模板直接编辑 YAML 正文。可用本人分享的 `POST /api/v1/shares/{id}/personal-templates/preview-draft` 检查草稿，之后保存、预览已保存版本并应用。草稿预览不会保存或应用模板；POST 需要 write scope。
 - 节点实际出口地区可由管理员用 `PUT /api/v1/nodes/{id}/exit-region` 设置两位代码或用空字符串清除，再通过节点 GET 核对。链式和转发线路设置最终落地节点；未经核实的地区不要猜测。该设置不会更改网络出口。
+- 链式节点通过 `POST /api/v1/nodes/chain`（`front_id`、`landing_id`、可选 `name`）创建；`landing_id` 为已有 `source=chain` 节点时原地更换前置并保留原节点 ID 与既有订阅引用，`front_id=0` 表示解除。前置必须为未撤销的原始节点，不能嵌套链式。`POST /api/v1/nodes/reorder` 支持按子集调整自定义订阅顺序，仅在子集原有槽位内重排，不与其他来源节点产生排序碰撞。详见 [链式节点与排序](references/api.md#111-链式节点与自定义排序)。
 - 历史模板使用 `GET /api/v1/me/templates/{id}/versions` 或公共模板的 `GET /api/v1/templates/{id}/versions` 查询。历史快照可能含秘密；按需将选中版本创建为新副本，预览后应用，保留现有可用模板。
 - 入站 = RX，出站 = TX。配额按整个账期聚合后应用 `dual`、`up`、`down` 或 `max`，`max` 不能逐次取大相加。服务器网卡与节点/分享采集对象不同。重置日 1–28 是固定日期，31 表示每月最后一天，0 表示不重置。
 - 内核版本选中保存才升级，保留管理员钉选的官方版本；不能以自行编译/修改 sing-box 实现未支持的能力。在线 GeoIP 默认关闭，不为本任务静默开启。

@@ -43,6 +43,27 @@ func (s *Store) egressCredentials(ctx context.Context, q querier, serverID, prof
 // Switching authentication to none explicitly drops credentials in the new
 // revision; old consumers keep their original pair until explicitly migrated.
 func (s *Store) prepareEgressCredentials(ctx context.Context, q querier, kind string, config json.RawMessage, supplied *networkconfig.SOCKS5Credentials, previous *domain.EgressProfile) (*networkconfig.SOCKS5Credentials, error) {
+	if kind == "node" {
+		cfg, err := networkconfig.DecodeProxyNode(config)
+		if err != nil {
+			return nil, err
+		}
+		var secret networkconfig.SOCKS5Credentials
+		if supplied != nil {
+			secret = *supplied
+		} else if previous != nil {
+			secret, err = s.egressCredentials(ctx, q, previous.ServerID, previous.ID, previous.CurrentRevision)
+			if err != nil {
+				return nil, errors.New("节点出口凭据不可用，请重新选择目标节点")
+			}
+		} else {
+			return nil, errors.New("缺少节点出口出站凭据")
+		}
+		if err = secret.ValidateProxyNode(cfg); err != nil {
+			return nil, err
+		}
+		return &secret, nil
+	}
 	if kind == "ss2022" {
 		cfg, err := networkconfig.DecodeSS2022(config)
 		if err != nil {

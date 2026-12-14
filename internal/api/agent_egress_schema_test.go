@@ -24,6 +24,7 @@ func TestAgentEgressConfigurationFieldsAreDiscoverable(t *testing.T) {
 		{"ss2022", map[string]string{"server": "string", "server_port": "integer", "method": "string", "outer": "object"}},
 		{"ssh", map[string]string{"server": "string", "host_keys": "array", "authentication": "string", "udp": "boolean"}},
 		{"wireguard", map[string]string{"public_key": "string", "addresses": "array", "allowed_ips": "array", "mtu": "integer", "reserved": "array"}},
+		{"node", map[string]string{"node_id": "integer"}},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
 			shape := schemas[test.kind].(map[string]any)
@@ -111,14 +112,14 @@ func TestAgentEgressFreshInstanceDiscoveryHasTypedConfiguration(t *testing.T) {
 		delete(missing, operation.Handler)
 		properties := operation.RequestBody["properties"].(map[string]any)
 		config, ok := properties["config"].(map[string]any)
-		if !ok || config["x-kind-schemas"] == nil || len(config["x-kind-schemas"].(map[string]any)) != 5 {
+		if !ok || config["x-kind-schemas"] == nil || len(config["x-kind-schemas"].(map[string]any)) != len(agentEgressConfigTypes) {
 			t.Fatalf("fresh instance omitted typed configs for %s: %v", operation.Handler, properties["config"])
 		}
 		if operation.RequestBody["required"] != nil {
 			t.Fatal("input requirements were invented")
 		}
 		branches, ok := operation.RequestBody["allOf"].([]any)
-		if !ok || len(branches) != 5 {
+		if !ok || len(branches) != len(agentEgressConfigTypes) {
 			t.Fatalf("kind/config association missing for %s", operation.Handler)
 		}
 		for _, branch := range branches {

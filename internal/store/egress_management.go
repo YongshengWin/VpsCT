@@ -88,6 +88,15 @@ func (in *EgressProfileRequest) normalize() (string, error) {
 			} else if in.Action == "create" {
 				return "", fmt.Errorf("%w: 请提供 WireGuard 凭据", ErrEgressRequest)
 			}
+		} else if in.Kind == "node" {
+			cfg, _ := networkconfig.DecodeProxyNode(in.Config)
+			if in.Credentials != nil {
+				if err := in.Credentials.ValidateProxyNode(cfg); err != nil {
+					return "", fmt.Errorf("%w: %s", ErrEgressRequest, err)
+				}
+			} else if in.Action == "create" {
+				return "", fmt.Errorf("%w: 缺少目标节点出站凭据", ErrEgressRequest)
+			}
 		} else if in.Kind == "ssh" {
 			cfg, _ := networkconfig.DecodeSSH(in.Config)
 			if in.Credentials != nil {

@@ -107,7 +107,7 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 					return *v, decodeErr
 				}
 				direct = &d
-			case "socks5", "ssh", "wireguard", "ss2022":
+			case "socks5", "ssh", "wireguard", "ss2022", "node":
 				var cfg networkconfig.SOCKS5
 				if kind == "socks5" {
 					decoded, decodeErr := networkconfig.DecodeSOCKS5([]byte(raw))
@@ -123,6 +123,12 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 					cfg = decoded.Transport()
 				} else if kind == "ssh" {
 					decoded, decodeErr := networkconfig.DecodeSSH([]byte(raw))
+					if decodeErr != nil {
+						return *v, decodeErr
+					}
+					cfg = decoded.Transport()
+				} else if kind == "node" {
+					decoded, decodeErr := networkconfig.DecodeProxyNode([]byte(raw))
 					if decodeErr != nil {
 						return *v, decodeErr
 					}

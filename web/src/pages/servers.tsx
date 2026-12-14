@@ -24,7 +24,7 @@ import { ResetDayInput } from "@/components/datetime-picker";
 import { TrafficBars, RateArea } from "@/components/charts";
 import { TrafficIO } from "@/components/traffic-ways";
 import { useAuth } from "@/lib/auth";
-import { NodeRow, NodeDetailDialog } from "@/pages/nodes";
+import { NodeCard, NodeRow, NodeDetailDialog } from "@/pages/nodes";
 
 // ---------- shared form ----------
 interface ServerForm {
@@ -517,10 +517,24 @@ export function ServerDetailPage() {
           {!nodes.data?.length ? (
             <Empty title="尚未部署节点" description="点击「部署节点」在这台服务器上创建 VLESS Reality、Hysteria2、Snell 等入口。" action={<Button onClick={() => setDeploy(true)}>部署节点</Button>} />
           ) : (
-            <Table>
-              <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>归属</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
-              <tbody>{nodes.data.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setNodeDetail(n)} configurationHint={!n.revoked && n.enabled ? configurationState(s, republish.isPending)?.title : undefined} />)}</tbody>
-            </Table>
+            <>
+              <div className="space-y-2.5 md:hidden">
+                {nodes.data.map((n) => (
+                  <NodeCard
+                    key={n.id}
+                    n={n}
+                    onOpen={() => setNodeDetail(n)}
+                    configurationHint={!n.revoked && n.enabled ? configurationState(s, republish.isPending)?.title : undefined}
+                  />
+                ))}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <thead><tr className="border-b"><Th>名称</Th><Th>协议</Th><Th>地址</Th><Th>归属</Th><Th>近 30 天用量</Th><Th>状态</Th><Th></Th></tr></thead>
+                  <tbody>{nodes.data.map((n) => <NodeRow key={n.id} n={n} onOpen={() => setNodeDetail(n)} configurationHint={!n.revoked && n.enabled ? configurationState(s, republish.isPending)?.title : undefined} />)}</tbody>
+                </Table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -592,20 +606,38 @@ export function ServerDetailPage() {
         <Card className="mt-4">
           <CardContent className="pt-5 sm:pt-6">
             {!desired.data?.length ? <p className="text-sm text-muted-foreground">尚无配置版本</p> : (
-              <Table>
-                <thead><tr className="border-b"><Th>版本</Th><Th>状态</Th><Th>节点数</Th><Th>时间</Th><Th>错误</Th></tr></thead>
-                <tbody>
+              <>
+                <div className="space-y-2.5 md:hidden">
                   {desired.data.map((r) => (
-                    <Tr key={r.revision}>
-                      <Td>rev {r.revision}</Td>
-                      <Td><Badge variant={r.status === "applied" ? "success" : r.status === "failed" ? "destructive" : "secondary"}>{r.status}</Badge></Td>
-                      <Td>{r.summary?.nodes?.length ?? "-"}</Td>
-                      <Td className="text-muted-foreground">{fmtDate(r.created_at)}</Td>
-                      <Td className="max-w-md wrap-break-word text-xs text-red-500">{r.error}</Td>
-                    </Tr>
+                    <div key={r.revision} className="rounded-xl border border-border/60 bg-muted/20 p-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">rev {r.revision}</span>
+                        <Badge variant={r.status === "applied" ? "success" : r.status === "failed" ? "destructive" : "secondary"}>{r.status}</Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        节点数：{r.summary?.nodes?.length ?? "-"} · {fmtDate(r.created_at)}
+                      </p>
+                      {r.error && <p className="mt-1.5 wrap-break-word text-xs text-red-500">{r.error}</p>}
+                    </div>
                   ))}
-                </tbody>
-              </Table>
+                </div>
+                <div className="hidden md:block">
+                  <Table>
+                    <thead><tr className="border-b"><Th>版本</Th><Th>状态</Th><Th>节点数</Th><Th>时间</Th><Th>错误</Th></tr></thead>
+                    <tbody>
+                      {desired.data.map((r) => (
+                        <Tr key={r.revision}>
+                          <Td>rev {r.revision}</Td>
+                          <Td><Badge variant={r.status === "applied" ? "success" : r.status === "failed" ? "destructive" : "secondary"}>{r.status}</Badge></Td>
+                          <Td>{r.summary?.nodes?.length ?? "-"}</Td>
+                          <Td className="text-muted-foreground">{fmtDate(r.created_at)}</Td>
+                          <Td className="max-w-md wrap-break-word text-xs text-red-500">{r.error}</Td>
+                        </Tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </div>
+              </>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => enrollM.mutate()} loading={enrollM.isPending}><KeyRound className="h-4 w-4" /> 重新生成安装命令</Button>
@@ -695,7 +727,7 @@ function DeployDialog({ open, onClose, server, protocols, onConfigureNAT }: { op
     queryFn: () => get<NetworkView>(`/api/v1/servers/${server.id}/network`),
     enabled: open && ipv6,
   });
-  const protocolSupportsIPv6 = (p: string) => ["vless", "ss", "anytls", "trojan", "hysteria2", "tuic"].includes(p);
+  const protocolSupportsIPv6 = (p: string) => ["vless", "ss", "anytls", "trojan", "hysteria2", "tuic", "socks5"].includes(p);
   const endpoint = `/api/v1/servers/${server.id}/nodes`;
   const usingXHTTP = f.protocol === "vless" && transport === "xhttp";
   const hasTransport = f.protocol === "vless" || f.protocol === "trojan";
@@ -837,6 +869,11 @@ function DeployDialog({ open, onClose, server, protocols, onConfigureNAT }: { op
             </Select>
           </Field>
         </>}
+        {f.protocol === "socks5" && (
+          <p className="rounded-lg border border-amber-500/35 bg-amber-500/5 px-3 py-2 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+            将自动生成随机高强度用户名和密码（TCP 传输，无需证书）。SOCKS5 本身不加密流量，公网裸连易被识别；建议部署后在节点设置里限制来源 IP 白名单，或用于内网、其他软件代理及作为其他 VPS 的出口落地。
+          </p>
+        )}
         {tls && (
           <>
             <Field label="TLS 域名" hint={ipv6 ? "留空使用 IPv6 客户端访问域名" : "留空用服务器公网地址"}><Input aria-label="TLS 域名" value={f.domain} onChange={(e) => set("domain", e.target.value)} /></Field>

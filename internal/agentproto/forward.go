@@ -20,6 +20,7 @@ type ForwardSpec struct {
 	SS2022         *SS2022Egress                `json:"ss2022,omitempty"`
 	SSH            *SSHEgress                   `json:"ssh,omitempty"`
 	WireGuard      *WireGuardEgress             `json:"wireguard,omitempty"`
+	ProxyNode      *ProxyNodeEgress             `json:"proxy_node,omitempty"`
 	Blocked        bool                         `json:"blocked"`
 	Retired        bool                         `json:"retired,omitempty"`
 	RuntimeNetwork *networkconfig.Resolved      `json:"-"`
@@ -37,13 +38,19 @@ func (f ForwardSpec) Validate() error {
 		return err
 	}
 	count := 0
-	for _, present := range []bool{f.Direct != nil, f.SOCKS5 != nil, f.SSH != nil, f.WireGuard != nil, f.SS2022 != nil} {
+	for _, present := range []bool{f.Direct != nil, f.SOCKS5 != nil, f.SSH != nil, f.WireGuard != nil, f.SS2022 != nil, f.ProxyNode != nil} {
 		if present {
 			count++
 		}
 	}
 	if count > 1 || (f.Config.EgressProfileID == 0) != (count == 0) {
 		return errors.New("转发出口版本与配置不一致")
+	}
+	if f.ProxyNode != nil {
+		if err := f.ProxyNode.Config.Validate(); err != nil {
+			return err
+		}
+		return f.ProxyNode.Credentials.ValidateProxyNode(f.ProxyNode.Config)
 	}
 	if f.SOCKS5 != nil {
 		if err := f.SOCKS5.Config.Validate(); err != nil {
@@ -73,10 +80,13 @@ func (f ForwardSpec) Validate() error {
 }
 
 func (f ForwardSpec) HasTransport() bool {
-	return f.SOCKS5 != nil || f.SSH != nil || f.WireGuard != nil || f.SS2022 != nil
+	return f.SOCKS5 != nil || f.SSH != nil || f.WireGuard != nil || f.SS2022 != nil || f.ProxyNode != nil
 }
 
 func (f ForwardSpec) TransportConfig() (networkconfig.SOCKS5, bool) {
+	if f.ProxyNode != nil {
+		return f.ProxyNode.Config.Transport(), true
+	}
 	if f.SS2022 != nil {
 		return f.SS2022.Config.Transport(), true
 	}
@@ -93,6 +103,9 @@ func (f ForwardSpec) TransportConfig() (networkconfig.SOCKS5, bool) {
 }
 
 func (f ForwardSpec) OuterBinding() *networkconfig.Direct {
+	if f.ProxyNode != nil {
+		return &f.ProxyNode.Config.Outer
+	}
 	if f.SS2022 != nil {
 		return &f.SS2022.Config.Outer
 	}

@@ -10,6 +10,7 @@ import { LoginPage } from "@/pages/login";
 import { DashboardPage } from "@/pages/dashboard";
 import { ServersPage, ServerDetailPage } from "@/pages/servers";
 import { NodesPage } from "@/pages/nodes";
+import { TopologyPage } from "@/pages/topology";
 import { ExternalsPage } from "@/pages/externals";
 import { SubscriptionsPage, SubscriptionEditorPage } from "@/pages/subscriptions";
 import { SharesPage, ShareDetailPage } from "@/pages/shares";
@@ -136,6 +137,7 @@ export default function App() {
                 <Route path="servers" element={<RequireAuth admin><ServersPage /></RequireAuth>} />
                 <Route path="servers/:id" element={<RequireAuth admin><ServerDetailPage /></RequireAuth>} />
                 <Route path="nodes" element={<RequireAuth admin><NodesPage /></RequireAuth>} />
+                <Route path="topology" element={<RequireAuth admin><TopologyPage /></RequireAuth>} />
                 <Route path="externals" element={<RequireAuth admin><ExternalsPage /></RequireAuth>} />
                 <Route path="subscriptions" element={<RequireAuth admin><SubscriptionsPage /></RequireAuth>} />
                 <Route path="subscriptions/new" element={<RequireAuth admin><SubscriptionEditorPage /></RequireAuth>} />
