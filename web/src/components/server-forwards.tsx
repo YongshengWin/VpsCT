@@ -70,7 +70,9 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
           <ForwardLimitTags limits={f.limits} quota={f.quota} blocked={f.blocked} className={tag} />
           <span className="px-1 text-2xs">#{f.id} · v{f.revision}</span>
         </div>
-        <ForwardReachability serverID={f.server_id} forwardID={f.id} enabled={f.enabled && !f.retired} />
+        {/* A quota-blocked forward is no longer probed by the agent: its last
+            result would go stale under a badge that already says why. */}
+        <ForwardReachability serverID={f.server_id} forwardID={f.id} enabled={f.enabled && !f.retired && !quotaBlocked} />
         {!f.retired && !f.route_id && <ForwardFailoverLine forwardID={f.id} name={f.name} failover={f.failover} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end">

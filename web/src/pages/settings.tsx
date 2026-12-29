@@ -405,6 +405,9 @@ const JOB_LABEL: Record<string, string> = {
   daily_report: "Telegram 日报",
   desired_refresh: "期望状态刷新",
   external_sync: "外部订阅同步",
+  forward_failover: "转发故障切换检查",
+  ipv6_endpoint_dns: "IPv6 访问地址解析",
+  network_operations: "网络变更下发",
   retention: "过期数据清理",
   share_tick: "分享配额 / 到期",
 };
