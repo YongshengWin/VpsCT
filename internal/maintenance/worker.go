@@ -106,6 +106,10 @@ func (m *Manager) Run(id string) error {
 	}
 	releaseConfiguration()
 	terminalStage := status
+	var refused *schemaRefusalError
+	if status == "failed" && errors.As(err, &refused) {
+		terminalStage = "schema_preflight"
+	}
 	var transient *agentDownloadError
 	if status == "failed" && errors.As(err, &transient) {
 		terminalStage = "download_retryable"
@@ -128,7 +132,7 @@ func (m *Manager) Run(id string) error {
 	}
 	// Keep the safe result and root-only diagnostic log. Remove copied code and
 	// job-scoped credentials even when the application itself was purged.
-	cleanup := []string{"request.json", "worker", "install.sh", "uninstall.sh", "agent.new"}
+	cleanup := []string{"request.json", "worker", "install.sh", "uninstall.sh", "agent.new", "preflight"}
 	// A successful health check does not authorize deleting the previous safe
 	// binary. Keep recovery artifacts until an explicit retention policy applies.
 	for _, name := range cleanup {
@@ -138,11 +142,32 @@ func (m *Manager) Run(id string) error {
 }
 
 func command(ctx context.Context, log io.Writer, name string, args ...string) error {
+	return commandEnv(ctx, log, nil, name, args...)
+}
+
+func commandEnv(ctx context.Context, log io.Writer, extra []string, name string, args ...string) error {
 	c := exec.CommandContext(ctx, name, args...)
 	c.Stdout, c.Stderr = log, log
 	// Do not let daemon environment supply Bash startup code or alternate tools.
-	c.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive"}
+	c.Env = append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive"}, extra...)
 	return c.Run()
+}
+
+// installerSchemaRefusal is the installer's exit status when the target
+// release cannot open the existing database. Nothing has been stopped.
+const installerSchemaRefusal = 21
+
+// schemaRefusalError marks a refusal that happened before any change.
+type schemaRefusalError struct{ err error }
+
+func (e *schemaRefusalError) Error() string { return e.err.Error() }
+func (e *schemaRefusalError) Unwrap() error { return e.err }
+
+func schemaRefusalMessage(version, report string) string {
+	if refusal, ok := ParseSchemaRefusal(report); ok {
+		return fmt.Sprintf("未升级，服务未停止：%s 支持的数据库结构版本为 %d，低于现有数据库的 %d（数据已被较新的测试或开发构建升级）。请安装结构版本不低于 %d 的版本，或按 docs/operations.md 第 6.3 节恢复测试前备份后再安装", version, refusal.Target, refusal.Database, refusal.Database)
+	}
+	return "未升级，服务未停止：目标版本支持的数据库结构版本低于现有数据库；详情见维护日志，处理方法见 docs/operations.md 第 6.3 节"
 }
 
 func (m *Manager) updateController(ctx context.Context, s Spec, log io.Writer, stage func(string, string, string)) (string, string, error) {
@@ -154,11 +179,23 @@ func (m *Manager) updateController(ctx context.Context, s Spec, log io.Writer, s
 	if err := os.WriteFile(installer, lifecycle.Install, 0700); err != nil {
 		return "failed", "无法准备升级程序", err
 	}
-	err := command(ctx, log, "bash", installer, "--update", "--repo", s.Repository, "--version", s.Version, "--auto-rollback")
+	// The installer compares the target's supported schema with the existing
+	// database before stopping the service, and reports a refusal here. The
+	// path is fixed inside this root-only job directory.
+	preflight := m.path(s.ID, "preflight")
+	_ = os.Remove(preflight)
+	err := commandEnv(ctx, log, []string{"CTLVPS_PREFLIGHT_REPORT=" + preflight}, "bash", installer, "--update", "--repo", s.Repository, "--version", s.Version, "--auto-rollback")
 	if err == nil {
 		return "succeeded", "控制端升级完成，启动健康检查通过", nil
 	}
 	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == installerSchemaRefusal {
+		report, _ := os.ReadFile(preflight)
+		if len(report) > 128 {
+			report = nil
+		}
+		return "failed", schemaRefusalMessage(s.Version, string(report)), &schemaRefusalError{err}
+	}
 	if errors.As(err, &exit) && exit.ExitCode() == 20 {
 		return "rolled_back", "升级失败，已恢复旧版本及升级前数据，健康检查通过", err
 	}

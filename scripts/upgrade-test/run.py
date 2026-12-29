@@ -38,7 +38,9 @@ bad='v0.1.2-upgrade-failure'
 bad_dir=work/'bad';bad_dir.mkdir()
 with tarfile.open(new) as t:t.extractall(bad_dir,filter='data')
 (bad_dir/'VERSION').write_text(bad+'\n')
-(bad_dir/'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo fixture; exit 0; fi\nexit 1\n');(bad_dir/'ctlvpsd').chmod(0o755)
+# Keep the real program for the installer's schema preflight; only normal startup fails.
+(bad_dir/'ctlvpsd').rename(bad_dir/'ctlvpsd.real')
+(bad_dir/'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo fixture; exit 0; fi\nif [ "${1:-}" = schema-version ]; then exec "$(dirname "$0")/ctlvpsd.real" "$@"; fi\nexit 1\n');(bad_dir/'ctlvpsd').chmod(0o755)
 bad_tar=work/f'ctlvps-{bad}-linux-{arch}.tar.gz'
 with tarfile.open(bad_tar,'w:gz') as t:
  for p in bad_dir.iterdir():t.add(p,arcname=p.name)

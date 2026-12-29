@@ -99,15 +99,31 @@ type Spec struct {
 }
 
 type Info struct {
-	Available  bool   `json:"available"`
-	Reason     string `json:"reason,omitempty"`
-	Version    string `json:"version"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+	Version   string `json:"version"`
+	// Build is release, prerelease or development. A development build (git
+	// describe suffix, -dirty, bare commit or dev) is never ordered against
+	// published releases; installing a release from it relies on the schema
+	// preflight instead.
+	Build      string `json:"build"`
 	Repository string `json:"repository,omitempty"`
-	Jobs       []Job  `json:"jobs"`
+	// SchemaVersion is the schema recorded in the controller database and
+	// SupportedSchemaVersion the highest one the running program can open. An
+	// upgrade target supporting less than SchemaVersion is refused before the
+	// service stops.
+	SchemaVersion          int `json:"schema_version,omitempty"`
+	SupportedSchemaVersion int `json:"supported_schema_version,omitempty"`
+	// PrereleaseChannel mirrors the maintenance.prerelease_channel setting.
+	PrereleaseChannel bool  `json:"prerelease_channel"`
+	Jobs              []Job `json:"jobs"`
 }
 
 type Release struct {
 	Version     string `json:"version"`
 	URL         string `json:"url"`
 	PublishedAt string `json:"published_at"`
+	// Prerelease is true only when the prerelease channel is enabled and a
+	// prerelease newer than the newest stable release exists.
+	Prerelease bool `json:"prerelease"`
 }

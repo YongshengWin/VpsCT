@@ -14,6 +14,7 @@ VERIFIER=/usr/local/libexec/ctlvps-verify
 LISTEN=127.0.0.1:8080
 NO_PROXY=0 UPDATE=0 AUTO_ROLLBACK=0
 WORK='' BACKUP='' PREVIOUS='' STOPPED=0 SWITCHED=0 COMPLETE=0 RESERVATION='' NEW_RELEASE=''
+DEV_BUILD=0 SCHEMA_CHECKED=0 PREVIOUS_VERSION=''
 
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 info() { printf '==> %s\n' "$*"; }
@@ -48,6 +49,51 @@ EOF
 valid_repo() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; }
 valid_version() { [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]; }
 version_order() { local value=${1#v}; printf '%s\n' "${value/-/\~}"; }
+# A git describe suffix, an uncommitted tree, a bare commit or "dev" is a local
+# build. It has no place in the release order, so it is never compared.
+development_version() {
+  valid_version "$1" || return 0
+  [[ "$1" =~ (-[0-9]+-g[0-9a-f]{7,40}(-dirty)?|-dirty)$ ]]
+}
+printable_version() {
+  if [[ "$1" =~ ^[A-Za-z0-9._+-]{1,64}$ ]]; then printf '%s' "$1"; else printf '无法识别'; fi
+}
+# Runs as the service user: the reader must not leave root-owned SQLite files.
+read_schema_version() { runuser -u ctlvps -- "$1/ctlvpsd" schema-version "$2"; }
+# Compare the target's highest supported database schema with the installed
+# database while the old service is still running. Releases published before
+# SCHEMA_VERSION existed are not checked here (startup still refuses them).
+schema_preflight() {
+  local package=$1 target supported installed data_dir database
+  SCHEMA_CHECKED=0
+  [[ -f "$package/SCHEMA_VERSION" && ! -L "$package/SCHEMA_VERSION" ]] || return 0
+  target=$(cat "$package/SCHEMA_VERSION")
+  [[ "${target}" =~ ^[1-9][0-9]{0,5}$ ]] || die '发行包的数据库结构版本信息无效，原服务保持运行'
+  supported=$("$package/ctlvpsd" schema-version) || die '发行包无法报告数据库结构版本，原服务保持运行'
+  [[ "$supported" == "${target}" ]] || die "发行包的数据库结构版本信息（${target}）与程序（$(printable_version "$supported")）不一致，原服务保持运行"
+  data_dir=$(sed -n 's/^CTLVPS_DATA_DIR=//p' "$ENV_FILE")
+  [[ -n "$data_dir" ]] || data_dir=$INSTALL_DIR/data
+  database=$data_dir/ctlvps.db
+  if [[ ! -e "${database}" ]]; then SCHEMA_CHECKED=1; return 0; fi
+  installed=$(read_schema_version "$package" "${database}") || die "无法读取现有数据库的结构版本（${database}），原服务保持运行；请确认 ctlvps 用户可读取该文件后重试"
+  [[ "${installed}" =~ ^[0-9]{1,6}$ ]] || die '现有数据库的结构版本无效，原服务保持运行'
+  if (( 10#${installed} > 10#${target} )); then
+    if [[ -n "${CTLVPS_PREFLIGHT_REPORT:-}" ]]; then
+      printf 'schema_too_new database=%s target=%s\n' "${installed}" "${target}" > "$CTLVPS_PREFLIGHT_REPORT" || true
+    fi
+    cat >&2 <<EOF
+错误：${VERSION} 支持的数据库结构版本为 ${target}，低于现有数据库的 ${installed}。
+现有数据已被较新的测试或开发构建升级，${VERSION} 无法打开。尚未停止服务，未更改程序和数据。
+可选的处理方法：
+  1. 安装数据库结构版本不低于 ${installed} 的版本（更新的正式版，或用 --version 指定对应的预发布版）。
+  2. 恢复安装测试版之前的升级备份（$INSTALL_DIR/backups/pre-upgrade-*），再安装 ${VERSION}；
+     备份之后产生的数据不会保留。步骤见 docs/operations.md 第 6.3 节。
+EOF
+    exit 21
+  fi
+  SCHEMA_CHECKED=1
+  info "数据库结构版本检查通过（现有 ${installed}，${VERSION} 支持到 ${target}）"
+}
 valid_domain() {
   [[ ${#1} -le 253 && "$1" == *.* && "$1" != *..* ]] || return 1
   local label
@@ -230,6 +276,15 @@ check_environment() {
   [[ "$VERSION" == latest ]] || valid_version "$VERSION" || die '版本格式应为 vX.Y.Z 或 latest'
 }
 
+reject_downgrade() {
+  local target_order previous_order
+  target_order=$(version_order "$VERSION")
+  previous_order=$(version_order "$PREVIOUS_VERSION")
+  if dpkg --compare-versions "$target_order" lt "$previous_order"; then
+    die '不支持直接降级；请使用旧版本及其对应的数据备份恢复'
+  fi
+}
+
 install_caddy() {
   info '通过 Caddy 官方软件源安装 HTTPS 代理'
   apt-get install -y --no-install-recommends debian-keyring debian-archive-keyring apt-transport-https gnupg
@@ -292,13 +347,15 @@ main() {
     valid_version "$VERSION" || die '上游版本格式无效'
   fi
   if [[ "$UPDATE" == 1 ]]; then
-    local previous_version target_order previous_order
-    previous_version=$(cat "$PREVIOUS/VERSION")
-    valid_version "$previous_version" || die '现有版本信息无效'
-    target_order=$(version_order "$VERSION")
-    previous_order=$(version_order "$previous_version")
-    if dpkg --compare-versions "$target_order" lt "$previous_order"; then
-      die '不支持直接降级；请使用旧版本及其对应的数据备份恢复'
+    PREVIOUS_VERSION=$(cat "$PREVIOUS/VERSION" 2>/dev/null || true)
+    if development_version "$PREVIOUS_VERSION"; then
+      # Decided after the package is unpacked: the schema preflight replaces
+      # the meaningless ordering of a local build against a release.
+      DEV_BUILD=1
+      info "现有安装是开发构建（$(printable_version "$PREVIOUS_VERSION")），不与发行版比较版本先后，改为在停服前检查数据库结构版本"
+      [[ -f "$PREVIOUS/VERIFIED-SHA256" && ! -L "$PREVIOUS/VERIFIED-SHA256" ]] || die "现有安装是开发构建（$(printable_version "$PREVIOUS_VERSION")），且没有发行包校验记录（${PREVIOUS}/VERIFIED-SHA256），不能作为升级失败时的安全恢复点；原服务保持运行。请用 make release 打包该构建并通过安装器 --assets-dir 安装后再升级，或先备份数据（docs/operations.md 第 4.3 节），卸载并保留数据后重新安装正式版"
+    else
+      reject_downgrade
     fi
   fi
   local asset="ctlvps-$VERSION-linux-$ARCH.tar.gz"
@@ -379,6 +436,17 @@ main() {
   chmod 0755 "$release_dir" "$release_dir/ctlvpsd" "$release_dir"/agents/ctlvps-agent-linux-*
 
   if [[ "$UPDATE" == 1 ]]; then
+    schema_preflight "$release_dir"
+    if [[ "$DEV_BUILD" == 1 && "$SCHEMA_CHECKED" == 0 ]]; then
+      # An older release without SCHEMA_VERSION: keep the previous behaviour
+      # where a version exists to order, otherwise explain what to do.
+      if valid_version "$PREVIOUS_VERSION"; then
+        info "${VERSION} 的发行包不含数据库结构版本信息，无法在停服前检查；沿用版本先后判断"
+        reject_downgrade
+      else
+        die "现有安装是开发构建（$(printable_version "$PREVIOUS_VERSION")），不是发行标签；${VERSION} 的发行包不含数据库结构版本信息，无法在停服前确认它能打开现有数据。原服务保持运行。请改为安装带有该信息的更新版本（--version vX.Y.Z），或按 docs/operations.md 第 6.3 节恢复测试前备份后再安装"
+      fi
+    fi
     [[ -f "$PREVIOUS/VERIFIED-SHA256" && ! -L "$PREVIOUS/VERIFIED-SHA256" ]] || die '缺少安全恢复记录，原服务保持运行'
     "$WORK/backup-tool" prepare-recovery controller "$(cat "$PREVIOUS/VERIFIED-SHA256")" "$PREVIOUS" "$WORK/recovery.json" || die '恢复点不安全或文件已改变，原服务保持运行'
     reserve_update_space

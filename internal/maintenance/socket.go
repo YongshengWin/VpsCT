@@ -67,7 +67,7 @@ func Serve() error {
 	h.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		repo, err := repository()
 		m.Recover()
-		info := Info{Available: err == nil, Version: buildinfo.Version, Repository: repo, Jobs: m.List()}
+		info := Info{Available: err == nil, Version: buildinfo.Version, Build: BuildKind(buildinfo.Version), Repository: repo, Jobs: m.List()}
 		if err != nil {
 			info.Reason = "未检测到安装器管理的控制端，请先从终端升级安装"
 		}
@@ -94,9 +94,12 @@ func Serve() error {
 			socketJSON(w, 409, map[string]string{"error": "未找到安装来源"})
 			return
 		}
-		release, err := Latest(r.Context(), repo)
+		// The only caller-controlled input is this boolean, taken by the API
+		// from the administrator's stored channel setting.
+		prerelease := r.URL.Query().Get("prerelease") == "1"
+		release, err := Latest(r.Context(), repo, prerelease)
 		if err != nil {
-			socketJSON(w, 502, map[string]string{"error": "无法查询 GitHub 正式发行版，请稍后重试"})
+			socketJSON(w, 502, map[string]string{"error": "无法查询 GitHub 发行版，请稍后重试"})
 			return
 		}
 		socketJSON(w, 200, release)
@@ -135,11 +138,21 @@ func socketJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func Latest(ctx context.Context, repo string) (Release, error) {
-	if !repoPattern.MatchString(repo) {
-		return Release{}, errors.New("invalid repository")
+// releaseAPI is fixed in production; tests substitute a local server.
+var releaseAPI = "https://api.github.com"
+
+type githubRelease struct {
+	Tag        string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Published  string `json:"published_at"`
+}
+
+func githubReleases(ctx context.Context, repo, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", releaseAPI+"/repos/"+repo+path, nil)
+	if err != nil {
+		return err
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "VpsCT-maintenance")
 	c := &http.Client{Timeout: 20 * time.Second}
@@ -148,25 +161,47 @@ func Latest(ctx context.Context, repo string) (Release, error) {
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return Release{}, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return Release{}, errors.New("release lookup failed")
+		return errors.New("release lookup failed")
 	}
-	var data struct {
-		Tag        string `json:"tag_name"`
-		Draft      bool   `json:"draft"`
-		Prerelease bool   `json:"prerelease"`
-		Published  string `json:"published_at"`
+	return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
+}
+
+// Latest returns the newest stable release of the fixed installation source.
+// With prerelease set (the administrator's explicit channel setting) it may
+// instead return the newest published prerelease, only when that is newer than
+// the stable release. The repository, tag pattern and all later package
+// verification are identical for both channels.
+func Latest(ctx context.Context, repo string, prerelease bool) (Release, error) {
+	if !repoPattern.MatchString(repo) {
+		return Release{}, errors.New("invalid repository")
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&data); err != nil {
+	var data githubRelease
+	if err := githubReleases(ctx, repo, "/releases/latest", &data); err != nil {
 		return Release{}, err
 	}
 	if data.Draft || data.Prerelease || !versionPattern.MatchString(data.Tag) {
 		return Release{}, errors.New("invalid stable release")
 	}
-	return Release{Version: data.Tag, URL: "https://github.com/" + repo + "/releases/tag/" + data.Tag, PublishedAt: data.Published}, nil
+	best := data
+	if prerelease {
+		var list []githubRelease
+		if err := githubReleases(ctx, repo, "/releases?per_page=30", &list); err != nil {
+			return Release{}, err
+		}
+		for _, candidate := range list {
+			if candidate.Draft || !candidate.Prerelease || BuildKind(candidate.Tag) != BuildPrerelease {
+				continue
+			}
+			if c, ok := CompareVersions(candidate.Tag, best.Tag); ok && c > 0 {
+				best = candidate
+			}
+		}
+	}
+	return Release{Version: best.Tag, URL: "https://github.com/" + repo + "/releases/tag/" + best.Tag, PublishedAt: best.Published, Prerelease: best.Prerelease}, nil
 }
 
 // Client is used by the unprivileged API process. The path is not HTTP input.

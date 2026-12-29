@@ -130,8 +130,11 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 			step("查询目标主机维护能力、版本与任务", "GET", "/api/v1/servers/{id}/maintenance"), step("按明确授权提交带二次认证及目标确认的任务", "POST", "/api/v1/servers/{id}/maintenance"), step("查询同一任务并核对结果", "GET", "/api/v1/servers/{id}/maintenance"),
 		}, Completion: "对应任务 succeeded；升级后 agent 在线且版本符合控制端分发目标。", Recovery: "202 或主机失联不能当成功；先查原任务，保留固定任务编号和备份。"},
 		{ID: "maintenance", Title: "原生安装升级或卸载", Steps: []agentWorkflowStep{
-			step("确认控制端维护能力及阻塞原因", "GET", "/api/v1/system/maintenance"), step("核对实际发行目标", "GET", "/api/v1/system/maintenance/latest"), step("仅授权时提交目标任务，需密码与已启用的两步验证", "POST", "/api/v1/system/maintenance"), step("按返回任务编号核对结果", "GET", "/api/v1/system/maintenance"),
-		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。"},
+			step("确认控制端维护能力、阻塞原因、build（release/prerelease/development）、schema_version 与 prerelease_channel", "GET", "/api/v1/system/maintenance"), step("核对实际发行目标；prerelease=true 表示来自已开启的预发布通道", "GET", "/api/v1/system/maintenance/latest"), step("仅授权时提交目标任务，需密码与已启用的两步验证", "POST", "/api/v1/system/maintenance"), step("按返回任务编号核对结果", "GET", "/api/v1/system/maintenance"),
+		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。build=development 时不比较版本先后，直接把 latest 返回的版本作为目标安装正式版。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。任务 failed 且 stage=schema_preflight 表示目标支持的数据库结构版本低于现有数据库，服务未停止、未改动：改装结构版本不低于 schema_version 的版本，或由主机管理员按 docs/operations.md 第 6.3 节恢复测试前备份后再安装；相同目标重试不会成功。"},
+		{ID: "maintenance_prerelease_channel", Title: "开启或关闭预发布更新通道", Steps: []agentWorkflowStep{
+			step("读取当前通道 prerelease_channel 与构建类型", "GET", "/api/v1/system/maintenance"), step("仅在管理员明确要求时提交 maintenance.prerelease_channel 为 \"1\"（接收预发布版本）或 \"0\"（仅正式版）", "PUT", "/api/v1/settings"), step("核对通道已变化", "GET", "/api/v1/system/maintenance"), step("查询该通道下的发行目标", "GET", "/api/v1/system/maintenance/latest"),
+		}, Completion: "GET /api/v1/system/maintenance 的 prerelease_channel 与提交值一致。默认关闭；开启后 latest 仅在存在比最新正式版更新的预发布版时返回它（prerelease=true），否则仍返回正式版。通道只影响查询结果，安装仍需单独提交带二次认证的维护任务，下载仓库、标签格式和发行包校验不变。", Recovery: "PUT 可用相同值重放，只有实际变化才写入 maintenance.prerelease_channel 审计。400 表示取值不是 \"0\" 或 \"1\"；503 audit_unavailable 表示审计未写入且通道未更改。不要为了让升级通过而自行开启，测试机用完后改回 \"0\"。"},
 	}
 	// Keep the original workflow ID discoverable for existing clients.
 	for _, flow := range items {

@@ -89,7 +89,9 @@ with tempfile.TemporaryDirectory() as directory:
     broken_version=f'v{major}.{minor}.{patch+1}-installer-test'
     (directory/'VERSION').write_text(broken_version+'\n')
     (out/'VERSION').write_text(broken_version+'\n')
-    (directory/'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo "ctlvpsd test failure fixture"; exit 0; fi\nexit 1\n')
+    # Keep the real program for the installer's schema preflight; only normal startup fails.
+    (directory/'ctlvpsd').rename(directory/'ctlvpsd.real')
+    (directory/'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo "ctlvpsd test failure fixture"; exit 0; fi\nif [ "${1:-}" = schema-version ]; then exec "$(dirname "$0")/ctlvpsd.real" "$@"; fi\nexit 1\n')
     (directory/'ctlvpsd').chmod(0o755)
     for arch in ('amd64',):
         target=out/f'ctlvps-{broken_version}-linux-{arch}.tar.gz'

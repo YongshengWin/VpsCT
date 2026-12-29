@@ -180,6 +180,7 @@ var editableSettings = map[string]bool{
 	"core.singbox_sha256": true, "core.snell_sha256": true, "quota.action": true, "site.default_template_id": true,
 	domain.SettingGeoCountryProvider: true, domain.SettingGeoMaxMindAccount: true, domain.SettingGeoMaxMindKey: true,
 	domain.SettingGeoOnlineEnabled: true, domain.SettingGeoIPV4Mirror: true, domain.SettingGeoIPV6Mirror: true,
+	domain.SettingMaintenancePrerelease: true,
 }
 
 // SettingDefaults are returned when unset.
@@ -190,6 +191,7 @@ var SettingDefaults = map[string]string{
 	domain.SettingAccessRetention: "30", domain.SettingAgentOfflineSec: "120", domain.SettingQuotaAlertPct: "80",
 	domain.SettingRateLimitPerMin: "60", "quota.action": "alert",
 	domain.SettingGeoCountryProvider: geoip.CountryProviderDBIP, domain.SettingGeoOnlineEnabled: "0",
+	domain.SettingMaintenancePrerelease: "0",
 }
 
 func (a *API) coreVersions(w http.ResponseWriter, r *http.Request) error {
@@ -239,6 +241,20 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := a.validateGeoSettings(r.Context(), values); err != nil {
 		return httpx.BadRequest(err.Error())
+	}
+	// The update channel changes which packages the panel offers to install.
+	// Accept only an explicit on/off value and audit the transition itself,
+	// before it takes effect, in addition to the generic settings record.
+	if value, ok := values[domain.SettingMaintenancePrerelease]; ok {
+		if value != "0" && value != "1" {
+			return httpx.BadRequest("maintenance.prerelease_channel 只能是 0（仅正式版）或 1（接收预发布版本）")
+		}
+		previous := a.Store.GetSettingBool(r.Context(), domain.SettingMaintenancePrerelease, false)
+		if enabled := value == "1"; enabled != previous {
+			if err := a.audit(r, "maintenance.prerelease_channel", "controller", map[string]any{"enabled": enabled}); err != nil {
+				return httpx.E(503, "audit_unavailable", "无法持久化安全审计，未更改更新通道")
+			}
+		}
 	}
 	if err := a.Store.SetSettings(r.Context(), values); err != nil {
 		if errors.Is(err, store.ErrNetworkCoreVersion) {
