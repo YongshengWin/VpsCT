@@ -211,6 +211,9 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	registerJobs(sched, st, cl, subs, shares, des, tg, ing, cfg, logger)
 	sched.Add(scheduler.Job{Name: "ipv6_endpoint_dns", Interval: 15 * time.Second, RunAtStart: true, Fn: a.RefreshIPv6Endpoints})
+	// Automatic forward failover: a transition observed in a heartbeat asks
+	// at once, this pass covers what only the passing of time changes.
+	sched.Add(scheduler.Job{Name: "forward_failover", Interval: api.FailoverPass, RunAtStart: true, Fn: a.EvaluateForwardFailovers})
 	go sched.Run(ctx)
 
 	srv := &http.Server{

@@ -36,6 +36,7 @@ type NetworkReadiness struct {
 	ProxyInboundVersion     int                             `json:"proxy_inbound_version,omitempty"`
 	ForwardUDPVersion       int                             `json:"forward_udp_version,omitempty"`
 	ForwardNftablesVersion  int                             `json:"forward_nftables_version,omitempty"`
+	ForwardFailoverVersion  int                             `json:"forward_failover_version,omitempty"`
 	ForwardKernel           *agentproto.ForwardKernelStatus `json:"forward_kernel,omitempty"`
 	Engine                  *ForwardEngineChoice            `json:"engine,omitempty"`
 	Impact                  *NetworkImpact                  `json:"impact,omitempty"`
@@ -72,6 +73,9 @@ type networkReadinessState struct {
 	grants            []networkconfig.TransportGrant
 	forwardGrants     []networkconfig.ForwardGrant
 	forwardKernel     *agentproto.ForwardKernelStatus
+	// What failover needs of the agent: probing, and probing the standby.
+	forwardProbeVersion    int
+	forwardFailoverVersion int
 }
 
 // Only a new listener can bootstrap sing-box. Keep the default admission for
@@ -137,6 +141,8 @@ func (s *Store) networkReadinessForCore(ctx context.Context, q querier, serverID
 		v.ForwardTransportVersion = diag.ForwardTransportVersion
 		v.ForwardUDPVersion = diag.ForwardUDPVersion
 		v.ForwardNftablesVersion = diag.ForwardNftablesVersion
+		v.ForwardFailoverVersion, state.forwardFailoverVersion = diag.ForwardFailoverVersion, diag.ForwardFailoverVersion
+		state.forwardProbeVersion = diag.ForwardProbeVersion
 		v.ForwardKernel, state.forwardKernel = diag.ForwardKernel, diag.ForwardKernel
 		state.forwardGrants = diag.ForwardGrants
 		v.TransportVersion = diag.NetworkTransportVersion

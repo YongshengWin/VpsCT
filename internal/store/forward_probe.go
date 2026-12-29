@@ -31,6 +31,9 @@ const (
 	ProbeRequestTTL = 11 * time.Minute
 	// ProbeRequestRetention keeps finished on-demand probes pollable.
 	ProbeRequestRetention = 24 * time.Hour
+	// FailoverEventRetention keeps the record of switches. It is far longer
+	// than the hour the switch cap looks back over.
+	FailoverEventRetention = 30 * 24 * time.Hour
 	// probeSparkline is the window of the series embedded in list views.
 	probeSparkline = 6 * time.Hour
 )
@@ -287,6 +290,7 @@ func (s *Store) IngestForwardProbes(ctx context.Context, serverID int64, results
 		if err != nil {
 			return err
 		}
+		var standbys map[int64]bool
 		for _, p := range results {
 			kind := p.Subject()
 			if p.Request != "" {
@@ -299,8 +303,17 @@ func (s *Store) IngestForwardProbes(ctx context.Context, serverID int64, results
 				}
 			}
 			revision := int64(0)
-			if kind == agentproto.ProbeForward {
+			if kind == agentproto.ProbeForward || kind == agentproto.ProbeForwardStandby {
 				current, owned := forwards[p.ID]
+				if owned && kind == agentproto.ProbeForwardStandby {
+					// Only a forward which has a backup target has a standby.
+					if standbys == nil {
+						if standbys, err = standbySubjectsOf(ctx, tx, serverID); err != nil {
+							return err
+						}
+					}
+					owned = standbys[p.ID]
+				}
 				if !owned || current != p.Revision {
 					out.Dropped++
 					continue
@@ -335,7 +348,9 @@ latency_us=excluded.latency_us,failures=excluded.failures,successes=excluded.suc
 				kind, p.ID, serverID, revision, next.State, next.Reason, fmtTime(next.Since), fmtTime(next.CheckedAt), next.LatencyUS, next.Failures, next.Successes, probeTimeText(next.FailingSince), probeTimeText(next.LastOKAt)); err != nil {
 				return err
 			}
-			if p.Status == agentproto.ProbeOK || p.Status == agentproto.ProbeFail {
+			// The standby has no history: the role moves between the two
+			// targets with every switch, so a series would mix them.
+			if kind != agentproto.ProbeForwardStandby && (p.Status == agentproto.ProbeOK || p.Status == agentproto.ProbeFail) {
 				ok, fail := 0, 1
 				if p.Status == agentproto.ProbeOK {
 					ok, fail = 1, 0
@@ -437,6 +452,7 @@ var probeReasonText = map[string]string{
 	"tunnel_egress":         "出口是隧道或代理（SOCKS5、SSH、WireGuard、SS-2022 或代理节点），目标只能经内核内的隧道到达，agent 不从宿主机另走一条路探测",
 	"budget":                "超过单台服务器的探测上限，这条转发未被探测",
 	"platform":              "此 agent 所在平台不支持按网卡探测",
+	"standby_target":        "待命目标是未获本机授权的内网或受限地址，agent 不探测",
 	ProbeReasonNotApplied:   "本机尚未应用这条转发，未探测",
 	"unknown_subject":       "agent 上没有这条转发，未探测",
 	ProbeReasonDisabled:     "已停用，不探测",
@@ -619,7 +635,11 @@ func (s *Store) PruneForwardProbes(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM forward_probe_requests WHERE created_at<?`, fmtTime(now.Add(-ProbeRequestRetention))); err != nil {
 		return err
 	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM forward_failover_events WHERE at<?`, fmtTime(now.Add(-FailoverEventRetention))); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM forward_probe_states WHERE (subject_kind='forward' AND subject_id NOT IN (SELECT id FROM port_forwards))
+ OR (subject_kind='forward_standby' AND subject_id NOT IN (SELECT id FROM port_forwards WHERE backup_host<>''))
  OR (subject_kind='node' AND subject_id NOT IN (SELECT entry_node_id FROM managed_transits WHERE stage<>'retired'))`); err != nil {
 		return err
 	}

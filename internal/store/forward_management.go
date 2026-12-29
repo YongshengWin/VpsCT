@@ -90,6 +90,12 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 		candidate := f
 		candidate.Config = *in.Config
 		candidate.Enabled = in.Enabled
+		if candidate.Failover, err = in.failoverEdit().apply(f.Failover); err != nil {
+			return *v, fmt.Errorf("%w: %s", ErrForwardRequest, err)
+		}
+		if in.Activate != "" && f.Failover != nil && f.Failover.Active == in.Activate {
+			return *v, ErrFailoverAlreadyActive
+		}
 		if err = checkForwardEgress(ctx, q, candidate); err != nil {
 			return *v, fmt.Errorf("%w: %s", ErrForwardRequest, err)
 		}
@@ -250,6 +256,7 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 			}
 			v.check("selection", selectionErr == nil, message)
 		}
+		s.previewForwardFailover(v, state, f.ID, candidate, in.requestedEngine(f.Engine), egress, engineDirect, direct, transport != nil, choice)
 		var conflicts int
 		if err = q.QueryRowContext(ctx, `SELECT count(*) FROM server_listener_reservations WHERE server_id=? AND listen_port=? AND NOT (resource_kind='forward' AND resource_id=?)`, f.ServerID, candidate.Config.ListenPort, f.ID).Scan(&conflicts); err != nil {
 			return *v, err

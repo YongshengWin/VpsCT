@@ -88,6 +88,7 @@ type API struct {
 	apiKeyLimiter      *rateLimiter
 	apiKeyEntryLimiter *rateLimiter
 	agentOperations    []agentOperation
+	failover           failoverWatch
 }
 
 const (
@@ -119,6 +120,7 @@ func New(d Deps) *API {
 		apiKeyLimiter: newRateLimiter(240, time.Minute), apiKeyEntryLimiter: newRateLimiter(240, time.Minute),
 	}
 	a.routes()
+	a.watchFailover()
 	return a
 }
 
@@ -431,6 +433,9 @@ func (a *API) routes() {
 	a.handle("PUT /api/v1/forwards/{id}", adminAccess, a.savePortForward("update"))
 	a.handle("DELETE /api/v1/forwards/{id}", adminAccess, a.savePortForward("delete"))
 	// Reachability is measured by the agents; "applied" is a different fact.
+	a.handle("GET /api/v1/forwards/{id}/failover", adminAccess, a.forwardFailoverState)
+	a.handle("POST /api/v1/forwards/{id}/failover/switch", adminAccess, a.switchForwardTarget)
+	a.handle("POST /api/v1/forwards/{id}/failover/pause", adminAccess, a.pauseForwardFailover)
 	a.handle("GET /api/v1/servers/{id}/reachability", adminAccess, a.serverReachability)
 	a.handle("GET /api/v1/forwards/{id}/reachability", adminAccess, a.forwardReachability)
 	a.handle("GET /api/v1/forwards/{id}/reachability/history", adminAccess, a.forwardReachabilityHistory)

@@ -34,6 +34,12 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 		}
 		for _, f := range forwards {
 			spec := agentproto.ForwardSpec{ForwardID: f.ID, Revision: f.Revision, Config: f.Config, Blocked: !f.Enabled || f.Retired, Retired: f.Retired}
+			// The stored configuration names the primary target. The agent is
+			// given the target in use, and the other one to probe.
+			spec.Config.TargetHost, spec.Config.TargetPort = f.ActiveTarget()
+			if host, port, ok := f.StandbyTarget(); ok && !spec.Blocked {
+				spec.Standby = &agentproto.ForwardStandby{Host: host, Port: port}
+			}
 			if kernelForward(f) {
 				// Named for a blocked or retired forward too: its cleanup
 				// belongs to an agent which has the engine.
@@ -48,6 +54,9 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 					return err
 				}
 				spec.Blocked = spec.Blocked || !enabled
+				if spec.Blocked {
+					spec.Standby = nil
+				}
 				switch kind {
 				case "direct":
 					cfg, err := networkconfig.DecodeDirect([]byte(raw))

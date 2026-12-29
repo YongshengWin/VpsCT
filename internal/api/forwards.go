@@ -57,6 +57,9 @@ func readPortForwardRequest(r *http.Request, action string, preview, create bool
 		Enabled          *bool                  `json:"enabled"`
 		Config           *networkconfig.Forward `json:"config"`
 		Engine           string                 `json:"engine"`
+		// Failover sets the one backup target; an empty backup_host with
+		// backup_port 0 removes it, and omitting the field keeps it.
+		Failover *store.ForwardFailoverRequest `json:"failover"`
 	}
 	var raw json.RawMessage
 	if err = httpx.Decode(r, &raw); err != nil {
@@ -78,7 +81,7 @@ func readPortForwardRequest(r *http.Request, action string, preview, create bool
 	if in.ExpectedRevision == nil || (action != "delete" && in.Enabled == nil) {
 		return out, httpx.BadRequest("需要明确的启用状态和编辑版本；创建时版本为 0")
 	}
-	out = store.PortForwardRequest{ID: in.OperationID, Action: action, ExpectedRevision: *in.ExpectedRevision, ExpectedImpact: in.ExpectedImpact, Name: in.Name, Config: in.Config, Engine: in.Engine}
+	out = store.PortForwardRequest{ID: in.OperationID, Action: action, ExpectedRevision: *in.ExpectedRevision, ExpectedImpact: in.ExpectedImpact, Name: in.Name, Config: in.Config, Engine: in.Engine, Failover: in.Failover}
 	if in.Enabled != nil {
 		out.Enabled = *in.Enabled
 	}

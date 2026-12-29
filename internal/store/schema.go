@@ -825,4 +825,14 @@ END;`,
 	// v58: reachability probes. Observation tables only; nothing here feeds
 	// desired state, so no generation trigger is added.
 	forwardProbeSchema,
+	// v59: reserved for the forward quota and rate-limit columns, which are
+	// developed in parallel. Migrations are positional; this placeholder keeps
+	// v60 in place and is replaced by that change.
+	`SELECT 1;`,
+	// v60: forward failover. backup_host, backup_port and active_target are
+	// what the agent forwards to, and forward_generation_update has no column
+	// list, so all three advance the network generation. The state and event
+	// tables and the probe state of the standby target are observations and
+	// operator intent; no trigger watches them.
+	forwardFailoverSchema,
 }

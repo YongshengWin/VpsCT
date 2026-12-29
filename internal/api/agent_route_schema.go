@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"ctlvps/internal/domain"
+	"ctlvps/internal/failover"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/store"
 )
@@ -67,6 +68,7 @@ func agentForwardRequestSchema(preview, create, remove bool) map[string]any {
 			engine += "省略时保持该转发已保存的引擎；已有转发不会自动迁移。"
 		}
 		props["engine"] = map[string]any{"enum": []string{networkconfig.ForwardEngineAuto, networkconfig.ForwardEngineSingBox, networkconfig.ForwardEngineNftables}, "description": engine}
+		props["failover"] = agentForwardFailoverRequestSchema(create)
 		fields := []string{"name", "enabled", "config"}
 		if preview && !create {
 			shape["if"] = map[string]any{"properties": map[string]any{"action": map[string]any{"const": "update"}}}
@@ -103,6 +105,20 @@ func agentForwardConfigSchema(autoPort bool) map[string]any {
 	p["max_udp_sessions"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 4096, "description": "使用 UDP 时至少为 1，启用时每条最多 1024，服务器合计最多 8192。仅 TCP 时为 0。"}
 	p["udp_idle_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 600, "description": "使用 UDP 时为 2–600 秒，否则为 0。"}
 	return shape
+}
+
+// agentForwardFailoverRequestSchema describes the one optional backup target.
+func agentForwardFailoverRequestSchema(create bool) map[string]any {
+	description := "唯一的备用目标，配置后即启用自动故障切换；config.target_host/target_port 始终是主目标。两个目标都必须是 IP 地址，且互不相同。只有两个目标都可探测时预览才通过：仅 UDP、出口为隧道或代理、agent 不支持备用目标探测时，failover_agent 或 failover_measurable 检查不通过并说明原因；备用目标还须通过与主目标相同的地址、本机授权、出口和引擎检查（failover_backup_target、failover_backup_engine）。专线或中转管理的转发不能配置。"
+	if create {
+		description += "省略表示不配置。"
+	} else {
+		description += "省略表示保持不变；传 {} 或 backup_host=\"\"、backup_port=0 表示移除备用目标，转发回到主目标。更换备用目标不改变当前使用哪一个目标；切换目标使用 POST /api/v1/forwards/{id}/failover/switch，不在此处传入。"
+	}
+	return map[string]any{"type": "object", "additionalProperties": false, "description": description, "properties": map[string]any{
+		"backup_host": map[string]any{"type": "string", "description": "规范的 IPv4 或 IPv6 地址，不接受域名。内网地址需要该转发在 VPS 本机的独立授权。"},
+		"backup_port": map[string]any{"type": "integer", "minimum": 0, "maximum": 65535, "description": "1–65535；仅在移除时为 0。"},
+	}}
 }
 
 func agentAccessRouteRequestSchema(create bool) map[string]any {
@@ -151,7 +167,16 @@ func agentRouteResponseSchema(handler string) map[string]any {
 	case "getPortForward":
 		shape = agentJSONTypeSchema(reflect.TypeFor[domain.PortForward](), map[reflect.Type]bool{}, 0)
 		agentSchemaProperties(shape)["config"] = agentForwardConfigSchema(false)
-		shape["description"] = "核对 server_id、revision 和实际保存的 config。应用状态按操作 id 查询。"
+		shape["description"] = "核对 server_id、revision 和实际保存的 config。应用状态按操作 id 查询。配置了备用目标时返回 failover：config 中是主目标，failover.active 说明当前实际使用 primary 还是 backup。"
+	case "forwardFailoverState", "pauseForwardFailover":
+		shape = agentJSONTypeSchema(reflect.TypeFor[store.ForwardFailoverState](), map[reflect.Type]bool{}, 0)
+		p := agentSchemaProperties(shape)
+		p["active"] = map[string]any{"enum": []string{failover.Primary, failover.Backup}, "description": "当前使用的目标。它是已保存的配置；agent 是否已应用按 last_switch.operation_id 查询。"}
+		p["active_cause"] = map[string]any{"enum": []string{failover.CauseAuto, failover.CauseManual, failover.CauseConfig}, "description": "最近一次改变目标的原因；从未切换时为空。"}
+		shape["description"] = "configured=false 表示该转发没有备用目标，此时 message 说明原因（包括由专线或中转管理）。automatic.code 说明此刻自动切换的判断：active_unreachable、primary_recovered 表示即将切换；其余为不切换的原因，not_before 给出最早可切换的时间。suspended_by_cap=true 表示最近一小时的自动切换已达上限。暂停只影响自动切换，不改变 revision。"
+	case "switchForwardTarget":
+		shape = agentJSONTypeSchema(reflect.TypeFor[store.ForwardSwitch](), map[reflect.Type]bool{}, 0)
+		shape["description"] = "202 仅表示切换已保存为新的转发 revision 并入队。按 operation.id 查询 GET /api/v1/network/operations/{op} 直到 status=applied，才表示 agent 已使用新目标。"
 	case "getServer":
 		shape = agentJSONTypeSchema(reflect.TypeFor[ServerView](), map[reflect.Type]bool{}, 0)
 		agentSchemaProperties(shape)["tls_transport_block_reason"] = map[string]any{"type": "string", "description": "空字符串允许新普通 TLS 组合，非空时说明服务器需要满足的条件。"}

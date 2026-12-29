@@ -140,6 +140,8 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		for i := range ds.Forwards {
 			ds.Forwards[i].Blocked = true
+			// Nothing is forwarded, so nothing is probed either.
+			ds.Forwards[i].Standby = nil
 			if ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables {
 				ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
 			}
@@ -374,6 +376,12 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		if !ds.Forwards[i].Blocked && ds.Forwards[i].Config.Network != "tcp" {
 			ds.ForwardUDPVersion = networkconfig.ForwardUDPVersion
+		}
+	}
+	for i := range ds.Forwards {
+		// A forward blocked above is not probed; its standby stays home.
+		if ds.Forwards[i].Blocked {
+			ds.Forwards[i].Standby = nil
 		}
 	}
 	if len(ds.Forwards) > 0 {
