@@ -82,6 +82,7 @@ function EventStream() {
       es.addEventListener("agent.enrolled", () => inval([["servers"], ["dashboard"]]));
       es.addEventListener("agent.applied", () => inval([["servers"], ["nodes"]]));
       es.addEventListener("share.changed", () => inval([["shares"], ["subscriptions"], ["nodes"], ["dashboard"]]));
+      es.addEventListener("forward.failover", () => inval([["server-forwards"], ["forward-failover"], ["server-reachability"]]));
       es.addEventListener("quota", () => inval([["servers"], ["shares"], ["dashboard"]]));
       es.onerror = () => {
         es?.close();

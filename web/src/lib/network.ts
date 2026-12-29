@@ -172,7 +172,7 @@ export interface ForwardConfig {
 export type ForwardEngine = "auto" | "singbox" | "nftables";
 export interface ForwardEngineChoice { requested: ForwardEngine; effective: "singbox" | "nftables"; reason: string; previous?: "singbox" | "nftables"; unavailable?: string; differences?: string[] }
 export const forwardEngineLabels: Record<ForwardEngine, string> = { auto: "自动", singbox: "sing-box", nftables: "nftables 内核转发" };
-export interface PortForward { engine: ForwardEngine; effective_engine: "singbox" | "nftables"; engine_reason?: string; route_id?: string; rx_30_days: number; tx_30_days: number; reserved_ports: number[]; id: number; server_id: number; name: string; enabled: boolean; retired: boolean; revision: number; config: ForwardConfig }
+export interface PortForward { failover?: import("./failover").ForwardFailover; engine: ForwardEngine; effective_engine: "singbox" | "nftables"; engine_reason?: string; route_id?: string; rx_30_days: number; tx_30_days: number; reserved_ports: number[]; id: number; server_id: number; name: string; enabled: boolean; retired: boolean; revision: number; config: ForwardConfig }
 export const networkStatus: Record<NetworkOperation["status"], string> = { saved: "已保存", queued: "等待发布", publish_failed: "发布失败", waiting_agent: "等待应用回执", apply_failed: "应用失败", applied: "已应用", superseded: "已被新变更替代" };
 export const networkTerminal = (op?: NetworkOperation) => !!op && ["saved", "applied", "superseded"].includes(op.status);
 export function canBindNodeNetwork(node: Pick<Node, "core" | "protocol" | "params">) {

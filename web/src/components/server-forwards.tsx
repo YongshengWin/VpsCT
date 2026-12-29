@@ -17,9 +17,11 @@ import { cn, fmtBytes } from "@/lib/utils";
 import { trafficIO } from "@/lib/traffic-billing";
 import { useToast } from "@/components/toast";
 import { ForwardReachability } from "@/components/reachability";
+import { ForwardFailoverFields, ForwardFailoverLine } from "@/components/forward-failover";
+import { failoverDraft, failoverDraftProblem, failoverRequest } from "@/lib/failover";
 
 type Draft = { initial: PortForward | null; deleting?: boolean };
-type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig; engine?: ForwardEngine };
+type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig; engine?: ForwardEngine; failover?: { backup_host?: string; backup_port?: number } };
 const filters = { all: "全部", enabled: "已启用", disabled: "已停用" };
 
 function ForwardPath({ config }: { config: ForwardConfig }) {
@@ -65,6 +67,7 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
           <span className="px-1 text-2xs">#{f.id} · v{f.revision}</span>
         </div>
         <ForwardReachability serverID={f.server_id} forwardID={f.id} enabled={f.enabled && !f.retired} />
+        {!f.retired && !f.route_id && <ForwardFailoverLine forwardID={f.id} name={f.name} failover={f.failover} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end">
         <div className="min-w-0 flex-1 space-y-0.5 text-xs text-muted-foreground md:flex-none md:text-right">
@@ -308,6 +311,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   });
   const [cidrs, setCIDRs] = React.useState((config.source_cidrs ?? []).join("\n"));
   const [engine, setEngine] = React.useState<ForwardEngine>(initial?.engine ?? "auto");
+  const [backup, setBackup] = React.useState(() => failoverDraft(initial?.failover));
   const [review, setReview] = React.useState<{ request: ForwardWrite; result: NetworkReadiness } | null>(null);
   const action = deleting ? "delete" : initial ? "update" : "create";
   const path = initial ? `/api/v1/forwards/${initial.id}` : `/api/v1/servers/${serverID}/forwards`;
@@ -321,7 +325,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   const preview = useMutation({ mutationFn: async () => {
     const body = {
       expected_revision: initial?.revision ?? 0,
-      ...(deleting ? {} : { name: name.trim(), enabled, engine, config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
+      ...(deleting ? {} : { name: name.trim(), enabled, engine, failover: failoverRequest(backup, initial?.failover), config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
     };
     const result = await post<NetworkReadiness>(`${path}/preview`, { ...body, action });
     const request: ForwardWrite = { ...body, operation_id: networkOperationID(), expected_impact: result.impact?.token };
@@ -335,7 +339,8 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   const validPort = (n: number) => Number.isInteger(n) && n >= 1 && n <= 65535;
   const valid = deleting || (name.trim() !== "" && target !== "" && !missingSources
     && (autoPort || validPort(config.listen_port)) && validPort(config.target_port)
-    && (config.listen_mode !== "address" || !!config.listen_address));
+    && (config.listen_mode !== "address" || !!config.listen_address)
+    && !failoverDraftProblem(backup, target, config.target_port));
   const portMissing = review?.request.config && !validPort(review.request.config.listen_port);
 
   if (creatingDirect) {
@@ -379,6 +384,8 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
         ) : <>
           <p>{autoPort ? "自动分配的监听端口" : "监听端口"} <strong className="font-mono text-base">{review.request.config.listen_port}</strong></p>
           <ForwardPath config={review.request.config} />
+          {review.request.failover?.backup_host && <p className="text-xs text-muted-foreground wrap-anywhere">备用目标 <span className="font-mono">{networkEndpoint(review.request.failover.backup_host, review.request.failover.backup_port ?? 0)}</span>，按连通性探测自动切换</p>}
+          {review.request.failover && !review.request.failover.backup_host && <p className="text-xs text-muted-foreground">将移除备用目标，转发回到主目标。</p>}
         </>}
       </div>}
       {review.request.config && review.result.engine && <ForwardEngineReview choice={review.result.engine} />}
@@ -453,6 +460,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
         </Field>
       )}
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]"><Field label="目标 IP 或域名"><Input aria-label="目标 IP 或域名" placeholder="例如 203.0.113.10 或 node.example.com" value={config.target_host} onChange={(e) => patch({ target_host: e.target.value })} /></Field><Field label="目标端口"><Input aria-label="目标端口" type="number" min={1} max={65535} value={config.target_port} onChange={(e) => patch({ target_port: Number(e.target.value) })} /></Field></div>
+      <ForwardFailoverFields draft={backup} onChange={setBackup} primaryHost={target} primaryPort={config.target_port} active={initial?.failover?.active} />
       <Field label="业务出口" hint="选择出口后固定使用当前版本，可在高级设置中更改。">
         <Select aria-label="业务出口" value={config.egress_profile_id ?? ""} onChange={e => {
           const p = profiles.find(p => p.id === Number(e.target.value));
