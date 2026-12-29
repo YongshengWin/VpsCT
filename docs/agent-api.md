@@ -313,7 +313,74 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 超时或断连后用同一 `operation_id` 重放，或直接按编号查询；同一转发在等待期间重复提交会返回原请求，不会重复探测。错误：`409 agent_upgrade_required`（先升级该服务器的 agent）、`409 probe_unavailable`（转发已停用或正在清理）、`409 probe_request_conflict`（编号已用于另一条转发）、`429 probe_busy`（该服务器已有 16 个请求在等待）、`400`（编号格式不对）。
 
-状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果不改变任何配置、revision 或网络代次，也不触发自动切换。
+状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果本身不改变任何配置、revision 或网络代次。只有配置了备用目标的转发才会依据它自动切换，见 1.6.7。
+
+### 1.6.7 转发备用目标与自动故障切换
+
+一条固定转发可以有一个备用目标。对应 workflow 是 `forward_failover`，全部接口需要管理员；GET 需要 `read` scope，其余需要 `write` scope。
+
+| 接口 | 用途 |
+|---|---|
+| `POST /api/v1/servers/{id}/forwards/preview`、`POST /api/v1/forwards/{id}/preview` | 请求体的 `failover` 字段配置、更换或移除备用目标；预览返回是否允许及原因 |
+| `POST /api/v1/servers/{id}/forwards`、`PUT /api/v1/forwards/{id}` | 按预览提交，返回 202 与 network operation |
+| `GET /api/v1/forwards/{id}` | `failover.backup_host`、`failover.backup_port`、`failover.active`；`config` 始终是主目标 |
+| `GET /api/v1/forwards/{id}/failover` | 故障切换状态，按转发编号稳定可读 |
+| `POST /api/v1/forwards/{id}/failover/switch` | 手动切换，返回 202 |
+| `POST /api/v1/forwards/{id}/failover/pause` | 暂停或恢复自动切换，返回最新状态 |
+
+配置：在转发的预览和提交请求中加入
+
+```json
+{"failover": {"backup_host": "203.0.113.20", "backup_port": 8443}}
+```
+
+更新时省略 `failover` 表示保持不变，`{"failover": {}}` 表示移除备用目标（转发回到主目标）。两个目标都必须是 IP 地址。预览在 `checks` 中增加四项，任一 `ready=false` 即不能提交：
+
+| `code` | 不通过的含义 |
+|---|---|
+| `failover_agent` | 该服务器的 agent 不支持备用目标探测，先升级 agent |
+| `failover_measurable` | 这条转发无法探测：仅 UDP、出口为隧道或代理、主目标是域名 |
+| `failover_backup_target` | 备用目标与主目标相同，或不满足主目标要满足的地址、本机授权、地址族限制 |
+| `failover_backup_engine` | 备用目标不能由主目标使用的转发引擎承载 |
+
+备用目标格式错误（域名、端口越界）直接返回 400。专线或中转管理的转发返回 `409 route_owned`。
+
+状态字段（`GET /api/v1/forwards/{id}/failover`）：
+
+| 字段 | 说明 |
+|---|---|
+| `configured` | 是否有备用目标；`false` 时 `message` 说明原因，`managed=true` 表示由专线或中转管理 |
+| `active`、`active_host`、`active_port` | 当前使用 `primary` 还是 `backup` 及其地址。这是已保存的配置，是否已在 VPS 生效看 `last_switch.operation_id` 对应的 operation |
+| `active_since`、`active_cause`、`active_reason` | 切到当前目标的时间、原因类别（`auto`、`manual`、`config`）和原因代码；从未切换时不出现 |
+| `targets[]` | 两个目标各自的 `role`、`host`、`port`、`active` 和 `reachability`（字段同 1.6.6） |
+| `last_switch`、`events[]` | 最近的切换记录（`events` 最多 64 条，新的在前）：`at`、`from`、`to`、`cause`、`reason`、`message`、`operation_id`、`revision`。记录保留 30 天 |
+| `switches_last_hour`、`suspended_by_cap` | 最近一小时的自动切换次数；达到上限时为 `true` |
+| `paused`、`paused_at`、`manual_hold` | 是否暂停自动切换；`manual_hold=true` 表示手动切到了备用目标，不会自动切回 |
+| `automatic` | 此刻的判断：`code`、`message`，被限制时的 `wanted`（本来要做的切换）和 `not_before`（最早可切换的时间），以及最近一次被常规检查拒绝的 `last_error`、`last_error_at` |
+| `agent_online` | agent 是否在线；离线时不自动切换 |
+| `limits` | 固定常量：`min_switch_interval_seconds=180`、`switch_back_dwell_seconds=300`、`max_switches_per_hour=4` |
+
+`automatic.code` 的取值：将要切换为 `active_unreachable`、`primary_recovered`；不切换为 `healthy`、`paused`、`disabled`、`agent_offline`、`active_unmeasured`、`standby_unreachable`、`standby_unconfirmed`、`standby_unmeasurable`、`manual_hold`、`primary_unconfirmed`、`dwell`、`min_interval`、`hourly_cap`。
+
+判定规则：
+
+- 切走：当前目标 `state=unreachable`（连续 3 次失败），且另一个目标不是 `degraded`、`unreachable`、`unsupported`。另一个目标为 `unknown`（尚未测出）时允许切走。
+- 切回：当前为 `backup`、没有 `manual_hold`，且主目标 `state=reachable` 已持续 5 分钟。
+- 两次切换至少间隔 3 分钟；每条转发每小时最多自动切换 4 次。手动切换不受这两项限制，也不计入次数，但会重新开始 3 分钟间隔。
+- agent 离线、结果超过 15 分钟或属于旧 revision 时目标为 `unknown`，不会据此切换。
+
+切换是异步的，也是一次普通的转发更新：
+
+1. 自动或手动切换都会让转发的 `revision` 加一，产生一条 `kind=forward_update` 的 network operation 和一条 `action=forward.switch` 的审计记录。自动切换的操作者为 `system`，`detail.switch` 含 `from`、`to`、`cause`、`automatic`、`reason`、`message`。
+2. 手动切换：`POST /api/v1/forwards/{id}/failover/switch`，正文 `{"target": "backup", "operation_id": "<32 位小写十六进制>"}`，`operation_id` 可省略。202 的响应含 `operation`，只表示已保存并入队。
+3. 按 `operation.id`（自动切换用 `last_switch.operation_id`）退避轮询 `GET /api/v1/network/operations/{op}`，`status=applied` 才表示 agent 已使用新目标。`apply_failed` 按普通转发的重试流程处理。
+4. 切换后两个目标的探测结果从新的 revision 重新开始，短时间内为 `unknown`。
+
+超时或断连后用同一 `operation_id` 重放手动切换会返回原来那次切换，不会切第二次；也可以直接读取状态。错误：`409 failover_already_active`（已在该目标）、`409 failover_not_configured`（没有备用目标）、`409 route_owned`、`409 network_conflict` 或 `409 network_impact_changed`（转发或其影响范围同时被修改，重新读取后再试）、`409 network_not_ready`（常规检查不通过，`message` 给出原因）、`400`（`target` 或编号格式不对）。暂停：`POST /api/v1/forwards/{id}/failover/pause`，正文 `{"paused": true}` 或 `{"paused": false}`，不改变 revision，重复提交结果相同。
+
+切换时 `GET /api/v1/events` 推送 `forward.failover`（`server_id`、`forward_id`、`from`、`to`、`cause`、`reason`、`operation_id`），事件不含目标地址，只作提示，结论以按编号读取的状态为准。自动切换另经已配置的 Telegram 通知发送一条消息。
+
+限制：备用目标只有一个；待命目标没有历史曲线和立即复测；每次切换消耗一个转发 revision（上限 4096）；判断只依据 TCP 握手，不代表业务可用。
 
 ## 1.7 本地验证与后续扩展
 

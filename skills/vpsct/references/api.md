@@ -295,6 +295,53 @@ GET /api/v1/transits/{op}/reachability
 
 可达的含义仅限于：转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手成功。仅 UDP 的转发、经 SOCKS5/SSH/WireGuard/SS-2022/代理节点出口的转发和 WireGuard 中转返回 `unsupported`，不要报告为可达。
 
+## 1.13 转发备用目标与故障切换
+
+给已有转发配置备用目标：先读取转发，再预览。`config` 原样带回（它是主目标），只增加 `failover`：
+
+```json
+{
+  "action": "update",
+  "name": "web",
+  "enabled": true,
+  "expected_revision": 3,
+  "config": {"listen_mode": "all", "listen_port": 24443, "network": "tcp", "target_host": "203.0.113.10", "target_port": 443, "source_mode": "all", "max_tcp_connections": 256},
+  "failover": {"backup_host": "203.0.113.20", "backup_port": 8443}
+}
+```
+
+提交到 `POST /api/v1/forwards/{id}/preview`。`ready=true` 后去掉 `action`，加上固定的 `operation_id` 和 `expected_impact`（预览的 `impact.token`），`PUT /api/v1/forwards/{id}`，返回 202；按 `operation_id` 轮询 `GET /api/v1/network/operations/{op}` 到 `status=applied`。新建转发时同样在 `POST /api/v1/servers/{id}/forwards/preview` 与 `POST /api/v1/servers/{id}/forwards` 的请求里加入 `failover`。
+
+预览不通过时看 `checks` 中这四项的 `message`：`failover_agent`（先升级该服务器的 agent）、`failover_measurable`（仅 UDP、隧道或代理出口、域名目标无法探测）、`failover_backup_target`、`failover_backup_engine`。备用目标必须是 IP；域名或端口越界返回 400。专线或中转管理的转发返回 `409 route_owned`。
+
+更新时省略 `failover` 保持不变；`"failover": {}` 移除备用目标并回到主目标。
+
+读取状态：
+
+```text
+GET /api/v1/forwards/{id}/failover
+```
+
+主要字段：`configured`、`active`（`primary` 或 `backup`）、`active_host`、`active_port`、`active_since`、`active_cause`（`auto`、`manual`、`config`）、`active_reason`、`targets[]`（每个目标的 `role`、`host`、`port`、`active`、`reachability`）、`last_switch`、`events[]`、`switches_last_hour`、`suspended_by_cap`、`paused`、`manual_hold`、`agent_online`、`automatic`（`code`、`message`、`wanted`、`not_before`、`last_error`）和 `limits`。
+
+手动切换（需要 write scope）：
+
+```json
+{"target": "backup", "operation_id": "0123456789abcdef0123456789abcdef"}
+```
+
+提交到 `POST /api/v1/forwards/{id}/failover/switch`，返回 202 与 `operation`。轮询 `GET /api/v1/network/operations/{op}` 到 `status=applied` 才算生效。超时后用同一 `operation_id` 重放，不会切第二次。`409 failover_already_active` 表示已在该目标，`409 failover_not_configured` 表示没有备用目标。
+
+暂停或恢复自动切换（需要 write scope）：
+
+```json
+{"paused": true}
+```
+
+提交到 `POST /api/v1/forwards/{id}/failover/pause`，返回最新状态；不改变目标和 revision。
+
+自动切换的规则固定：当前目标连续 3 次握手失败、另一个目标未被测为异常时切走；主目标持续可达 5 分钟后切回；两次切换间隔至少 3 分钟；每条转发每小时最多自动切换 4 次。自动切换同样产生 network operation（`last_switch.operation_id`）和 `action=forward.switch` 的审计记录。
+
 # 2. 部署与恢复
 
 ## 2.1 部署前识别

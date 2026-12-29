@@ -68,7 +68,16 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 只有 `state=reachable` 可以报告为可达，并说明它的含义是“转发所在服务器到目标 IP 和端口的 TCP 握手成功”，不代表协议、UDP 或客户端到入口可用。`unsupported`（仅 UDP、隧道或代理出口、WireGuard 中转）和 `unknown`（agent 过旧、离线、尚无结果、结果过期）要按 `message` 原样说明，不能说成可达或不通。
 - 线路不通时报告 `deciding_hop` 指向的那一段及其 `message`。连续 3 次失败才是 `unreachable`，`degraded` 表示尚未确认。
 - 立即复测用 `POST /api/v1/forwards/{id}/reachability/probe`，202 不是结果；按返回的 `id` 轮询 `GET /api/v1/forward-probes/{probe}` 到 `done` 或 `expired`。字段与错误码见 [请求示例](references/api.md#112-转发与线路连通性)。
-- 探测结果不改变配置，也不会自动切换；不要因为 `unreachable` 擅自修改转发、出口或线路。
+- 探测结果本身不改变配置；不要因为 `unreachable` 擅自修改转发、出口或线路。只有配置了备用目标的转发会由控制端自动切换，见下一节。
+
+## 转发备用目标与故障切换
+
+- 用户要“主备”“备用目标”“自动切换”时复用 `forward_failover` workflow：在转发的 preview/提交请求里加 `failover.backup_host`、`failover.backup_port`（都必须是 IP），`config` 仍填主目标。预览的 `failover_agent`、`failover_measurable`、`failover_backup_target`、`failover_backup_engine` 任一不通过就不能配置，把 `message` 原样告诉用户，不要改用域名、UDP 或隧道出口去绕过。
+- 状态用 `GET /api/v1/forwards/{id}/failover`：报告 `active`、`active_reason`、`active_since`、两个目标的 `reachability.state`、`last_switch`、`switches_last_hour`、`suspended_by_cap`、`paused`，以及 `automatic.message`（此刻为什么不切换）。`GET /api/v1/forwards/{id}` 的 `config` 是主目标，实际在用哪个看 `failover.active`。
+- 规则是固定的：当前目标连续 3 次握手失败且另一个目标未被测为异常时切走；在备用目标上、主目标持续可达 5 分钟后切回；两次切换至少间隔 3 分钟；每小时最多自动切换 4 次。不要向用户承诺可调的阈值或秒级切换。
+- 切换（自动或手动）是一次转发更新：revision 加一并产生 network operation。手动切换 `POST /api/v1/forwards/{id}/failover/switch` 返回 202，必须按 `operation.id` 轮询到 `status=applied` 才能说“已切换生效”；超时用同一 `operation_id` 重放。
+- 手动切换和暂停（`POST /api/v1/forwards/{id}/failover/pause`）是写操作，只在用户明确要求时执行。手动切到备用目标后不会自动切回，执行前告诉用户；需要恢复自动时切回主目标。
+- 修改带备用目标的转发前重新读取 revision：自动切换随时可能让 revision 变化，409 后重新读取并预览，不要强行覆盖。字段与示例见 [请求示例](references/api.md#113-转发备用目标与故障切换)。
 
 ## 产品语义
 
