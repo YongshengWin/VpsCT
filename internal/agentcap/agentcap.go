@@ -168,11 +168,14 @@ var (
 	NetworkBilling      = &Capability{Name: "network_billing", Label: "计费接口切换", Version: networkconfig.BillingVersion, Since: "0.1.5", Diagnostics: "network_billing_version", Executable: "network_billing"}
 	NetworkProxyInbound = &Capability{Name: "network_proxy_inbound", Label: "代理节点绑定中转出口", Version: 1, Since: "0.1.7", Diagnostics: "network_proxy_inbound_version"}
 	NetworkTransport    = &Capability{Name: "network_transport", Label: "本机中转授权", Version: 1, Since: "0.1.5", Diagnostics: "network_transport_version"}
+	// Observation only: an agent without it reports nothing and is never
+	// refused a desired state because of it.
+	ForwardProbe = &Capability{Name: "forward_probe", Label: "转发连通性探测", Version: 1, Since: "0.1.11", Diagnostics: "forward_probe_version"}
 )
 
 var registry = []*Capability{
 	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP,
-	ListenBinding, ForwardDNS, ForwardPrivate, ForwardTransport, NetworkBilling, NetworkProxyInbound, NetworkTransport,
+	ListenBinding, ForwardDNS, ForwardPrivate, ForwardTransport, NetworkBilling, NetworkProxyInbound, NetworkTransport, ForwardProbe,
 }
 
 // All returns every capability in registry order.
