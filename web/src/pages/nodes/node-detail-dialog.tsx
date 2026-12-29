@@ -7,6 +7,7 @@ import { RESOLVE_STRATEGY_LABELS } from "@/lib/types";
 import { copyText, fmtDate, PROTOCOL_LABELS, cn } from "@/lib/utils";
 import { Badge, Button, Confirm, Dialog, Select, Spinner, Pre, Tabs } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { SettingImpactConfirm, useSettingImpactGuard } from "@/components/setting-impact";
 import { TrafficIO } from "@/components/traffic-ways";
 import { TrafficBars } from "@/components/charts";
 import { NodeNetworkSummary } from "@/components/node-network";
@@ -33,6 +34,10 @@ function NodeResolveStrategy({ node }: { node: Node }) {
     },
     onError: (e) => toast.fromError(e),
   });
+  // 同一 sing-box 进程的其他节点或转发会随之重启时，先确认。
+  const guard = useSettingImpactGuard<string>(m.mutate);
+  const busy = m.isPending || guard.checking;
+  const choose = (value: string) => void guard.request(`/api/v1/nodes/${node.id}/resolve-strategy/preview`, { resolve_strategy: value }, value);
   // 一行内的状态说明：跟随时显示服务器当前值，其余只在需要提醒时出现。
   const hint = restricted
     ? own
@@ -51,13 +56,14 @@ function NodeResolveStrategy({ node }: { node: Node }) {
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="font-medium text-muted-foreground" title="只影响这个节点访问域名时用 IPv4 还是 IPv6，不改变入口和订阅；整台服务器的默认值在「编辑服务器」里设置。">域名解析</span>
       {/* 与同卡片「快捷换端口」一致的描边小按钮。 */}
-      <Select className="h-8 w-auto gap-1.5 rounded-full border-border bg-card px-3 py-0 text-xs font-medium text-foreground hover:bg-accent sm:h-8 sm:text-xs [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-foreground" aria-label="本节点域名解析" value={own} disabled={m.isPending || (restricted && !own)} onChange={(e) => m.mutate(e.target.value)}>
+      <Select className="h-8 w-auto gap-1.5 rounded-full border-border bg-card px-3 py-0 text-xs font-medium text-foreground hover:bg-accent sm:h-8 sm:text-xs [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-foreground" aria-label="本节点域名解析" value={own} disabled={busy || (restricted && !own)} onChange={(e) => choose(e.target.value)}>
         <option value="">跟随服务器</option>
         {(Object.keys(RESOLVE_STRATEGY_LABELS) as ResolveStrategy[]).map((v) => (
           <option key={v} value={v} disabled={v !== own && (restricted || (snell && (v === "prefer_ipv6" || v === "ipv6_only")))}>{RESOLVE_STRATEGY_LABELS[v]}</option>
         ))}
       </Select>
       {hint && <span className="text-muted-foreground">{hint}</span>}
+      <SettingImpactConfirm preview={guard.preview} subject={`修改节点「${node.name}」的域名解析`} onClose={guard.cancel} onConfirm={guard.confirm} />
     </div>
   );
 }
