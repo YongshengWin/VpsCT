@@ -40,6 +40,8 @@
 
 `resolve_strategy` 取 `prefer_ipv4`、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`，决定域名目标使用哪种地址；`ipv4_only` 等同 `ipv4_only=true`（两个字段始终一致，只需提交本字段），是覆盖全部节点的硬限制。`prefer_ipv6` 和 `ipv6_only` 需要支持该设置的 agent。单个受管部署节点可用 `PUT /api/v1/nodes/{id}/resolve-strategy` 提交 `{"resolve_strategy": "ipv6_only"}` 覆盖，空字符串表示继承，节点的 `effective_resolve_strategy` 为生效值。保存后读取服务器详情，以 `desired.in_sync=true` 判定已应用。
 
+保存前可预览影响：`POST /api/v1/servers/{id}/preview`（请求体同更新服务器）或 `POST /api/v1/nodes/{id}/resolve-strategy/preview`（请求体同节点覆盖），只读、read 范围可用，返回 `{"changed": bool, "impact": {...}}`。`impact.restart_scope=server_singbox` 表示共享的 sing-box 进程重新加载；`impact.nodes`、`impact.forwards` 按编号和名称列出受影响项，`effect=restart` 的会短暂中断，`other_restart_nodes`、`other_restart_forwards` 是除被修改节点外的数量。列表反映预览时刻的配置，保存时不需要提交预览结果。
+
 已有记录通过 `PUT /api/v1/servers/{id}` 更新，先读再保留全份配置；遗漏普通字段可能将其重置。不要将详情中的派生信息、agent token 或 metrics 作为更新 body。
 
 `POST /api/v1/servers/{id}/enroll-token` 无需 body，返回 15 分钟有效的 `token` 和 `install_command`。不要回显或持久化它们；生成安装命令不等于获准 SSH 到 VPS 执行。

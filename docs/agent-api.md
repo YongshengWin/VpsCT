@@ -315,6 +315,50 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果不改变任何配置、revision 或网络代次，也不触发自动切换。
 
+### 1.6.7 服务器与节点设置的影响预览
+
+同一台服务器上的全部 sing-box 节点和由 sing-box 承载的转发共用一个进程。会改变该进程配置的设置（服务器的 `resolve_strategy`、`ipv4_only`、`cert_mode`、`public_host`、`enabled`，节点的解析策略覆盖等）保存后会让它重新加载，其中的节点和转发短暂中断。`setting_impact_preview` 工作流在保存前给出范围：
+
+- 服务器：`POST /api/v1/servers/{id}/preview`，请求体与 `PUT /api/v1/servers/{id}` 相同。
+- 节点：`POST /api/v1/nodes/{id}/resolve-strategy/preview`，请求体与 `PUT /api/v1/nodes/{id}/resolve-strategy` 相同。
+
+两者只读，不保存、不发布，read 范围的 key 即可调用，仍要求管理员。响应：
+
+```json
+{
+  "changed": true,
+  "impact": {
+    "server_id": 1,
+    "server_enabled": true,
+    "runtime_change": true,
+    "restart_count": 4,
+    "other_restart_nodes": 2,
+    "other_restart_forwards": 1,
+    "restart_scope": "server_singbox",
+    "nodes": [{"node_id": 7, "name": "tokyo-ss", "protocol": "ss", "core": "singbox", "listen_port": 21001, "effect": "strategy", "restart_possible": true}],
+    "forwards": [{"forward_id": 3, "name": "relay", "listen_port": 25001, "effect": "restart", "restart_possible": true}]
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `changed` | 保存后 agent 收到的配置是否不同。为 false 时保存不会发布新版本 |
+| `impact.runtime_change` | 是否有进程或内核规则变化。名称等 agent 不使用的字段只让 `changed` 为 true |
+| `impact.restart_scope` | `server_singbox` 表示共享的 sing-box 进程重新加载；`kernel_forward` 表示只有内核转发规则变化；空表示只涉及独立运行的节点或没有重启 |
+| `impact.nodes`、`impact.forwards` | 受影响的节点和转发，含编号与名称。`effect` 为 `restart`（随进程重启，短暂中断）、`strategy`（被修改的节点本身）、`disable`（停止服务）、`resume`（恢复服务）或 `engine` |
+| `impact.restart_count` | 列表中会重启的总数，包含被修改的节点 |
+| `impact.other_restart_nodes`、`impact.other_restart_forwards` | 除被修改节点外，会随进程重启的节点数和转发数。两者均为 0 时不需要额外确认 |
+
+影响由控制端分别构建当前配置和保存后的配置，再按进程比较各内核实际使用的输入得出，不按修改了哪个字段推断：
+
+- Snell、Xray、mieru 节点各自独立运行，只有自身配置变化时才列出。例如 Snell 只能关闭 IPv6，服务器在两种“优先”取值之间切换不会重启它。
+- 内核（nftables）转发不属于 sing-box 进程，不随其重新加载而中断。
+- 已停用的服务器没有运行中的节点和转发，修改其设置不会中断任何连接。
+- sing-box 的权限组由 agent 本机决定，控制端按整个共享进程估计，`restart_possible` 表示可能重启。
+
+列表依据预览时刻已保存的配置计算，不代表实时运行状态；预览与保存之间节点或转发有增减时范围会变化，需要时重新预览。保存接口不变，不需要也不接受预览结果，未预览直接保存的行为与之前一致。预览返回与保存相同的字段校验和 agent 能力错误；服务器 IPv6 地址可达性、NAT 公网地址等只在保存时检查。
+
 ## 1.7 本地验证与后续扩展
 
 新增功能的 agent 友好要求已写入 `AGENTS.md`：业务 API、权限、请求合约、状态/完成判定、恢复方式与 Skill 示例同步交付；关键新写流程需测试无 Cookie 的 Bearer 调用。
