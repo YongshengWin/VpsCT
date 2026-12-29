@@ -35,6 +35,8 @@ func networkOperationError(err error) error {
 		return httpx.BadRequest(err.Error())
 	case errors.Is(err, store.ErrForwardRequest):
 		return httpx.BadRequest(err.Error())
+	case errors.Is(err, store.ErrForwardEngine):
+		return httpx.E(409, "forward_engine_unavailable", err.Error())
 	case errors.Is(err, store.ErrListenPortConflict):
 		return httpx.E(409, "listen_port_conflict", err.Error())
 	case errors.Is(err, store.ErrForwardCapacity), errors.Is(err, store.ErrForwardRetired):

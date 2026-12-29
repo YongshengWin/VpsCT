@@ -55,6 +55,12 @@ func ValidateNetworkDiagnostics(d Diagnostics) error {
 		return errors.New("代理入口出口能力版本无效")
 	}
 
+	if d.ForwardNftablesVersion < 0 || d.ForwardNftablesVersion > 64 {
+		return errors.New("nftables 转发能力版本无效")
+	}
+	if k := d.ForwardKernel; k != nil && (len(k.Interface) > 15 || len(k.Reason) > 512 || (k.Ready && (k.Interface == "" || k.Reason != ""))) {
+		return errors.New("内核转发就绪诊断无效")
+	}
 	if d.ForwardUDPVersion < 0 || d.ForwardUDPVersion > 64 {
 		return errors.New("UDP 会话管理能力版本无效")
 	}

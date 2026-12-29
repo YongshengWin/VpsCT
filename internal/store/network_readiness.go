@@ -29,31 +29,34 @@ type NetworkReadinessCheck struct {
 // Readiness describes admission from the controller's current observation. It
 // never replaces the agent's fresh local checks, guard leases or apply receipt.
 type NetworkReadiness struct {
-	Network                 *networkconfig.Node     `json:"network,omitempty"`
-	UnavailablePort         *UnavailablePort        `json:"unavailable_port,omitempty"`
-	ResolvedListenPort      int                     `json:"resolved_listen_port,omitempty"`
-	IPv6IngressVersion      int                     `json:"ipv6_ingress_version,omitempty"`
-	ProxyInboundVersion     int                     `json:"proxy_inbound_version,omitempty"`
-	ForwardUDPVersion       int                     `json:"forward_udp_version,omitempty"`
-	Impact                  *NetworkImpact          `json:"impact,omitempty"`
-	ServerID                int64                   `json:"server_id"`
-	Architecture            string                  `json:"architecture"`
-	Ready                   bool                    `json:"ready"`
-	BindingVersion          int                     `json:"binding_version"`
-	SSHVersion              int                     `json:"ssh_version,omitempty"`
-	WireGuardVersion        int                     `json:"wireguard_version,omitempty"`
-	EgressVersion           int                     `json:"egress_version,omitempty"`
-	ForwardDNSVersion       int                     `json:"forward_dns_version,omitempty"`
-	ForwardPrivateVersion   int                     `json:"forward_private_version,omitempty"`
-	ForwardTransportVersion int                     `json:"forward_transport_version,omitempty"`
-	ForwardVersion          int                     `json:"forward_version,omitempty"`
-	TransportVersion        int                     `json:"transport_version,omitempty"`
-	PinnedCoreVersion       string                  `json:"pinned_core_version"`
-	InstalledCoreVersion    string                  `json:"installed_core_version"`
-	SupportedProtocols      []string                `json:"supported_protocols"`
-	InventoryReceivedAt     *time.Time              `json:"inventory_received_at"`
-	RequiresLocalValidation bool                    `json:"requires_local_validation"`
-	Checks                  []NetworkReadinessCheck `json:"checks"`
+	Network                 *networkconfig.Node             `json:"network,omitempty"`
+	UnavailablePort         *UnavailablePort                `json:"unavailable_port,omitempty"`
+	ResolvedListenPort      int                             `json:"resolved_listen_port,omitempty"`
+	IPv6IngressVersion      int                             `json:"ipv6_ingress_version,omitempty"`
+	ProxyInboundVersion     int                             `json:"proxy_inbound_version,omitempty"`
+	ForwardUDPVersion       int                             `json:"forward_udp_version,omitempty"`
+	ForwardNftablesVersion  int                             `json:"forward_nftables_version,omitempty"`
+	ForwardKernel           *agentproto.ForwardKernelStatus `json:"forward_kernel,omitempty"`
+	Engine                  *ForwardEngineChoice            `json:"engine,omitempty"`
+	Impact                  *NetworkImpact                  `json:"impact,omitempty"`
+	ServerID                int64                           `json:"server_id"`
+	Architecture            string                          `json:"architecture"`
+	Ready                   bool                            `json:"ready"`
+	BindingVersion          int                             `json:"binding_version"`
+	SSHVersion              int                             `json:"ssh_version,omitempty"`
+	WireGuardVersion        int                             `json:"wireguard_version,omitempty"`
+	EgressVersion           int                             `json:"egress_version,omitempty"`
+	ForwardDNSVersion       int                             `json:"forward_dns_version,omitempty"`
+	ForwardPrivateVersion   int                             `json:"forward_private_version,omitempty"`
+	ForwardTransportVersion int                             `json:"forward_transport_version,omitempty"`
+	ForwardVersion          int                             `json:"forward_version,omitempty"`
+	TransportVersion        int                             `json:"transport_version,omitempty"`
+	PinnedCoreVersion       string                          `json:"pinned_core_version"`
+	InstalledCoreVersion    string                          `json:"installed_core_version"`
+	SupportedProtocols      []string                        `json:"supported_protocols"`
+	InventoryReceivedAt     *time.Time                      `json:"inventory_received_at"`
+	RequiresLocalValidation bool                            `json:"requires_local_validation"`
+	Checks                  []NetworkReadinessCheck         `json:"checks"`
 }
 
 func (r *NetworkReadiness) check(code string, ready bool, message string) {
@@ -68,6 +71,7 @@ type networkReadinessState struct {
 	inventory         *agentproto.NetworkSnapshot
 	grants            []networkconfig.TransportGrant
 	forwardGrants     []networkconfig.ForwardGrant
+	forwardKernel     *agentproto.ForwardKernelStatus
 }
 
 // Only a new listener can bootstrap sing-box. Keep the default admission for
@@ -132,6 +136,8 @@ func (s *Store) networkReadinessForCore(ctx context.Context, q querier, serverID
 		v.ForwardPrivateVersion = diag.ForwardPrivateVersion
 		v.ForwardTransportVersion = diag.ForwardTransportVersion
 		v.ForwardUDPVersion = diag.ForwardUDPVersion
+		v.ForwardNftablesVersion = diag.ForwardNftablesVersion
+		v.ForwardKernel, state.forwardKernel = diag.ForwardKernel, diag.ForwardKernel
 		state.forwardGrants = diag.ForwardGrants
 		v.TransportVersion = diag.NetworkTransportVersion
 		state.grants = diag.TransportGrants

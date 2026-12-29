@@ -60,11 +60,18 @@ func agentForwardRequestSchema(preview, create, remove bool) map[string]any {
 		props["name"] = map[string]any{"type": "string", "minLength": 1, "description": "去除首尾空白后最多 128 字节。"}
 		props["enabled"] = map[string]any{"type": "boolean"}
 		props["config"] = agentForwardConfigSchema(preview && create)
+		engine := "转发引擎。auto 仅在目标为公网 IPv4 字面量、监听全部地址、出口为本机默认路由或同一接口的直连出口，且 agent 上报内核转发就绪时选择 nftables，其余情况选择 sing-box；显式选择 nftables 而无法承载时预览的 forward_engine 检查不通过并给出原因。预览返回 engine.requested、engine.effective、engine.reason 与 engine.differences。"
+		if create {
+			engine += "省略时为 auto。"
+		} else {
+			engine += "省略时保持该转发已保存的引擎；已有转发不会自动迁移。"
+		}
+		props["engine"] = map[string]any{"enum": []string{networkconfig.ForwardEngineAuto, networkconfig.ForwardEngineSingBox, networkconfig.ForwardEngineNftables}, "description": engine}
 		fields := []string{"name", "enabled", "config"}
 		if preview && !create {
 			shape["if"] = map[string]any{"properties": map[string]any{"action": map[string]any{"const": "update"}}}
 			shape["then"] = map[string]any{"required": fields}
-			shape["else"] = map[string]any{"properties": map[string]any{"name": false, "enabled": false, "config": false}}
+			shape["else"] = map[string]any{"properties": map[string]any{"name": false, "enabled": false, "config": false, "engine": false}}
 		} else {
 			required = append(required, fields...)
 		}

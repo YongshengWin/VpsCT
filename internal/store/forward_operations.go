@@ -24,6 +24,22 @@ type PortForwardRequest struct {
 	Name             string                 `json:"name"`
 	Enabled          bool                   `json:"enabled"`
 	Config           *networkconfig.Forward `json:"config,omitempty"`
+	// Engine is auto, singbox or nftables. Omitted, a new forward uses auto
+	// and an existing one keeps the engine it was saved with.
+	Engine string `json:"engine,omitempty"`
+}
+
+// requestedEngine is the engine a request asks for on top of what is stored.
+func (in PortForwardRequest) requestedEngine(stored string) string {
+	switch {
+	case in.Engine != "":
+		return in.Engine
+	case in.Action == "create":
+		return networkconfig.ForwardEngineAuto
+	case stored != "":
+		return stored
+	}
+	return networkconfig.ForwardEngineSingBox
 }
 
 func (in *PortForwardRequest) normalize() (string, error) {
@@ -44,6 +60,9 @@ func (in *PortForwardRequest) normalize() (string, error) {
 		}
 	default:
 		return "", errors.New("转发操作类型无效")
+	}
+	if in.Engine != "" && (in.Action == "delete" || !networkconfig.ValidForwardEngine(in.Engine)) {
+		return "", errors.New("转发引擎须为 auto、singbox 或 nftables，删除请求不能携带引擎")
 	}
 	if in.Action == "delete" {
 		if in.Config != nil || in.Name != "" || in.Enabled {
@@ -147,9 +166,10 @@ func (s *Store) requestPortForward(ctx context.Context, in PortForwardRequest, a
 		switch in.Action {
 		case "create":
 			f.Config = *in.Config
+			f.Engine = in.requestedEngine("")
 			f, err = s.createPortForward(ctx, tx, f)
 		case "update":
-			f, err = s.updatePortForward(ctx, tx, f.ID, in.ExpectedRevision, in.Name, in.Enabled, *in.Config)
+			f, err = s.updatePortForwardEngine(ctx, tx, f.ID, in.ExpectedRevision, in.Name, in.Enabled, *in.Config, in.requestedEngine(f.Engine))
 		case "delete":
 			f, err = s.retirePortForward(ctx, tx, f.ID, in.ExpectedRevision)
 		}

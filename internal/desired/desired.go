@@ -140,6 +140,9 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		for i := range ds.Forwards {
 			ds.Forwards[i].Blocked = true
+			if ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables {
+				ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			}
 		}
 		if len(ds.Forwards) > 0 {
 			ds.NetworkForwardVersion = agentproto.NetworkForwardVersion
@@ -356,6 +359,16 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 	}
 	// Close incompatible historical UDP listeners while retaining their meters.
 	for i := range ds.Forwards {
+		// A forward the kernel carries needs neither sing-box nor its UDP
+		// session manager; its session budget still applies.
+		kernel := ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables
+		if kernel {
+			ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			if ds.Forwards[i].Config.MaxUDPSessions > agentbudget.ForwardUDPPerListener {
+				ds.Forwards[i].Blocked = true
+			}
+			continue
+		}
 		if ds.Forwards[i].Config.Network != "tcp" && (!corecompat.UDPForward(versions["sing-box"].Version) || ds.Forwards[i].Config.MaxUDPSessions > agentbudget.ForwardUDPPerListener) {
 			ds.Forwards[i].Blocked = true
 		}

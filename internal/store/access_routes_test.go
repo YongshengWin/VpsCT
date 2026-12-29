@@ -614,7 +614,10 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
  ALTER TABLE servers ADD COLUMN tx_compensation INTEGER NOT NULL DEFAULT 0;
  ALTER TABLE servers ADD COLUMN tx_compensation_revision INTEGER NOT NULL DEFAULT 0;
  ALTER TABLE servers ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT 'prefer_ipv4';
- ALTER TABLE nodes ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT ''`); err != nil {
+ ALTER TABLE nodes ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT '';
+ ALTER TABLE port_forwards ADD COLUMN engine TEXT NOT NULL DEFAULT 'singbox';
+ ALTER TABLE port_forwards ADD COLUMN effective_engine TEXT NOT NULL DEFAULT 'singbox';
+ ALTER TABLE port_forwards ADD COLUMN engine_reason TEXT NOT NULL DEFAULT ''`); err != nil {
 		t.Fatal(err)
 	}
 	before := createTestRoute(t, s, accessRouteFixture(t, s))
@@ -627,7 +630,10 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
  ALTER TABLE servers DROP COLUMN tx_compensation;
  ALTER TABLE servers DROP COLUMN tx_compensation_revision;
  ALTER TABLE servers DROP COLUMN resolve_strategy;
- ALTER TABLE nodes DROP COLUMN resolve_strategy`); err != nil {
+ ALTER TABLE nodes DROP COLUMN resolve_strategy;
+ ALTER TABLE port_forwards DROP COLUMN engine;
+ ALTER TABLE port_forwards DROP COLUMN effective_engine;
+ ALTER TABLE port_forwards DROP COLUMN engine_reason`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

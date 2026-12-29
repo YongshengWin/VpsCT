@@ -34,6 +34,11 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 		}
 		for _, f := range forwards {
 			spec := agentproto.ForwardSpec{ForwardID: f.ID, Revision: f.Revision, Config: f.Config, Blocked: !f.Enabled || f.Retired, Retired: f.Retired}
+			if kernelForward(f) {
+				// Named for a blocked or retired forward too: its cleanup
+				// belongs to an agent which has the engine.
+				spec.Engine = networkconfig.ForwardEngineNftables
+			}
 			if f.Config.EgressProfileID != 0 {
 				var raw, kind string
 				var enabled bool

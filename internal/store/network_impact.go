@@ -223,7 +223,7 @@ func (s *Store) egressNetworkImpact(ctx context.Context, q querier, p domain.Egr
 						f.Effect = "resume"
 					}
 				}
-			} else if v.RuntimeChange && !f.Retired {
+			} else if v.RuntimeChange && !f.Retired && f.Engine != networkconfig.ForwardEngineNftables {
 				f.Effect = "restart"
 			} else {
 				continue

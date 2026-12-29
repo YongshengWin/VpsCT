@@ -814,4 +814,12 @@ END;`,
  WHEN NEW.source='deployed' AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN
  UPDATE server_network_generations SET generation=generation+1 WHERE server_id=NEW.server_id;
  END;`,
+	// v57: forward engine. engine is what the operator asked for, and
+	// effective_engine what carries the forward. Existing forwards stay on
+	// sing-box; nothing moves to the kernel without a reviewed edit.
+	// forward_generation_update has no column list, so both already advance
+	// the network generation.
+	`ALTER TABLE port_forwards ADD COLUMN engine TEXT NOT NULL DEFAULT 'singbox' CHECK(engine IN ('auto','singbox','nftables'));
+ ALTER TABLE port_forwards ADD COLUMN effective_engine TEXT NOT NULL DEFAULT 'singbox' CHECK(effective_engine IN ('singbox','nftables'));
+ ALTER TABLE port_forwards ADD COLUMN engine_reason TEXT NOT NULL DEFAULT '' CHECK(length(engine_reason)<=1024);`,
 }
