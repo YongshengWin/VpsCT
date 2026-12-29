@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/safehttp"
@@ -24,6 +25,9 @@ type MeterIdentity struct {
 
 type State struct {
 	ForwardUDPVersion       int                              `json:"forward_udp_version,omitempty"`
+	ForwardNftablesVersion  int                              `json:"forward_nftables_version,omitempty"`
+	KernelForward           *kernelForwardState              `json:"kernel_forward,omitempty"`
+	ForwardEngines          map[int64]string                 `json:"forward_engines,omitempty"`
 	OpenRCMieruVersion      int                              `json:"openrc_mieru_version,omitempty"`
 	OpenRCVersion           int                              `json:"openrc_version,omitempty"`
 	NATVersion              int                              `json:"nat_version,omitempty"`
@@ -136,6 +140,9 @@ func LoadState(dir string) (*State, error) {
 		if version < 0 || version > 1 {
 			return nil, errors.New("unsupported persisted network feature version")
 		}
+	}
+	if s.ForwardNftablesVersion < 0 || s.ForwardNftablesVersion > networkconfig.ForwardNftablesVersion {
+		return nil, errors.New(agentcap.ForwardNftables.Hints.Persisted)
 	}
 	if s.ForwardUDPVersion < 0 || s.ForwardUDPVersion > networkconfig.ForwardUDPVersion {
 		return nil, errors.New("unsupported persisted UDP feature version")

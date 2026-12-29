@@ -76,6 +76,8 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 			}
 		}
 	}
+	// A deletion keeps the engine the forward has.
+	choice := ForwardEngineChoice{Requested: f.Engine, Effective: f.EffectiveEngine, Reason: f.EngineReason}
 	forwardChecked := false
 	for _, c := range v.Checks {
 		forwardChecked = forwardChecked || c.Code == "forward_protocol"
@@ -88,22 +90,41 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 		candidate := f
 		candidate.Config = *in.Config
 		candidate.Enabled = in.Enabled
+		if err = checkForwardEgress(ctx, q, candidate); err != nil {
+			return *v, fmt.Errorf("%w: %s", ErrForwardRequest, err)
+		}
+		// The engine is resolved first: the checks below depend on it.
+		egress, engineDirect, err := s.forwardEgressKind(ctx, q, candidate)
+		if err != nil {
+			return *v, err
+		}
+		choice = chooseForwardEngine(candidate, in.requestedEngine(f.Engine), egress, engineDirect, state)
+		v.Engine = &choice
+		kernel := choice.Effective == networkconfig.ForwardEngineNftables
+		if in.Enabled {
+			message := "所选引擎可以承载该转发"
+			if choice.Unavailable != "" {
+				message = "nftables 引擎无法承载该转发：" + choice.Unavailable + "；可改用自动或 sing-box 引擎"
+			}
+			v.check("forward_engine", choice.Unavailable == "", message)
+		}
 		natErr := s.validateNATForward(ctx, q, candidate)
 		v.check("nat_coverage", natErr == nil, "监听公网端口须由已确认的 NAT 映射提供完整传输")
 		if in.Enabled && candidate.Config.Network != "tcp" {
 			budgetErr := checkForwardUDPBudget(ctx, q, candidate)
 			v.check("forward_udp_listener_budget", candidate.Config.MaxUDPSessions <= agentbudget.ForwardUDPPerListener, "官方内核每条 UDP 转发最多 1024 会话，请减少后再启用")
 			v.check("forward_udp_budget", budgetErr == nil, "该服务器 UDP 转发总会话预算不能超过 8192")
-			v.check("forward_udp_agent", v.ForwardUDPVersion == networkconfig.ForwardUDPVersion, "UDP 转发需要支持会话回收的新 agent，请先升级")
-			var pinned string
-			err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, domain.SettingSingBoxVersion).Scan(s.scanSecret("settings.value", &pinned))
-			if err != nil && !isNoRows(err) {
-				return *v, err
+			// Session reaping and the core version belong to sing-box; the
+			// kernel engine reclaims idle sessions by conntrack timeout.
+			if !kernel {
+				v.check("forward_udp_agent", v.ForwardUDPVersion == networkconfig.ForwardUDPVersion, "UDP 转发需要支持会话回收的新 agent，请先升级")
+				var pinned string
+				err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, domain.SettingSingBoxVersion).Scan(s.scanSecret("settings.value", &pinned))
+				if err != nil && !isNoRows(err) {
+					return *v, err
+				}
+				v.check("forward_udp_core", corecompat.UDPForward(pinned), corecompat.UDPForwardUnavailable)
 			}
-			v.check("forward_udp_core", corecompat.UDPForward(pinned), corecompat.UDPForwardUnavailable)
-		}
-		if err = checkForwardEgress(ctx, q, candidate); err != nil {
-			return *v, fmt.Errorf("%w: %s", ErrForwardRequest, err)
 		}
 		var direct *networkconfig.Direct
 		var transport *networkconfig.SOCKS5
@@ -235,29 +256,55 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 		}
 		v.check("listen_port", conflicts == 0, ErrListenPortConflict.Error())
 	}
-	impact := NetworkImpact{ServerID: f.ServerID, ServerEnabled: state.server.Enabled, RuntimeChange: true, ReferenceCount: 1, RestartScope: "server_singbox", Nodes: []NetworkImpactNode{}}
-	nodes, err := s.impactNodes(ctx, q, state.server)
-	if err != nil {
-		return *v, err
-	}
-	for _, n := range nodes {
-		if n.Core != domain.CoreSingBox || n.Revoked {
-			continue
-		}
-		n.Effect, n.RestartPossible = "restart", true
-		impact.Nodes = append(impact.Nodes, n)
-		impact.RestartCount++
-	}
+	// The shared sing-box process is reloaded only when the forward is, was
+	// or becomes one of its inbounds. A forward that stays in the kernel
+	// changes kernel rules alone and restarts nothing.
+	kernelBefore := f.ID != 0 && f.EffectiveEngine == networkconfig.ForwardEngineNftables
+	kernelAfter := choice.Effective == networkconfig.ForwardEngineNftables
+	shared := !(kernelAfter && (kernelBefore || f.ID == 0))
+	impact := NetworkImpact{ServerID: f.ServerID, ServerEnabled: state.server.Enabled, RuntimeChange: true, ReferenceCount: 1, RestartScope: "kernel_forward", Nodes: []NetworkImpactNode{}}
 	forwards, err := s.impactForwards(ctx, q, f.ServerID)
 	if err != nil {
 		return *v, err
 	}
-	addForwardRestarts(&impact, forwards)
+	if shared {
+		impact.RestartScope = "server_singbox"
+		nodes, err := s.impactNodes(ctx, q, state.server)
+		if err != nil {
+			return *v, err
+		}
+		for _, n := range nodes {
+			if n.Core != domain.CoreSingBox || n.Revoked {
+				continue
+			}
+			n.Effect, n.RestartPossible = "restart", true
+			impact.Nodes = append(impact.Nodes, n)
+			impact.RestartCount++
+		}
+		addForwardRestarts(&impact, forwards)
+	}
+	effect := "binding"
+	switch {
+	case in.Action == "delete" || !in.Enabled:
+		effect = "disable"
+	case f.ID != 0 && kernelBefore != kernelAfter:
+		// Make-new, confirm, then remove-old on the agent.
+		effect = "engine"
+	}
+	listed := false
 	for i := range impact.Forwards {
 		if impact.Forwards[i].ForwardID == f.ID {
-			impact.Forwards[i].Effect = "binding"
-			if in.Action == "delete" || !in.Enabled {
-				impact.Forwards[i].Effect = "disable"
+			impact.Forwards[i].Effect, listed = effect, true
+		}
+	}
+	if !listed && f.ID != 0 {
+		// The forward itself, when a reload of the shared process alone
+		// would not have listed it.
+		for _, item := range forwards {
+			if item.ForwardID == f.ID && !item.Retired {
+				item.Effect, item.RestartPossible = effect, true
+				impact.Forwards = append(impact.Forwards, item)
+				impact.RestartCount++
 			}
 		}
 	}

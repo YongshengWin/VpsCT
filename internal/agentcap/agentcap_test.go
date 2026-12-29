@@ -42,6 +42,7 @@ func TestDeclarationsKeepWireContract(t *testing.T) {
 		"network_ssh":           {1, "X-Ctlvps-Network-SSH-Version", "network_ssh_version", "network_ssh_version", "network_ssh", "agent_upgrade_required", true, false, false, false},
 		"network_forward":       {1, "X-Ctlvps-Network-Forward-Version", "network_forward_version", "network_forward_version", "network_forward", "agent_upgrade_required", true, false, false, false},
 		"forward_udp":           {2, "X-Ctlvps-Forward-UDP-Version", "forward_udp_version", "forward_udp_version", "", "agent_upgrade_required", false, false, false, false},
+		"forward_nftables":      {1, "X-Ctlvps-Forward-Nftables-Version", "forward_nftables_version", "forward_nftables_version", "forward_nftables", "agent_upgrade_required", false, false, false, false},
 		"listen_binding":        {1, "", "listen_binding_version", "listen_binding_version", "listen_binding", "", false, false, false, false},
 		"forward_dns":           {1, "", "forward_dns_version", "forward_dns_version", "forward_dns", "", false, false, false, false},
 		"forward_private":       {1, "", "forward_private_version", "forward_private_version", "forward_private", "", false, false, false, false},
@@ -80,7 +81,7 @@ func TestDeclarationsKeepWireContract(t *testing.T) {
 	for _, c := range agentcap.Gated() {
 		gated = append(gated, c.Name)
 	}
-	if strings.Join(gated, " ") != "tls_transport xray mita network_binding resolve_strategy ipv6_ingress network_ingress network_egress network_wireguard network_ssh network_forward forward_udp" {
+	if strings.Join(gated, " ") != "tls_transport xray mita network_binding resolve_strategy ipv6_ingress network_ingress network_egress network_wireguard network_ssh network_forward forward_udp forward_nftables" {
 		t.Fatal("gate order changed:", gated)
 	}
 	// Versions other packages spell with their own constants.
@@ -138,6 +139,7 @@ func TestRequestHeadersByRouteAndPlatform(t *testing.T) {
 		"X-Ctlvps-Tls-Transport-Version": "1", "X-Ctlvps-Xray-Version": "1", "X-Ctlvps-Mita-Version": "1", "X-Ctlvps-Network-Binding-Version": "1",
 		"X-Ctlvps-Resolve-Strategy-Version": "1", "X-Ctlvps-Ipv6-Ingress-Version": "1", "X-Ctlvps-Network-Ingress-Version": "1", "X-Ctlvps-Network-Egress-Version": "1",
 		"X-Ctlvps-Network-Wireguard-Version": "1", "X-Ctlvps-Network-Ssh-Version": "1", "X-Ctlvps-Network-Forward-Version": "1", "X-Ctlvps-Forward-Udp-Version": "2",
+		"X-Ctlvps-Forward-Nftables-Version": "1",
 	}
 	without := func(names ...string) map[string]string {
 		out := map[string]string{}
@@ -191,9 +193,9 @@ func TestDiagnosticsByPlatform(t *testing.T) {
 		platform agentcap.Platform
 		want     string
 	}{
-		{linuxAMD64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"xray_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
-		{alpineAMD4, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
-		{linuxARM64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{linuxAMD64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"forward_nftables_version":1,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"xray_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{alpineAMD4, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"forward_nftables_version":1,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{linuxARM64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"forward_nftables_version":1,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
 		{darwin, `{`},
 	} {
 		got := versions(tc.platform)
@@ -231,8 +233,8 @@ func TestRequiredFromDesiredStateAndFloors(t *testing.T) {
 	}{
 		{"empty", &agentproto.DesiredState{}, nil, ""},
 		{"nothing at all", nil, nil, ""},
-		{"declared", &agentproto.DesiredState{TLSTransportVersion: 1, XrayVersion: 1, MitaVersion: 1, NetworkBindingVersion: 1, IPv6IngressVersion: 1, NetworkIngressVersion: 1, NetworkEgressVersion: 1, NetworkWireGuardVersion: 1, NetworkSSHVersion: 1, NetworkForwardVersion: 1, ForwardUDPVersion: 2, ResolveStrategy: "ipv6_only"}, nil,
-			"tls_transport=1 xray=1 mita=1 network_binding=1 resolve_strategy=1 ipv6_ingress=1 network_ingress=1 network_egress=1 network_wireguard=1 network_ssh=1 network_forward=1 forward_udp=2"},
+		{"declared", &agentproto.DesiredState{TLSTransportVersion: 1, XrayVersion: 1, MitaVersion: 1, NetworkBindingVersion: 1, IPv6IngressVersion: 1, NetworkIngressVersion: 1, NetworkEgressVersion: 1, NetworkWireGuardVersion: 1, NetworkSSHVersion: 1, NetworkForwardVersion: 1, ForwardUDPVersion: 2, ForwardNftablesVersion: 1, ResolveStrategy: "ipv6_only"}, nil,
+			"tls_transport=1 xray=1 mita=1 network_binding=1 resolve_strategy=1 ipv6_ingress=1 network_ingress=1 network_egress=1 network_wireguard=1 network_ssh=1 network_forward=1 forward_udp=2 forward_nftables=1"},
 		{"bound node", network(agentproto.NodeNetworkSpec{}), nil, "network_binding=1"},
 		{"socks node", network(agentproto.NodeNetworkSpec{SOCKS5: &agentproto.SOCKS5Egress{}}), nil, "network_binding=1 network_egress=1"},
 		{"wireguard node", network(agentproto.NodeNetworkSpec{WireGuard: &agentproto.WireGuardEgress{}}), nil, "network_binding=1 network_egress=1 network_wireguard=1"},
@@ -241,12 +243,13 @@ func TestRequiredFromDesiredStateAndFloors(t *testing.T) {
 		{"forward", &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{{ForwardID: 1}}}, nil, "network_binding=1 network_forward=1"},
 		{"forward declared", &agentproto.DesiredState{NetworkForwardVersion: 1}, nil, "network_binding=1 network_forward=1"},
 		{"old udp declaration", &agentproto.DesiredState{ForwardUDPVersion: 1}, nil, "forward_udp=2"},
+		{"kernel forward", &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{{ForwardID: 1, Engine: "nftables"}}}, nil, "network_binding=1 network_forward=1 forward_nftables=1"},
 		{"node strategy", &agentproto.DesiredState{Nodes: []agentproto.NodeSpec{{ResolveStrategy: "prefer_ipv6"}}}, nil, "resolve_strategy=1"},
 		{"floors", nil, map[string]int{"tls_transport": 1, "xray": 1, "mita": 1, "network_binding": 1, "network_egress": 1, "network_wireguard": 1, "network_ssh": 1},
 			"tls_transport=1 xray=1 mita=1 network_binding=1 network_egress=1 network_wireguard=1 network_ssh=1"},
 		{"forward floor implies binding", &agentproto.DesiredState{}, map[string]int{"network_forward": 1}, "network_binding=1 network_forward=1"},
 		// Only capabilities declared with a controller floor honour one.
-		{"no floor kept", &agentproto.DesiredState{}, map[string]int{"resolve_strategy": 1, "ipv6_ingress": 1, "network_ingress": 1, "forward_udp": 2, "listen_binding": 1, "unknown": 1}, ""},
+		{"no floor kept", &agentproto.DesiredState{}, map[string]int{"resolve_strategy": 1, "ipv6_ingress": 1, "network_ingress": 1, "forward_udp": 2, "forward_nftables": 1, "listen_binding": 1, "unknown": 1}, ""},
 		{"negative declaration", &agentproto.DesiredState{NetworkBindingVersion: -1, IPv6IngressVersion: -1}, nil, ""},
 	} {
 		var d agentcap.Desired
@@ -262,7 +265,7 @@ func TestRequiredFromDesiredStateAndFloors(t *testing.T) {
 		}
 	}
 	// Every gated capability is known to the desired-state predicate.
-	all := agentcap.Required(&agentproto.DesiredState{TLSTransportVersion: 1, XrayVersion: 1, MitaVersion: 1, NetworkBindingVersion: 1, IPv6IngressVersion: 1, NetworkIngressVersion: 1, NetworkEgressVersion: 1, NetworkWireGuardVersion: 1, NetworkSSHVersion: 1, NetworkForwardVersion: 1, ForwardUDPVersion: 2, ResolveStrategy: "ipv6_only"}, nil)
+	all := agentcap.Required(&agentproto.DesiredState{TLSTransportVersion: 1, XrayVersion: 1, MitaVersion: 1, NetworkBindingVersion: 1, IPv6IngressVersion: 1, NetworkIngressVersion: 1, NetworkEgressVersion: 1, NetworkWireGuardVersion: 1, NetworkSSHVersion: 1, NetworkForwardVersion: 1, ForwardUDPVersion: 2, ForwardNftablesVersion: 1, ResolveStrategy: "ipv6_only"}, nil)
 	for _, c := range agentcap.Gated() {
 		if all.Version(c) != c.Version {
 			t.Fatal("desired state cannot require", c.Name)
@@ -271,7 +274,7 @@ func TestRequiredFromDesiredStateAndFloors(t *testing.T) {
 }
 
 func TestLackingBySourceOfAgentDescription(t *testing.T) {
-	required := agentcap.Required(&agentproto.DesiredState{XrayVersion: 1, NetworkBindingVersion: 1, NetworkIngressVersion: 1, ResolveStrategy: "prefer_ipv6", ForwardUDPVersion: 2, NetworkForwardVersion: 1}, nil)
+	required := agentcap.Required(&agentproto.DesiredState{XrayVersion: 1, NetworkBindingVersion: 1, NetworkIngressVersion: 1, ResolveStrategy: "prefer_ipv6", ForwardUDPVersion: 2, ForwardNftablesVersion: 1, NetworkForwardVersion: 1}, nil)
 	lacking := func(agent agentcap.Supported) string {
 		var out []string
 		for _, lack := range required.Lacking(agent) {
@@ -285,7 +288,7 @@ func TestLackingBySourceOfAgentDescription(t *testing.T) {
 	}
 
 	h := http.Header{}
-	if got := lacking(agentcap.SupportedByHeaders(h)); got != "xray network_binding resolve_strategy network_ingress network_forward forward_udp" {
+	if got := lacking(agentcap.SupportedByHeaders(h)); got != "xray network_binding resolve_strategy network_ingress network_forward forward_udp forward_nftables" {
 		t.Fatal("undeclared agent:", got)
 	}
 	agentcap.SetRequestHeaders(h, agentcap.RouteDesired, linuxAMD64)
@@ -305,7 +308,7 @@ func TestLackingBySourceOfAgentDescription(t *testing.T) {
 
 	// Diagnostics never report the ingress policy version, so it stays unknown.
 	var d agentproto.Diagnostics
-	if got := lacking(agentcap.SupportedByDiagnostics(&d)); got != "xray network_binding resolve_strategy network_forward forward_udp" {
+	if got := lacking(agentcap.SupportedByDiagnostics(&d)); got != "xray network_binding resolve_strategy network_forward forward_udp forward_nftables" {
 		t.Fatal("silent agent:", got)
 	}
 	agentcap.FillDiagnostics(&d, alpineAMD4)
@@ -314,15 +317,15 @@ func TestLackingBySourceOfAgentDescription(t *testing.T) {
 	}
 
 	for version, want := range map[string]string{
-		"v0.1.4":      "xray network_binding resolve_strategy network_ingress network_forward forward_udp",
-		"0.1.5":       "xray resolve_strategy network_ingress forward_udp",
-		"0.1.7":       "xray resolve_strategy network_ingress",
-		"v0.1.8":      "xray resolve_strategy",
-		"0.1.9-rc.1":  "xray resolve_strategy",
-		"0.1.9":       "resolve_strategy",
-		"v0.1.10":     "resolve_strategy",
-		"0.1.10-pre":  "resolve_strategy",
-		"0.1.11-pre":  "resolve_strategy",
+		"v0.1.4":      "xray network_binding resolve_strategy network_ingress network_forward forward_udp forward_nftables",
+		"0.1.5":       "xray resolve_strategy network_ingress forward_udp forward_nftables",
+		"0.1.7":       "xray resolve_strategy network_ingress forward_nftables",
+		"v0.1.8":      "xray resolve_strategy forward_nftables",
+		"0.1.9-rc.1":  "xray resolve_strategy forward_nftables",
+		"0.1.9":       "resolve_strategy forward_nftables",
+		"v0.1.10":     "resolve_strategy forward_nftables",
+		"0.1.10-pre":  "resolve_strategy forward_nftables",
+		"0.1.11-pre":  "resolve_strategy forward_nftables",
 		"0.1.11":      "",
 		"v0.2.0+meta": "",
 		"1.0.0":       "",

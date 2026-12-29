@@ -35,6 +35,7 @@ func TestClientCapabilityHeadersKeepWireContract(t *testing.T) {
 			"X-Ctlvps-Network-Egress-Version":    "1",
 			"X-Ctlvps-Network-Forward-Version":   "1",
 			"X-Ctlvps-Forward-Udp-Version":       "2",
+			"X-Ctlvps-Forward-Nftables-Version":  "1",
 			"X-Ctlvps-Network-Ingress-Version":   "1",
 		}
 		if core.XrayPlatform() {
@@ -100,6 +101,7 @@ func TestDiagnosticsCapabilityVersionsKeepWireContract(t *testing.T) {
 			"network_forward_version":       1,
 			"forward_transport_version":     1,
 			"forward_udp_version":           2,
+			"forward_nftables_version":      1,
 			"network_transport_version":     1,
 		} {
 			want[name] = version

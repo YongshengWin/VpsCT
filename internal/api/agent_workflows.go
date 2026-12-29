@@ -99,11 +99,12 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		}, Completion: "报告实际状态与证据；离线、失败、待应用分别说明。", Recovery: "限制查询范围与事件数量；429 遵循 Retry-After，不自动重试写操作。"},
 		{ID: "fixed_port", Title: "独立端口转发", Steps: []agentWorkflowStep{
 			step("确认协议和授权。零节点服务器无需占位节点，未安装内核时以转发预览的 ready 为准", "GET", "/api/v1/servers/{id}/network/capabilities"),
-			step("传 action=create、expected_revision=0。config.listen_port=0 可自动选端口，核对 ready 和 impact", "POST", "/api/v1/servers/{id}/forwards/preview"),
+			step("传 action=create、expected_revision=0。config.listen_port=0 可自动选端口；engine 可选 auto（省略时的默认值）、singbox、nftables。核对 ready、impact 以及 engine.effective、engine.reason，选中 nftables 时阅读 engine.differences", "POST", "/api/v1/servers/{id}/forwards/preview"),
 			step("自动选端口时将 resolved_listen_port 回填 config.listen_port，省略 action，提交固定 operation_id 和 expected_impact=impact.token", "POST", "/api/v1/servers/{id}/forwards"),
 			step("按 operation_id 退避轮询，首次启用可能需要等待自动安装锁定版 sing-box", "GET", "/api/v1/network/operations/{op}"),
-			step("按 resource_id 核对 server_id、revision 和监听端口", "GET", "/api/v1/forwards/{id}"),
-		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision，UDP 还需实际业务验证。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。"},
+			step("按 resource_id 核对 server_id、revision、监听端口和 effective_engine", "GET", "/api/v1/forwards/{id}"),
+			step("切换已有转发的引擎：传 action=update、当前 revision、完整 config 与新的 engine，核对 impact 中该转发的 effect=engine，再按预览提交", "POST", "/api/v1/forwards/{id}/preview"),
+		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision 与 effective_engine，UDP 还需实际业务验证。impact.restart_scope=kernel_forward 表示只改内核规则、不重启 sing-box。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。forward_engine 检查不通过时按 message 处理，或改用 engine=auto / singbox；agent 返回 agent_upgrade_required 时先升级 agent，或把该转发改回 singbox。切换引擎由 agent 先建立新路径、确认后再移除旧路径，失败时旧路径继续承载并报告 apply_failed。已有转发不会自动迁移。"},
 		{ID: "forward_reachability", Title: "转发与线路连通性探测", Steps: []agentWorkflowStep{
 			step("一次读取服务器全部转发的 state、reason、latency_ms、最近序列，以及所在专线和中转的线路状态；agent_supported=false 表示需要先升级 agent", "GET", "/api/v1/servers/{id}/reachability"),
 			step("按转发编号读取当前状态、连续失败次数与 failing_since", "GET", "/api/v1/forwards/{id}/reachability"),

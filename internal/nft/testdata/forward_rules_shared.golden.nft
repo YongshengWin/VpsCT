@@ -1,0 +1,35 @@
+add table inet ctlvps_forwards
+add chain inet ctlvps_forwards input { type filter hook input priority -140; policy accept; }
+flush chain inet ctlvps_forwards input
+add chain inet ctlvps_forwards output { type filter hook output priority -140; policy accept; }
+flush chain inet ctlvps_forwards output
+add counter inet ctlvps_forwards f1_rx
+add counter inet ctlvps_forwards f1_tx
+add rule inet ctlvps_forwards input iifname != "lo" ct direction original meta l4proto { tcp, udp } th dport 24001 ct mark set 0x45000001
+add counter inet ctlvps_forwards f3_rx
+add counter inet ctlvps_forwards f3_tx
+add rule inet ctlvps_forwards input iifname != "lo" ct direction original meta l4proto { tcp, udp } th dport 24003 ct mark set 0x45000003
+add counter inet ctlvps_forwards f4_rx
+add counter inet ctlvps_forwards f4_tx
+add rule inet ctlvps_forwards input iifname != "lo" ct direction original meta l4proto { tcp, udp } th dport 24004 ct mark set 0x45000004
+add counter inet ctlvps_forwards f5_rx
+add counter inet ctlvps_forwards f5_tx
+add rule inet ctlvps_forwards output meta mark & 0xff000000 == 0x45000000 ct mark set meta mark
+add rule inet ctlvps_forwards output meta mark & 0xff000000 == 0x46000000 meta skuid != 0 drop
+add rule inet ctlvps_forwards output meta mark & 0xff000000 == 0x46000000 ct mark set meta mark
+add rule inet ctlvps_forwards input iifname != "lo" ct mark 0x46000001 counter name f1_rx return
+add rule inet ctlvps_forwards input iifname != "lo" ct mark 0x45000001 counter name f1_rx return
+add rule inet ctlvps_forwards output oifname != "lo" ct mark 0x46000001 counter name f1_tx return
+add rule inet ctlvps_forwards output oifname != "lo" ct mark 0x45000001 counter name f1_tx return
+add rule inet ctlvps_forwards input iifname != "lo" ct mark 0x46000003 counter name f3_rx return
+add rule inet ctlvps_forwards input iifname != "lo" ct mark 0x45000003 counter name f3_rx return
+add rule inet ctlvps_forwards output oifname != "lo" ct mark 0x46000003 counter name f3_tx return
+add rule inet ctlvps_forwards output oifname != "lo" ct mark 0x45000003 counter name f3_tx return
+add rule inet ctlvps_forwards input ct mark 0x46000004 drop
+add rule inet ctlvps_forwards input ct mark 0x45000004 drop
+add rule inet ctlvps_forwards output ct mark 0x46000004 drop
+add rule inet ctlvps_forwards output ct mark 0x45000004 drop
+add rule inet ctlvps_forwards input ct mark & 0xff000000 == 0x46000000 drop
+add rule inet ctlvps_forwards input ct mark & 0xff000000 == 0x45000000 drop
+add rule inet ctlvps_forwards output ct mark & 0xff000000 == 0x46000000 drop
+add rule inet ctlvps_forwards output ct mark & 0xff000000 == 0x45000000 drop

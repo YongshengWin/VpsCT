@@ -10,6 +10,7 @@ import (
 
 	"ctlvps/internal/agentbudget"
 	"ctlvps/internal/agentproto"
+	"ctlvps/internal/networkconfig"
 )
 
 const ForwardTable = "ctlvps_forwards"
@@ -67,7 +68,59 @@ func ForwardRules(meters []agentproto.ForwardMeterRule) (string, error) {
 		fmt.Fprintf(&s, "add rule inet %s %s ct mark & 0xff000000 == 0x%08x drop\n", ForwardTable, direction, agentproto.ForwardBootstrapMarkPrefix)
 		fmt.Fprintf(&s, "add rule inet %s %s ct mark & 0xff000000 == 0x%08x drop\n", ForwardTable, direction, agentproto.ForwardMarkPrefix)
 	}
+	s.WriteString(kernelMeterRules(meters))
 	return s.String(), nil
+}
+
+func usesKernelMeters(meters []agentproto.ForwardMeterRule) bool {
+	for _, m := range meters {
+		if m.Engine == networkconfig.ForwardEngineNftables {
+			return true
+		}
+	}
+	return false
+}
+
+// kernelMeterRules charges packets the kernel forwards. A host without such a
+// forward gets no forward-hook chain at all, so its rules are exactly those
+// of the shared process alone.
+//
+// Every forwarded packet is received once and sent once by this host, so it
+// is added to both counters. That is the meaning the counters already have
+// for a proxied forward, where the client leg and the target leg are counted
+// on their way in and on their way out.
+//
+// The chain drops any other flow carrying a forward mark: a blocked, retired
+// or deleted forward, and one that left the kernel engine, lose their
+// translated connections here even though conntrack still remembers them.
+func kernelMeterRules(meters []agentproto.ForwardMeterRule) string {
+	if !usesKernelMeters(meters) {
+		return ""
+	}
+	var s strings.Builder
+	fmt.Fprintf(&s, "add chain inet %s forward { type filter hook forward priority -140; policy accept; }\nflush chain inet %s forward\n", ForwardTable, ForwardTable)
+	for _, m := range meters {
+		if m.Engine != networkconfig.ForwardEngineNftables || m.Retired || m.Blocked {
+			continue
+		}
+		mark, _ := (agentproto.ResourceIdentity{Kind: "forward", ID: m.ForwardID}).Mark()
+		fmt.Fprintf(&s, "add rule inet %s forward ct mark 0x%08x counter name f%d_rx counter name f%d_tx return\n", ForwardTable, mark, m.ForwardID, m.ForwardID)
+	}
+	fmt.Fprintf(&s, "add rule inet %s forward ct mark & 0xff000000 == 0x%08x drop\n", ForwardTable, agentproto.ForwardMarkPrefix)
+	return s.String()
+}
+
+// retireKernelMeters keeps the forward-hook chain as a bare deny of marked
+// flows once no forward uses the kernel engine. It is not deleted: a
+// translated connection may outlive the table that created it.
+func (m *Manager) retireKernelMeters(ctx context.Context, meters []agentproto.ForwardMeterRule) string {
+	if usesKernelMeters(meters) {
+		return ""
+	}
+	if _, err := m.run(ctx, "", "list", "chain", "inet", ForwardTable, "forward"); err != nil {
+		return ""
+	}
+	return fmt.Sprintf("flush chain inet %s forward\nadd rule inet %s forward ct mark & 0xff000000 == 0x%08x drop\n", ForwardTable, ForwardTable, agentproto.ForwardMarkPrefix)
 }
 
 func (m *Manager) EnsureForwards(ctx context.Context, meters []agentproto.ForwardMeterRule) error {
@@ -82,6 +135,7 @@ func (m *Manager) EnsureForwards(ctx context.Context, meters []agentproto.Forwar
 	if err := checkMarkPrefixes(ctx, []uint32{agentproto.ForwardMarkPrefix, agentproto.ForwardBootstrapMarkPrefix}, ids...); err != nil {
 		return err
 	}
+	rules += m.retireKernelMeters(ctx, meters)
 	if _, err := m.run(ctx, rules, "--check", "-f", "-"); err != nil {
 		return err
 	}
@@ -121,6 +175,7 @@ func (m *Manager) PruneForwards(ctx context.Context, remaining []agentproto.Forw
 			return errors.New("cannot prune retained forward meter")
 		}
 	}
+	rules += m.retireKernelMeters(ctx, remaining)
 	readings, err := m.ReadForwards(ctx)
 	if err != nil && m.ForwardsExist(ctx) {
 		return err

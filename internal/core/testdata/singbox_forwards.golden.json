@@ -1,0 +1,165 @@
+{
+  "dns": {
+    "servers": [
+      {
+        "prefer_go": true,
+        "tag": "local",
+        "type": "local"
+      },
+      {
+        "bind_interface": "wan1",
+        "routing_mark": 1157627907,
+        "server": "192.0.2.53",
+        "server_port": 53,
+        "tag": "forward-3-bootstrap",
+        "type": "tcp"
+      },
+      {
+        "detour": "forward-3-socks5",
+        "server": "192.0.2.53",
+        "server_port": 53,
+        "tag": "forward-3-dns",
+        "type": "tcp"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "access_control_allow_origin": [
+        "https://invalid.invalid"
+      ],
+      "external_controller": "127.0.0.1:0",
+      "secret": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  "inbounds": [
+    {
+      "listen": "::",
+      "listen_port": 24443,
+      "method": "aes-128-gcm",
+      "password": "fixture-only",
+      "tag": "node-7",
+      "type": "shadowsocks"
+    },
+    {
+      "listen": "::",
+      "listen_port": 24001,
+      "network": "tcp",
+      "override_address": "203.0.113.10",
+      "override_port": 443,
+      "tag": "forward-1",
+      "type": "direct"
+    },
+    {
+      "listen": "::",
+      "listen_port": 24002,
+      "network": [
+        "tcp",
+        "udp"
+      ],
+      "override_address": "203.0.113.11",
+      "override_port": 8443,
+      "tag": "forward-2",
+      "type": "direct",
+      "udp_timeout": "30s"
+    },
+    {
+      "listen": "::",
+      "listen_port": 24003,
+      "network": "tcp",
+      "override_address": "203.0.113.12",
+      "override_port": 443,
+      "tag": "forward-3",
+      "type": "direct"
+    }
+  ],
+  "log": {
+    "level": "warn",
+    "output": "sing-box.log",
+    "timestamp": true
+  },
+  "outbounds": [
+    {
+      "routing_mark": 1124073479,
+      "tag": "node-7-direct",
+      "type": "direct"
+    },
+    {
+      "routing_mark": 1157627905,
+      "tag": "forward-1-direct",
+      "type": "direct"
+    },
+    {
+      "routing_mark": 1157627906,
+      "tag": "forward-2-direct",
+      "type": "direct"
+    },
+    {
+      "bind_interface": "wan1",
+      "connect_timeout": "10s",
+      "domain_resolver": {
+        "server": "forward-3-bootstrap",
+        "strategy": "prefer_ipv4"
+      },
+      "network": "tcp",
+      "routing_mark": 1157627907,
+      "server": "192.0.2.2",
+      "server_port": 1080,
+      "tag": "forward-3-socks5",
+      "type": "socks",
+      "udp_over_tcp": false,
+      "version": "5"
+    }
+  ],
+  "route": {
+    "default_domain_resolver": {
+      "server": "local",
+      "strategy": "prefer_ipv4"
+    },
+    "rules": [
+      {
+        "action": "reject",
+        "inbound": [
+          "node-7"
+        ],
+        "ip_is_private": true
+      },
+      {
+        "action": "route",
+        "inbound": [
+          "node-7"
+        ],
+        "outbound": "node-7-direct"
+      },
+      {
+        "action": "route",
+        "inbound": [
+          "forward-1"
+        ],
+        "outbound": "forward-1-direct"
+      },
+      {
+        "action": "route",
+        "inbound": [
+          "forward-2"
+        ],
+        "outbound": "forward-2-direct",
+        "udp_timeout": "30s"
+      },
+      {
+        "action": "reject",
+        "inbound": [
+          "forward-3"
+        ],
+        "network": "udp"
+      },
+      {
+        "action": "route",
+        "inbound": [
+          "forward-3"
+        ],
+        "outbound": "forward-3-socks5"
+      }
+    ]
+  }
+}

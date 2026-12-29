@@ -55,4 +55,18 @@ type ForwardMeterRule struct {
 	ListenPort int   `json:"listen_port"`
 	Blocked    bool  `json:"blocked"`
 	Retired    bool  `json:"retired"`
+	// Engine "nftables" also charges packets the kernel forwards. The rules
+	// of the shared process stay in place for such a forward, so one changing
+	// engines is counted without a gap on either side of the switch.
+	Engine string `json:"engine,omitempty"`
+}
+
+// ForwardKernelStatus tells the controller whether this host can carry a
+// forward in the kernel right now. It is a host fact, not a capability.
+type ForwardKernelStatus struct {
+	Ready bool `json:"ready"`
+	// Interface is the IPv4 default-route interface, the only one the kernel
+	// engine forwards through.
+	Interface string `json:"interface,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }

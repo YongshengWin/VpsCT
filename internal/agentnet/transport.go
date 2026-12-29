@@ -42,6 +42,7 @@ type request struct {
 	NetworkWireGuardVersion int `json:",omitempty"`
 	NetworkForwardVersion   int `json:",omitempty"`
 	ForwardUDPVersion       int `json:",omitempty"`
+	ForwardNftablesVersion  int `json:",omitempty"`
 }
 type response struct {
 	Status int
@@ -152,6 +153,12 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 				return nil, errors.New("unsupported UDP forwarding request version")
 			}
 			in.ForwardUDPVersion = networkconfig.ForwardUDPVersion
+		}
+		if version := r.Header.Get(networkconfig.ForwardNftablesHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ForwardNftablesVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
+				return nil, errors.New("unsupported nftables forwarding request version")
+			}
+			in.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
 		}
 	}
 	b, err := json.Marshal(in)
@@ -342,6 +349,12 @@ func Entry(args []string) (bool, error) {
 			return true, errors.New("unsupported UDP forwarding request version")
 		}
 		r.Header.Set(networkconfig.ForwardUDPHeader, fmt.Sprint(in.ForwardUDPVersion))
+	}
+	if in.ForwardNftablesVersion != 0 {
+		if in.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
+			return true, errors.New("unsupported nftables forwarding request version")
+		}
+		r.Header.Set(networkconfig.ForwardNftablesHeader, fmt.Sprint(in.ForwardNftablesVersion))
 	}
 	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{Proxy: nil, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 32 << 10}}
 	if in.Public {
