@@ -1649,7 +1649,7 @@
   },
   "agentMaintenanceNeedsRetry": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:458"
+    "source": "internal/api/maintenance.go:494"
   },
   "agentNATConfigSchema": {
     "query_parameters": [],
@@ -1858,7 +1858,7 @@
   },
   "cancelObsoleteAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:411"
+    "source": "internal/api/maintenance.go:447"
   },
   "changeNodePort": {
     "request_body": {
@@ -1965,7 +1965,7 @@
   },
   "claimMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:255"
+    "source": "internal/api/maintenance.go:291"
   },
   "clearSharePersonalTemplate": {
     "query_parameters": [],
@@ -2161,7 +2161,7 @@
   },
   "controllerMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:77"
+    "source": "internal/api/maintenance.go:78"
   },
   "controllerOwner": {
     "query_parameters": [],
@@ -4906,11 +4906,11 @@
   },
   "jobBearer": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:243"
+    "source": "internal/api/maintenance.go:279"
   },
   "latestController": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:100"
+    "source": "internal/api/maintenance.go:101"
   },
   "listAPIKeys": {
     "query_parameters": [],
@@ -5146,15 +5146,15 @@
         },
         "code": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:25"
+          "x-source": "internal/api/maintenance.go:26"
         },
         "confirm": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:26"
+          "x-source": "internal/api/maintenance.go:27"
         },
         "delete_server": {
           "type": "boolean",
-          "x-source": "internal/api/maintenance.go:23"
+          "x-source": "internal/api/maintenance.go:24"
         },
         "id": {
           "type": "string",
@@ -5162,7 +5162,7 @@
         },
         "password": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:24"
+          "x-source": "internal/api/maintenance.go:25"
         },
         "purge": {
           "type": "boolean",
@@ -5182,19 +5182,19 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:52",
-      "x-source": "internal/api/maintenance.go:21"
+      "x-decode-source": "internal/api/maintenance.go:53",
+      "x-source": "internal/api/maintenance.go:22"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:41"
+    "source": "internal/api/maintenance.go:42"
   },
   "maintenanceClient": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:34"
+    "source": "internal/api/maintenance.go:35"
   },
   "maintenanceTarget": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:397"
+    "source": "internal/api/maintenance.go:433"
   },
   "materializeIngress": {
     "query_parameters": [],
@@ -5246,7 +5246,7 @@
   },
   "nextAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:314"
+    "source": "internal/api/maintenance.go:350"
   },
   "nodePortCandidate": {
     "query_parameters": [],
@@ -5333,7 +5333,7 @@
   },
   "prereleaseChannel": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:96"
+    "source": "internal/api/maintenance.go:97"
   },
   "previewAccessRoute": {
     "request_body": {
@@ -7026,7 +7026,7 @@
   },
   "queueAutomaticAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:340"
+    "source": "internal/api/maintenance.go:376"
   },
   "randomID": {
     "query_parameters": [],
@@ -7158,7 +7158,7 @@
   },
   "reconcileAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:426"
+    "source": "internal/api/maintenance.go:462"
   },
   "redact": {
     "query_parameters": [],
@@ -7335,11 +7335,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:294",
+      "x-decode-source": "internal/api/maintenance.go:330",
       "x-source": "internal/maintenance/types.go:71"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:287"
+    "source": "internal/api/maintenance.go:323"
   },
   "requireAgentCapability": {
     "query_parameters": [],
@@ -7347,11 +7347,15 @@
   },
   "requireNoMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:444"
+    "source": "internal/api/maintenance.go:480"
   },
   "requireSystemTemplateForDelegatedManager": {
     "query_parameters": [],
     "source": "internal/api/subscriptions.go:574"
+  },
+  "requiredCapabilities": {
+    "query_parameters": [],
+    "source": "internal/api/maintenance.go:181"
   },
   "resetAgentToken": {
     "query_parameters": [],
@@ -7971,7 +7975,7 @@
   },
   "serverMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:141"
+    "source": "internal/api/maintenance.go:142"
   },
   "serverNAT": {
     "query_parameters": [],
@@ -8318,15 +8322,15 @@
         },
         "code": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:25"
+          "x-source": "internal/api/maintenance.go:26"
         },
         "confirm": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:26"
+          "x-source": "internal/api/maintenance.go:27"
         },
         "delete_server": {
           "type": "boolean",
-          "x-source": "internal/api/maintenance.go:23"
+          "x-source": "internal/api/maintenance.go:24"
         },
         "id": {
           "type": "string",
@@ -8334,7 +8338,7 @@
         },
         "password": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:24"
+          "x-source": "internal/api/maintenance.go:25"
         },
         "purge": {
           "type": "boolean",
@@ -8354,11 +8358,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:52",
-      "x-source": "internal/api/maintenance.go:21"
+      "x-decode-source": "internal/api/maintenance.go:53",
+      "x-source": "internal/api/maintenance.go:22"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:168"
+    "source": "internal/api/maintenance.go:204"
   },
   "startControllerMaintenance": {
     "request_body": {
@@ -8370,15 +8374,15 @@
         },
         "code": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:25"
+          "x-source": "internal/api/maintenance.go:26"
         },
         "confirm": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:26"
+          "x-source": "internal/api/maintenance.go:27"
         },
         "delete_server": {
           "type": "boolean",
-          "x-source": "internal/api/maintenance.go:23"
+          "x-source": "internal/api/maintenance.go:24"
         },
         "id": {
           "type": "string",
@@ -8386,7 +8390,7 @@
         },
         "password": {
           "type": "string",
-          "x-source": "internal/api/maintenance.go:24"
+          "x-source": "internal/api/maintenance.go:25"
         },
         "purge": {
           "type": "boolean",
@@ -8406,11 +8410,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:52",
-      "x-source": "internal/api/maintenance.go:21"
+      "x-decode-source": "internal/api/maintenance.go:53",
+      "x-source": "internal/api/maintenance.go:22"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:115"
+    "source": "internal/api/maintenance.go:116"
   },
   "startSession": {
     "query_parameters": [],

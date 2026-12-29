@@ -257,6 +257,19 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 用 `PUT /api/v1/settings` 提交，需管理员和 `write` scope；`read` key 和成员返回 403，其他取值返回 400。取值实际变化时写入 `maintenance.prerelease_channel` 审计（`detail.enabled`），审计无法写入时返回 `503 audit_unavailable` 且不更改通道。开启后 `latest` 仅在存在比最新正式版更新的预发布版时返回它并带 `prerelease=true`，否则仍返回正式版。通道由已保存的设置决定，请求参数不能选择；它只影响查询结果，安装仍要单独提交维护任务。
 
+### 1.6.5 agent 能力依赖
+
+`GET /api/v1/servers/{id}/maintenance` 返回 `required_capabilities`，列出这台服务器当前配置依赖的 agent 能力，始终是数组：
+
+| 字段 | 含义 |
+|---|---|
+| `name` | 稳定的能力标识，如 `resolve_strategy` |
+| `label` | 面板显示的名称 |
+| `since` | 首个实现该能力的 agent 版本 |
+| `missing` | 在线 agent 已上报且不具备该能力时为 `true`；agent 从未上报时为 `false` |
+
+列表非空时，不支持其中任一能力的 agent 拉取配置会收到 409，agent 自身也会拒绝被这样的程序替换。要安装更早的 agent，先关闭对应设置并等待新配置应用；回到默认值后该能力从列表中消失。部分历史能力启用后会保留下限，不随设置关闭而释放。
+
 ## 1.7 本地验证与后续扩展
 
 新增功能的 agent 友好要求已写入 `AGENTS.md`：业务 API、权限、请求合约、状态/完成判定、恢复方式与 Skill 示例同步交付；关键新写流程需测试无 Cookie 的 Bearer 调用。

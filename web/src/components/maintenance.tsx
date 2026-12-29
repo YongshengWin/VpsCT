@@ -28,6 +28,7 @@ interface Status {
   prerelease_channel?: boolean;
   target_version?: string;
   agent_update?: AgentUpdateInfo;
+  required_capabilities?: { name: string; label: string; since?: string; missing: boolean }[];
   jobs: Job[];
 }
 interface Release { version: string; url: string; prerelease?: boolean }
@@ -136,6 +137,15 @@ export function MaintenancePanel({ server, open = false, onOpen, onClose, onBusy
         </div>
       </div>
       {!q.data?.available && !q.isLoading && <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{q.data?.reason || "暂时无法读取维护状态"}</p>}
+      {!controller && !!q.data?.required_capabilities?.length && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          本机配置用到了：{q.data.required_capabilities.map(c => c.label + (c.since ? `（agent ${c.since} 起）` : "")).join("、")}。
+          不支持这些功能的旧版 agent 无法安装到这台服务器，需先关闭对应设置。
+          {q.data.required_capabilities.some(c => c.missing) && (
+            <span className="text-amber-600 dark:text-amber-400"> 当前 agent 缺少：{q.data.required_capabilities.filter(c => c.missing).map(c => c.label).join("、")}，请先升级 agent。</span>
+          )}
+        </p>
+      )}
       {latest.error && <p role="alert" className="mt-3 text-sm text-destructive">{latest.error.message}</p>}
       {controller && latest.data && <p className="mt-3 text-sm">最新{targetKind} <a className="text-primary underline" href={latest.data.url} target="_blank" rel="noreferrer">{latest.data.version}</a>{installRelease ? "；可从当前开发构建安装，操作会短暂停止面板。" : upgradeAvailable ? "；升级会短暂停止面板。" : reinstall ? "，与当前版本相同，可重新下载安装；操作会短暂停止面板。" : "，没有比当前版本更新的发行版。"}</p>}
       {controller && <div className="mt-3 text-sm">

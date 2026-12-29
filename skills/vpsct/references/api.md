@@ -151,7 +151,7 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 
 `relay_only` 是仅允许指定中转出口的强保证模式；`deny_countries` 使用 `countries`（ISO 3166-1 两位代码），控制端预览时会固定“设置 → IP 数据”中选定的地址库版本并返回物化的 `geo_provider`、`geo_version`、`geo_ipv4_cidrs` 和 `geo_ipv6_cidrs`，这些字段随完整 `network` 原样提交。实际源 IP 不等于被中转前的客户端 IP，不能用它判断原始客户端地区。保存后查询 `/api/v1/network/operations/{op}`，只有 `status=applied` 才算 agent 已应用。管理员可调用 `POST /api/v1/geoip/refresh` 更新并重新发布已有地区拒绝策略；数据更新失败时保留上一份已验证集合，不自动放宽入口。
 
-控制端维护前检查 `GET /api/v1/system/maintenance` 和 `GET /api/v1/system/maintenance/latest`；agent 维护前检查 `GET /api/v1/servers/{id}/maintenance`。维护请求统一字段为 `id`（32 位小写十六进制任务编号）、`role`（`controller`/`agent`）、`action`（`update`/`uninstall`）、`version`、`purge`、`remove_caddy`、`delete_server`、`password`、`code`、`confirm`。使用权限为 0600 的临时 body 文件，密码/验证码不进入命令参数或聊天。
+控制端维护前检查 `GET /api/v1/system/maintenance` 和 `GET /api/v1/system/maintenance/latest`；agent 维护前检查 `GET /api/v1/servers/{id}/maintenance`。其 `required_capabilities` 列出本机当前配置依赖的 agent 能力（`name`、`label`、首个支持版本 `since`、在线 agent 是否缺少 `missing`）：不支持这些能力的 agent 会被拒绝下发配置，也无法降级安装，需先关闭对应设置。维护请求统一字段为 `id`（32 位小写十六进制任务编号）、`role`（`controller`/`agent`）、`action`（`update`/`uninstall`）、`version`、`purge`、`remove_caddy`、`delete_server`、`password`、`code`、`confirm`。使用权限为 0600 的临时 body 文件，密码/验证码不进入命令参数或聊天。
 
 目标路径为 `POST /api/v1/system/maintenance` 或 `POST /api/v1/servers/{id}/maintenance`。update 需正式发行版本且不可 purge；agent 版本必须与控制端当前提供的发行版相符。卸载控制端 `confirm="VpsCT"`，卸载 agent 使用完整服务器名称；卸载不传 version，默认不清空数据。`remove_caddy` 只用于控制端卸载且须 `purge=true`；`delete_server` 只用于 agent 卸载。具体执行能力以当前维护状态为准。
 

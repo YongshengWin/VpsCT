@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/domain"
@@ -161,8 +162,43 @@ func (a *API) serverMaintenance(w http.ResponseWriter, r *http.Request) error {
 	if !available {
 		reason = "需要在线且支持网页维护的 agent；旧版请先按安全迁移文档配置独立信任并更新"
 	}
-	httpx.OK(w, map[string]any{"available": available, "reason": reason, "version": ag.Version, "target_version": a.Config.Version, "agent_update": a.agentUpdateInfo(r, &m, &d), "jobs": jobs})
+	httpx.OK(w, map[string]any{"available": available, "reason": reason, "version": ag.Version, "target_version": a.Config.Version, "agent_update": a.agentUpdateInfo(r, &m, &d), "required_capabilities": a.requiredCapabilities(r.Context(), id, ag.Diagnostics, &d), "jobs": jobs})
 	return nil
+}
+
+// requiredCapability names one agent capability the server's current
+// configuration depends on. An agent without it is refused configuration,
+// and the agent itself refuses to be replaced by a build lacking it.
+type requiredCapability struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// Since is the first agent release implementing the required version.
+	Since string `json:"since,omitempty"`
+	// Missing is true when the enrolled agent reported that it lacks it.
+	Missing bool `json:"missing"`
+}
+
+func (a *API) requiredCapabilities(ctx context.Context, serverID int64, raw []byte, d *agentproto.Diagnostics) []requiredCapability {
+	out := []requiredCapability{}
+	agent := agentcap.Supported(func(*agentcap.Capability) (int, bool) { return 0, false })
+	if len(raw) > 0 && string(raw) != "null" && string(raw) != "{}" {
+		agent = agentcap.SupportedByDiagnostics(d)
+	}
+	required, lacking, err := a.agentCapabilityGaps(ctx, serverID, agent)
+	if err != nil {
+		return out
+	}
+	missing := map[string]bool{}
+	for _, l := range lacking {
+		missing[l.Name] = true
+	}
+	for _, need := range required {
+		if need.Version > 0 {
+			c := need.Capability
+			out = append(out, requiredCapability{Name: c.Name, Label: c.Label, Since: c.Since, Missing: missing[c.Name]})
+		}
+	}
+	return out
 }
 
 func (a *API) startAgentMaintenance(w http.ResponseWriter, r *http.Request) error {
