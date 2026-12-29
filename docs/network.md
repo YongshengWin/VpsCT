@@ -133,10 +133,12 @@
 
 | 取值 | sing-box | Xray | mieru | Snell |
 | --- | --- | --- | --- | --- |
-| `prefer_ipv4` | `prefer_ipv4` | `UseIP` | `PREFER_IPv4` | `ipv6 = true` |
+| `prefer_ipv4` | `prefer_ipv4` | `UseIPv4v6` | `PREFER_IPv4` | `ipv6 = true` |
 | `prefer_ipv6` | `prefer_ipv6` | `UseIPv6v4` | `PREFER_IPv6` | 不支持 |
 | `ipv4_only` | `ipv4_only` | `ForceIPv4` | `ONLY_IPv4` | `ipv6 = false` |
 | `ipv6_only` | `ipv6_only` | `ForceIPv6` | `ONLY_IPv6` | 不支持 |
+
+两种「优先」在不同内核的回退条件不同。sing-box 在首选地址族连接失败后改连另一族。Xray 与 mieru 只在域名没有首选地址族的记录时改用另一族，连接失败不会重试另一族；在没有 IPv6 出口的 VPS 上，对这两类节点选择 IPv6 优先会使同时有 A 和 AAAA 记录的域名无法访问，此类服务器保持 IPv4 优先。
 
 `prefer_ipv6`、`ipv6_only` 和任何节点覆盖都需要支持该设置的 agent。agent 过旧时保存返回 `agent_upgrade_required`，设置不会保存；升级 agent 后重试。保存后同一 VPS 的 sing-box 节点会一起重载，等服务器「配置状态」显示已应用再从客户端验证实际出口地址。服务器的默认值和 `ipv4_only` 不需要新版 agent。
 

@@ -71,8 +71,11 @@ func XrayConfig(ds *agentproto.DesiredState, n agentproto.NodeSpec) ([]byte, err
 	host := str(p, "handshake_server")
 	listen := "::"
 	// Force* fails a target without a usable answer instead of falling back
-	// to the system resolver, which is what "only" promises.
-	strategy := map[string]string{networkconfig.PreferIPv4: "UseIP", networkconfig.PreferIPv6: "UseIPv6v4", networkconfig.IPv4Only: "ForceIPv4", networkconfig.IPv6Only: "ForceIPv6"}[nodeStrategy(ds, n)]
+	// to the system resolver, which is what "only" promises. Plain UseIP is
+	// not a preference: official Xray picks one address at random across both
+	// families, so a dual-stack name alternates egress and intermittently
+	// fails on a host without IPv6.
+	strategy := map[string]string{networkconfig.PreferIPv4: "UseIPv4v6", networkconfig.PreferIPv6: "UseIPv6v4", networkconfig.IPv4Only: "ForceIPv4", networkconfig.IPv6Only: "ForceIPv6"}[nodeStrategy(ds, n)]
 	if ds.IPv4Only {
 		listen = "0.0.0.0"
 	}
