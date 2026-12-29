@@ -157,6 +157,18 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 
 为一次维护生成一个 task id；请求断连后查询该 id 的状态，不生成新 id 盲目再次提交。202/queued/running 均不能报告成功。
 
+`GET /api/v1/system/maintenance` 另返回以下字段，提交控制端升级前先读：
+
+| 字段 | 含义 |
+|---|---|
+| `build` | `release`（正式版）、`prerelease`（预发布标签）或 `development`（开发构建：带 git describe 后缀、`-dirty`、只有提交号或 `dev`） |
+| `schema_version` / `supported_schema_version` | 现有数据库的结构版本，以及当前程序能打开的最高结构版本 |
+| `prerelease_channel` | 是否接收预发布版本，对应设置 `maintenance.prerelease_channel` |
+
+`build=development` 时不要比较版本号先后：把 `latest` 返回的 `version` 作为目标提交 update 即可（面板中显示为「安装正式版」）。升级执行器在停止服务之前，比较目标发行包支持的结构版本与 `schema_version`；目标较低时任务以 `status=failed`、`stage=schema_preflight` 结束，`message` 给出两个版本号，服务和数据均未改动。这种失败用相同目标重试不会成功，需安装结构版本不低于 `schema_version` 的版本，或由主机管理员按 `docs/operations.md` 第 6.3 节恢复测试前备份后再安装。发行包不含结构版本信息的旧版本不做这项检查。
+
+预发布通道默认关闭。只有管理员明确要求时，才用 `PUT /api/v1/settings` 提交 `{"maintenance.prerelease_channel":"1"}`（关闭为 `"0"`，其他值返回 400）；需管理员和 `write` scope，变化会写入 `maintenance.prerelease_channel` 审计。开启后 `GET /api/v1/system/maintenance/latest` 仅在存在比最新正式版更新的预发布版时返回它，并带 `prerelease=true`；通道不能通过请求参数选择，也不改变下载仓库、标签格式、发行包校验和二次认证。
+
 ## 1.6 设置与动态字段
 
 `PUT /api/v1/settings` 是合并更新，只提交本次要修改的允许键；可写键及范围查看部署版本的接口合约。不要把 `GET /api/v1/settings` 整份回传，其中可能包含内部键、不可写键和密钥掩码。在线 GeoIP 默认关闭，启用需用户明确请求。

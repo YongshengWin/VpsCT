@@ -159,6 +159,7 @@ python3 skills/vpsct/scripts/vpsct.py GET /api/v1/events \
 | 流量、日志、审计 | 查询方向/账期/配额，校准、计费配置，日志查询/导出、审计及封禁管理 | 管理员管理全局；成员仅访问其授权分享的用量/事件；日志与导出按原隐私设置工作 |
 | 账户、用户、设置 | 读取本人资料、更新昵称/头像/密码，管理员管理账户及产品设置 | 成员限本人资料；用户/设置管理要求管理员；修改密码令旧 key 失效；两步验证管理需面板会话 |
 | 控制端与 VPS agent 维护 | 查看能力/版本/任务，提交升级或卸载，核对结果 | 管理员、密码及已启用的两步验证码；卸载需目标确认；控制端需维护 worker，VPS 需在线且支持维护的 agent |
+| 控制端更新通道与升级前检查 | 读取构建类型、数据库结构版本和通道；开启或关闭预发布通道 | 读取需管理员和 `read`；修改通道用 `PUT /api/v1/settings`，需管理员和 `write`，变化写入审计 |
 | 实时事件 | 使用有界 SSE 监听产品事件，逐事件读取进展 | 成员与管理员按原权限；read scope，流式客户端，不自动重连 |
 
 公共模板的创建、编辑和删除可以分别授权给成员；目标账户的 `/api/v1/me/permissions` 可查询有效授权，操作目录的 `required_permission` 和 `available` 反映当前权限。AI 接入由 `ai.access` 独立控制，默认不授予普通用户，不能因此获得其他业务权限。Skill 每次任务应使用当前 key 重新读取能力清单和工作流的可用步骤；资源范围仍由实际接口校验。授权与撤销需要当前账户密码及已启用的两步验证码；权限变化令受影响账户和下级授权链的会话及 API key 失效。拥有 `write` scope 不会授予未授权操作。其他管理模块仍遵循现有管理员边界。
@@ -232,6 +233,29 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 - PUT 200 只表示已保存并发布。读取节点所在服务器的详情，等 `desired.in_sync=true` 且 `desired.error` 为空才算内核配置已应用。超时先 GET 核对，重复提交相同值是幂等的。
 - 只有服务器的 `ipv4_only` 是硬限制。其余取值和节点覆盖只决定域名目标使用哪些解析结果：`ipv6_only` 下没有 AAAA 记录的域名无法访问，客户端直接发送的 IP 字面量不受影响。显式 `ipv4`/`ipv6` 的节点出口、隧道端点解析和固定转发目标不受影响。范围和内核映射见[网络与中转指南](network.md#36-出口解析策略)。
+
+### 1.6.4 控制端构建类型、结构版本预检与预发布通道
+
+`GET /api/v1/system/maintenance` 返回 `build`、`schema_version`、`supported_schema_version` 和 `prerelease_channel`：
+
+| 字段 | 取值与用途 |
+|---|---|
+| `build` | `release`、`prerelease` 或 `development`。带 git describe 后缀（如 `v0.1.10-3-gabc1234`）、`-dirty`、只有提交号或 `dev` 的程序为 `development` |
+| `schema_version` | 现有数据库的结构版本 |
+| `supported_schema_version` | 当前程序能打开的最高结构版本 |
+| `prerelease_channel` | 是否接收预发布版本，默认 `false` |
+
+开发构建不参与版本先后比较。要回到正式版，把 `GET /api/v1/system/maintenance/latest` 返回的 `version` 作为 update 目标提交；二次认证、固定下载仓库和发行包校验不变。
+
+升级执行器在停止服务之前读取目标发行包的 `SCHEMA_VERSION`，并与现有数据库比较。目标较低时任务结束为 `status=failed`、`stage=schema_preflight`，`message` 写明两个版本号；此时服务未停止，程序和数据未改动。处理方法只有两种：安装结构版本不低于 `schema_version` 的版本，或由主机管理员按 [运维手册第 6.3 节](operations.md#63-从测试或开发构建回到正式版)恢复测试前备份后再安装。恢复备份目前没有 API，需要主机 root 终端。早于此功能的发行包不含 `SCHEMA_VERSION`，不做预检，仍由启动检查和自动恢复兜底。
+
+预发布通道是设置 `maintenance.prerelease_channel`，取值只能是 `"0"` 或 `"1"`：
+
+```json
+{"maintenance.prerelease_channel": "1"}
+```
+
+用 `PUT /api/v1/settings` 提交，需管理员和 `write` scope；`read` key 和成员返回 403，其他取值返回 400。取值实际变化时写入 `maintenance.prerelease_channel` 审计（`detail.enabled`），审计无法写入时返回 `503 audit_unavailable` 且不更改通道。开启后 `latest` 仅在存在比最新正式版更新的预发布版时返回它并带 `prerelease=true`，否则仍返回正式版。通道由已保存的设置决定，请求参数不能选择；它只影响查询结果，安装仍要单独提交维护任务。
 
 ## 1.7 本地验证与后续扩展
 
