@@ -8,15 +8,21 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
+	"slices"
+	"strconv"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/safehttp"
 )
 
+// agentRequirements are the floors the installed agent persisted. Capabilities
+// the registry declares with a downgrade refusal are read into registered by
+// name; the remaining fields keep rules of their own.
 type agentRequirements struct {
-	TLSTransport     int             `json:"tls_transport_version"`
-	Xray             int             `json:"xray_version"`
+	registered       map[string]int
 	ForwardUDP       int             `json:"forward_udp_version"`
 	OpenRCMieru      int             `json:"openrc_mieru_version"`
 	OpenRC           int             `json:"openrc_version"`
@@ -29,7 +35,6 @@ type agentRequirements struct {
 	WireGuard        int             `json:"network_wireguard_version"`
 	SSH              int             `json:"network_ssh_version"`
 	IPv6Ingress      int             `json:"ipv6_ingress_version"`
-	ResolveStrat     int             `json:"resolve_strategy_version"`
 	Binding          int             `json:"network_binding_version"`
 	Egress           int             `json:"network_egress_version"`
 	Forward          int             `json:"network_forward_version"`
@@ -37,6 +42,69 @@ type agentRequirements struct {
 	Billing          json.RawMessage `json:"network_billing_policy"`
 	BillingRequested json.RawMessage `json:"network_billing_requested"`
 	BillingPending   json.RawMessage `json:"network_billing_pending"`
+}
+
+// Checked first, ahead of the host service floors.
+var earlyRegistered = []*agentcap.Capability{agentcap.TLSTransport, agentcap.Xray}
+
+// lateRegistered are all other capabilities with a registered downgrade
+// refusal; a newly declared capability lands here without further changes.
+func lateRegistered() []*agentcap.Capability {
+	var out []*agentcap.Capability
+	for _, c := range agentcap.All() {
+		if c.Hints.Downgrade != "" && c.State != "" && c.Executable != "" && !slices.Contains(earlyRegistered, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// readRegistered decodes the registered floors exactly like struct fields
+// tagged with their state names.
+func readRegistered(raw []byte) (map[string]int, error) {
+	caps := append(append([]*agentcap.Capability(nil), earlyRegistered...), lateRegistered()...)
+	fields := make([]reflect.StructField, len(caps))
+	for i, c := range caps {
+		fields[i] = reflect.StructField{Name: "F" + strconv.Itoa(i), Type: reflect.TypeFor[int](), Tag: reflect.StructTag(`json:"` + c.State + `"`)}
+	}
+	v := reflect.New(reflect.StructOf(fields))
+	if err := json.Unmarshal(raw, v.Interface()); err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for i, c := range caps {
+		out[c.Name] = int(v.Elem().Field(i).Int())
+	}
+	return out, nil
+}
+
+func (r agentRequirements) validRegistered(caps []*agentcap.Capability) error {
+	for _, c := range caps {
+		if v := r.registered[c.Name]; v < 0 || v > c.Version {
+			return errors.New(c.Hints.State)
+		}
+	}
+	return nil
+}
+
+// A registered floor admits only a candidate declaring exactly that version.
+func (r agentRequirements) checkRegistered(candidate networkconfig.ExecutableCapabilities, caps []*agentcap.Capability) error {
+	for _, c := range caps {
+		declared := agentcap.Field(&candidate, c.Executable)
+		if need := r.registered[c.Name]; need > 0 && (declared == nil || *declared != need) {
+			return errors.New(c.Hints.Downgrade)
+		}
+	}
+	return nil
+}
+
+func (r agentRequirements) anyRegistered() bool {
+	for _, v := range r.registered {
+		if v != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func readAgentRequirements(path string) (agentRequirements, error) {
@@ -50,14 +118,14 @@ func readAgentRequirements(path string) (agentRequirements, error) {
 	}
 	defer f.Close()
 	raw, err := safehttp.ReadBounded(f, 8<<20)
+	if err == nil {
+		r.registered, err = readRegistered(raw)
+	}
 	if err != nil || json.Unmarshal(raw, &r) != nil || r.Mita < 0 || r.WireGuard < 0 || r.SSH < 0 || r.Binding < 0 || r.Egress < 0 || r.Forward < 0 || r.Revision < 0 {
 		return r, errors.New("agent 本地兼容状态无效")
 	}
-	if r.TLSTransport < 0 || r.TLSTransport > 1 {
-		return r, errors.New("agent 普通 TLS 传输能力状态无效")
-	}
-	if r.Xray < 0 || r.Xray > 1 {
-		return r, errors.New("agent Xray 能力状态无效")
+	if err = r.validRegistered(earlyRegistered); err != nil {
+		return r, err
 	}
 	if r.SSH > 0 || r.WireGuard > 0 {
 		r.Egress = max(1, r.Egress)
@@ -71,8 +139,8 @@ func readAgentRequirements(path string) (agentRequirements, error) {
 	if r.IPv6Ingress < 0 || r.IPv6Ingress > networkconfig.IPv6IngressVersion {
 		return r, errors.New("agent 仅 IPv6 接入状态无效")
 	}
-	if r.ResolveStrat < 0 || r.ResolveStrat > networkconfig.ResolveStrategyVersion {
-		return r, errors.New("agent 解析优先级状态无效")
+	if err = r.validRegistered(lateRegistered()); err != nil {
+		return r, err
 	}
 	if r.OpenRCMieru < 0 || r.OpenRCMieru > 1 || r.OpenRC < 0 || r.OpenRC > 1 {
 		return r, errors.New("agent OpenRC 特性状态无效")
@@ -118,11 +186,8 @@ func (r agentRequirements) check(c networkconfig.ExecutableCapabilities) error {
 	if c.ForwardUDP > networkconfig.ForwardUDPVersion || r.ForwardUDP < 0 || r.ForwardUDP > networkconfig.ForwardUDPVersion || (r.ForwardUDP > 0 && udpVersion < r.ForwardUDP) {
 		return errors.New("候选 agent 不支持本机 UDP 会话管理，拒绝降级")
 	}
-	if r.TLSTransport > 0 && c.TLSTransport != r.TLSTransport {
-		return errors.New("候选 agent 不支持本机普通 TLS 传输，拒绝降级")
-	}
-	if r.Xray > 0 && c.Xray != r.Xray {
-		return errors.New("候选 agent 不支持本机 Xray 入口与计量，拒绝降级")
+	if err := r.checkRegistered(c, earlyRegistered); err != nil {
+		return err
 	}
 	if r.OpenRCMieru > 0 && r.OpenRCMieru != c.OpenRCMieru {
 		return errors.New("候选 agent 不支持本机 OpenRC mieru 计量，拒绝降级")
@@ -130,8 +195,8 @@ func (r agentRequirements) check(c networkconfig.ExecutableCapabilities) error {
 	if r.OpenRC > 0 && r.OpenRC != c.OpenRC {
 		return errors.New("候选 agent 不支持本机 OpenRC 服务管理，拒绝降级；原程序保持不变")
 	}
-	if r.ResolveStrat > 0 && c.ResolveStrategy != r.ResolveStrat {
-		return errors.New("候选 agent 不支持本机已启用的 IPv6 优先解析，拒绝降级")
+	if err := r.checkRegistered(c, lateRegistered()); err != nil {
+		return err
 	}
 	if r.NAT > 0 && c.NAT < r.NAT {
 		return errors.New("候选 agent 不支持已启用的 NAT 端口适配，拒绝降级")
@@ -162,7 +227,7 @@ func CheckAgentCompatibility(ctx context.Context, binary, statePath string) erro
 	if err != nil {
 		return err
 	}
-	if r.ResolveStrat == 0 && r.TLSTransport == 0 && r.Xray == 0 && r.OpenRC == 0 && r.NAT == 0 && r.Mita == 0 && r.Binding == 0 && r.Egress == 0 && r.Forward == 0 && r.ForwardUDP == 0 && !r.billingRequired() {
+	if !r.anyRegistered() && r.OpenRC == 0 && r.NAT == 0 && r.Mita == 0 && r.Binding == 0 && r.Egress == 0 && r.Forward == 0 && r.ForwardUDP == 0 && !r.billingRequired() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

@@ -18,9 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
-	"ctlvps/internal/core"
-	"ctlvps/internal/networkconfig"
 )
 
 // Client talks to ctlvpsd.
@@ -75,23 +74,11 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, gz bo
 		return err
 	}
 	req.Header.Set("User-Agent", "ctlvps-agent/"+c.Version)
-	if (path == agentproto.PathDesired || path == agentproto.PathApplyReport) && runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
-		req.Header.Set(agentproto.TLSTransportHeader, fmt.Sprint(agentproto.TLSTransportVersion))
-	}
-	if path == agentproto.PathDesired && runtime.GOOS == "linux" {
-		req.Header.Set(networkconfig.IPv6IngressHeader, fmt.Sprint(networkconfig.IPv6IngressVersion))
-		req.Header.Set(networkconfig.ResolveStrategyHeader, fmt.Sprint(networkconfig.ResolveStrategyVersion))
-		req.Header.Set(agentproto.NetworkBindingHeader, fmt.Sprint(agentproto.NetworkBindingVersion))
-		req.Header.Set(agentproto.NetworkWireGuardHeader, fmt.Sprint(agentproto.NetworkWireGuardVersion))
-		if core.XrayPlatform() {
-			req.Header.Set(agentproto.XrayHeader, fmt.Sprint(agentproto.XrayVersion))
-		}
-		req.Header.Set(networkconfig.MitaHeader, fmt.Sprint(networkconfig.MitaVersion))
-		req.Header.Set(agentproto.NetworkSSHHeader, fmt.Sprint(agentproto.NetworkSSHVersion))
-		req.Header.Set(agentproto.NetworkEgressHeader, fmt.Sprint(agentproto.NetworkEgressVersion))
-		req.Header.Set(agentproto.NetworkForwardHeader, fmt.Sprint(agentproto.NetworkForwardVersion))
-		req.Header.Set(networkconfig.ForwardUDPHeader, fmt.Sprint(networkconfig.ForwardUDPVersion))
-		req.Header.Set(agentproto.NetworkIngressHeader, fmt.Sprint(agentproto.NetworkIngressVersion))
+	switch path {
+	case agentproto.PathDesired:
+		agentcap.SetRequestHeaders(req.Header, agentcap.RouteDesired, capabilityPlatform())
+	case agentproto.PathApplyReport:
+		agentcap.SetRequestHeaders(req.Header, agentcap.RouteApplyReport, capabilityPlatform())
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")

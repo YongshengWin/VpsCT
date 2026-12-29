@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/conntail"
 	"ctlvps/internal/core"
@@ -688,30 +689,7 @@ func (a *Agent) diagnostics(ctx context.Context) agentproto.Diagnostics {
 		}
 		d.ForwardUDP = &udp
 	}
-	if runtime.GOOS == "linux" {
-		d.NetworkBillingVersion = agentproto.NetworkBillingVersion
-		d.IPv6IngressVersion = networkconfig.IPv6IngressVersion
-		d.ResolveStrategyVersion = networkconfig.ResolveStrategyVersion
-		d.NetworkBindingVersion = agentproto.NetworkBindingVersion
-		d.ListenBindingVersion = 1
-		d.ForwardDNSVersion = 1
-		d.ForwardPrivateVersion = 1
-		d.NetworkEgressVersion = agentproto.NetworkEgressVersion
-		d.NetworkProxyInboundVersion = agentproto.NetworkProxyInboundVersion
-		if runtime.GOARCH == "amd64" {
-			d.TLSTransportVersion = agentproto.TLSTransportVersion
-		}
-		d.MitaVersion = networkconfig.MitaVersion
-		if core.XrayPlatform() {
-			d.XrayVersion = agentproto.XrayVersion
-		}
-		d.NetworkSSHVersion = agentproto.NetworkSSHVersion
-		d.NetworkWireGuardVersion = agentproto.NetworkWireGuardVersion
-		d.NetworkForwardVersion = agentproto.NetworkForwardVersion
-		d.ForwardTransportVersion = 1
-		d.ForwardUDPVersion = networkconfig.ForwardUDPVersion
-		d.NetworkTransportVersion = agentproto.NetworkTransportVersion
-	}
+	agentcap.FillDiagnostics(&d, capabilityPlatform())
 	if policy, e := secureupdate.LoadPolicy(); e == nil {
 		if !policy.ChecksumOnly {
 			d.Warnings = append(append([]string(nil), d.Warnings...), secureupdate.TrustWarnings(secureupdate.StateDir, time.Now())...)
