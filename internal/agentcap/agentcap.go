@@ -167,6 +167,14 @@ var (
 		Hints: Hints{Gate: "此服务器有使用 nftables 内核转发的固定转发，需要支持该引擎的 agent；请先升级，或把这些转发改回 sing-box 引擎",
 			Downgrade: "候选 agent 不支持本机已启用的 nftables 内核转发，拒绝降级", State: "agent nftables 内核转发状态无效", Persisted: "unsupported persisted nftables forward version"}}
 
+	// A forward with a backup target names its standby in the desired state.
+	// An agent without the capability would drop the field and then refuse
+	// the whole state for its digest, so delivery is gated. Nothing persists
+	// on the agent: an older agent simply stops probing the standby.
+	ForwardFailover = &Capability{Name: "forward_failover", Label: "转发备用目标与故障切换", Version: networkconfig.ForwardFailoverVersion, Since: "0.1.11",
+		Header: networkconfig.ForwardFailoverHeader, Diagnostics: "forward_failover_version", GateCode: upgradeRequired,
+		Hints: Hints{Gate: "此服务器有配置了备用目标的固定转发，需要支持备用目标探测的 agent；请先升级，或移除这些转发的备用目标"}}
+
 	// Reported in diagnostics only: the controller checks these before it
 	// accepts a change, with rules of its own.
 	ListenBinding       = &Capability{Name: "listen_binding", Label: "Snell/mieru 独立监听保护", Version: 1, Since: "0.1.5", Diagnostics: "listen_binding_version", State: "listen_binding_version", Executable: "listen_binding"}
@@ -182,7 +190,7 @@ var (
 )
 
 var registry = []*Capability{
-	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP, ForwardNftables,
+	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP, ForwardNftables, ForwardFailover,
 	ListenBinding, ForwardDNS, ForwardPrivate, ForwardTransport, NetworkBilling, NetworkProxyInbound, NetworkTransport, ForwardProbe,
 }
 

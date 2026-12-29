@@ -26,6 +26,16 @@ func (d *DesiredState) UsesForwardNftables() bool {
 	return false
 }
 
+// UsesForwardFailover reports whether a forward names a standby target.
+func (d *DesiredState) UsesForwardFailover() bool {
+	for _, f := range d.Forwards {
+		if f.Standby != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // UsesResolveStrategy reports whether the state carries a resolve strategy an
 // agent without that capability would silently ignore.
 func (d *DesiredState) UsesResolveStrategy() bool {

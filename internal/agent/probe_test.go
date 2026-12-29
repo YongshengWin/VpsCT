@@ -486,6 +486,77 @@ func TestProbeTargetsFollowTheAppliedEgress(t *testing.T) {
 	}
 }
 
+// The standby of a forward is one more subject, dialled the way the active
+// target is: same interface, same source address, the forward's own grant
+// for a private address. Where the active target is not dialled, neither is
+// the standby.
+func TestStandbyProbeTargets(t *testing.T) {
+	forward := func(id int64, network, standby string) agentproto.ForwardSpec {
+		cfg := networkconfig.Forward{ListenMode: "all", ListenPort: 20000 + int(id), Network: network, TargetHost: "203.0.113.10", TargetPort: 443, SourceMode: "all"}
+		if network != "udp" {
+			cfg.MaxTCPConnections = 8
+		}
+		if network != "tcp" {
+			cfg.MaxUDPSessions, cfg.UDPIdleSeconds = 8, 30
+		}
+		f := agentproto.ForwardSpec{ForwardID: id, Revision: id + 10, Config: cfg}
+		if standby != "" {
+			f.Standby = &agentproto.ForwardStandby{Host: standby, Port: 8443}
+		}
+		return f
+	}
+	wan := networkconfig.Interface{ID: strings.Repeat("1", 32), Name: "wan1", Index: 3}
+	direct := networkconfig.Direct{InterfaceID: wan.ID, Family: "dual",
+		SourceIPv4: &networkconfig.Address{InterfaceID: wan.ID, Address: "198.51.100.7"}, SourceIPv6: &networkconfig.Address{InterfaceID: wan.ID, Address: "2001:db8::7"}}
+	resolved := networkconfig.Resolved{Direct: &networkconfig.ResolvedDirect{Config: direct, Interface: &wan, Owners: []networkconfig.Interface{wan}}}
+	plain, bound, v6, udp, tunnel, pending, private, granted, none := forward(1, "tcp", "203.0.113.20"), forward(2, "both", "203.0.113.20"), forward(3, "tcp", "2001:db8:1::20"),
+		forward(4, "udp", "203.0.113.20"), forward(5, "tcp", "203.0.113.20"), forward(6, "tcp", "203.0.113.20"), forward(7, "tcp", "10.42.0.9"), forward(8, "tcp", "10.42.0.9"), forward(9, "tcp", "")
+	bound.Config.EgressProfileID, bound.Config.EgressRevision, bound.Direct = 4, 1, &direct
+	v6.Config.EgressProfileID, v6.Config.EgressRevision, v6.Direct = 4, 1, &direct
+	tunnel.Config.EgressProfileID, tunnel.Config.EgressRevision, tunnel.SOCKS5 = 3, 1, &agentproto.SOCKS5Egress{}
+	granted.ForwardGrants = []networkconfig.ForwardGrant{{ForwardID: 8, Address: "10.42.0.9", Port: 8443}}
+	// A grant for the same address on another port, or of another forward,
+	// does not open the standby.
+	private.ForwardGrants = []networkconfig.ForwardGrant{{ForwardID: 7, Address: "10.42.0.9", Port: 443}, {ForwardID: 8, Address: "10.42.0.9", Port: 8443}}
+	binding := func(id int64, applied networkconfig.Resolved, pending bool) networkguard.Binding {
+		return networkguard.Binding{ForwardID: id, Pending: pending, Applied: applied}
+	}
+	plan := &networkguard.Plan{Bindings: []networkguard.Binding{binding(1, networkconfig.Resolved{}, false), binding(2, resolved, false), binding(3, resolved, false), binding(4, networkconfig.Resolved{}, false),
+		binding(5, networkconfig.Resolved{}, false), binding(6, networkconfig.Resolved{}, true), binding(7, networkconfig.Resolved{}, false), binding(8, networkconfig.Resolved{}, false), binding(9, networkconfig.Resolved{}, false)}}
+	ds := &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{plain, bound, v6, udp, tunnel, pending, private, granted, none}}
+	got := map[int64]probeTarget{}
+	active := 0
+	for _, target := range desiredProbeTargets(ds, plan, nil) {
+		if target.key.kind != agentproto.ProbeForwardStandby {
+			active++
+			continue
+		}
+		if _, dup := got[target.key.id]; dup {
+			t.Fatal("standby listed twice", target.key)
+		}
+		got[target.key.id] = target
+	}
+	sb := func(id int64) probeKey { return probeKey{agentproto.ProbeForwardStandby, id} }
+	want := map[int64]probeTarget{
+		1: {key: sb(1), revision: 11, address: "203.0.113.20", port: 8443},
+		2: {key: sb(2), revision: 12, address: "203.0.113.20", port: 8443, iface: "wan1", source: "198.51.100.7"},
+		3: {key: sb(3), revision: 13, address: "2001:db8:1::20", port: 8443, iface: "wan1", source: "2001:db8::7"},
+		4: {key: sb(4), revision: 14, status: agentproto.ProbeUnsupported, reason: "udp_only"},
+		5: {key: sb(5), revision: 15, status: agentproto.ProbeUnsupported, reason: "tunnel_egress"},
+		6: {key: sb(6), revision: 16, status: agentproto.ProbeSkipped, reason: "not_applied"},
+		7: {key: sb(7), revision: 17, status: agentproto.ProbeUnsupported, reason: "standby_target"},
+		8: {key: sb(8), revision: 18, address: "10.42.0.9", port: 8443},
+	}
+	if active != len(ds.Forwards) || !reflect.DeepEqual(got, want) {
+		for id, target := range want {
+			if got[id] != target {
+				t.Errorf("standby of %d:\n got %+v\nwant %+v", id, got[id], target)
+			}
+		}
+		t.Fatalf("%d active subjects, %d standby subjects", active, len(got))
+	}
+}
+
 func TestAgentHeartbeatCarriesProbesOnlyForADeclaringController(t *testing.T) {
 	a := &Agent{probes: newProber(defaultProbeConfig())}
 	a.probes.dial = func(context.Context, probeTarget, time.Duration) (time.Duration, error) { return time.Millisecond, nil }

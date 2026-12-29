@@ -22,9 +22,14 @@ const (
 // Probe subjects. A forward is probed at its own fixed target. A node is
 // probed at the endpoint of its TCP tunnel egress, which is how one hop of a
 // managed transit is observed.
+//
+// A forward with failover has a second subject, its standby target, reported
+// under the same forward id. Only an agent with the forward_failover
+// capability reports it, and only a controller which sent a standby gets it.
 const (
-	ProbeForward = "forward"
-	ProbeNode    = "node"
+	ProbeForward        = "forward"
+	ProbeNode           = "node"
+	ProbeForwardStandby = "forward_standby"
 )
 
 // Probe outcomes. Only ok and fail were measured by a TCP connect.
@@ -40,7 +45,7 @@ const (
 var probeReasons = map[string]map[string]bool{
 	ProbeOK:          {"": true},
 	ProbeFail:        {"refused": true, "timeout": true, "unreachable": true, "bind": true, "error": true},
-	ProbeUnsupported: {"udp_only": true, "tunnel_egress": true, "budget": true, "platform": true},
+	ProbeUnsupported: {"udp_only": true, "tunnel_egress": true, "budget": true, "platform": true, "standby_target": true},
 	ProbeSkipped:     {"not_applied": true, "unknown_subject": true},
 }
 
@@ -68,13 +73,13 @@ func (p ProbeResult) Subject() string {
 
 func (p ProbeResult) Validate() error {
 	kind := p.Subject()
-	if kind != ProbeForward && kind != ProbeNode {
+	if kind != ProbeForward && kind != ProbeNode && kind != ProbeForwardStandby {
 		return errors.New("探测对象类型无效")
 	}
 	if p.ID < 1 || p.ID > 1<<53-1 || p.Revision < 0 || p.Revision > 1<<53-1 {
 		return errors.New("探测对象编号无效")
 	}
-	if kind == ProbeForward {
+	if kind == ProbeForward || kind == ProbeForwardStandby {
 		if _, err := (ResourceIdentity{Kind: "forward", ID: p.ID}).Mark(); err != nil {
 			return err
 		}

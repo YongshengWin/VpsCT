@@ -16,6 +16,11 @@ const ForwardUDPHeader = "X-Ctlvps-Forward-UDP-Version"
 const ForwardNftablesVersion = 1
 const ForwardNftablesHeader = "X-Ctlvps-Forward-Nftables-Version"
 
+// ForwardFailover: a fixed forward names a standby target, which the agent
+// probes next to the active one. The standby is never forwarded to.
+const ForwardFailoverVersion = 1
+const ForwardFailoverHeader = "X-Ctlvps-Forward-Failover-Version"
+
 // Forward engines. ForwardEngineAuto is a request only; a stored forward and
 // the wire always name the engine that carries it.
 const (

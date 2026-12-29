@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 
 	"ctlvps/internal/agentproto"
@@ -67,6 +68,9 @@ func desiredProbeTargets(ds *agentproto.DesiredState, plan *networkguard.Plan, u
 			t.iface, t.source = probeLocalBinding(b.Applied.Direct, ip)
 		}
 		out = append(out, t)
+		if f.Standby != nil {
+			out = append(out, standbyProbeTarget(f, t, b))
+		}
 	}
 	// One hop of a managed transit: the entry node's SS-2022 egress endpoint,
 	// which is a TCP listener on the landing server. WireGuard and the other
@@ -89,6 +93,42 @@ func desiredProbeTargets(ds *agentproto.DesiredState, plan *networkguard.Plan, u
 		out = append(out, t)
 	}
 	return out
+}
+
+// standbyProbeTarget is the second subject of a forward with failover: the
+// target it is not using. It leaves by the same interface and source address
+// as the active target, and is dialled only when the active one is, so a
+// path which cannot be measured is not measured for the standby either.
+//
+// The standby is a literal address from the applied configuration. A private
+// one needs the same host-local grant a private forward target needs; the
+// controller cannot make the agent connect into a private network by naming
+// it as a backup.
+func standbyProbeTarget(f agentproto.ForwardSpec, active probeTarget, b networkguard.Binding) probeTarget {
+	t := probeTarget{key: probeKey{agentproto.ProbeForwardStandby, f.ForwardID}, revision: f.Revision}
+	if !active.dialable() {
+		t.status, t.reason = active.status, active.reason
+		return t
+	}
+	config := f.StandbyConfig()
+	ip, err := config.LiteralTarget()
+	if err != nil {
+		ip, err = networkconfig.HostAddress(config.TargetHost)
+		if err == nil && !networkconfig.NeedsTransportGrant(ip) {
+			err = errors.New("standby target is not allowed")
+		}
+		if err == nil {
+			_, err = (networkconfig.ResolvedForwardTarget{ResolvedSOCKS5: networkconfig.ResolvedSOCKS5{Address: ip.String(), Port: config.TargetPort}}).
+				WithGrants(f.ForwardID, config.EgressProfileID, f.ForwardGrants)
+		}
+	}
+	if err != nil {
+		t.status, t.reason = agentproto.ProbeUnsupported, "standby_target"
+		return t
+	}
+	t.address, t.port = ip.String(), config.TargetPort
+	t.iface, t.source = probeLocalBinding(b.Applied.Direct, ip)
+	return t
 }
 
 // probeLocalBinding mirrors the core's bind_interface and inet4/6_bind_address

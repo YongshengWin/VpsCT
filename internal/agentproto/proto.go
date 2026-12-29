@@ -141,6 +141,7 @@ type Diagnostics struct {
 	ForwardPrivateVersion      int                            `json:"forward_private_version,omitempty"`
 	ForwardTransportVersion    int                            `json:"forward_transport_version,omitempty"`
 	ForwardProbeVersion        int                            `json:"forward_probe_version,omitempty"`
+	ForwardFailoverVersion     int                            `json:"forward_failover_version,omitempty"`
 	ForwardGrants              []networkconfig.ForwardGrant   `json:"forward_grants,omitempty"`
 	ListenBindingVersion       int                            `json:"listen_binding_version,omitempty"`
 	NetworkGuardError          string                         `json:"network_guard_error,omitempty"`

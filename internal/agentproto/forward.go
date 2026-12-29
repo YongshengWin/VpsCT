@@ -25,9 +25,40 @@ type ForwardSpec struct {
 	Retired   bool                  `json:"retired,omitempty"`
 	// Engine is empty for the shared sing-box process, which keeps the wire
 	// form of every such forward unchanged, or "nftables".
-	Engine         string                       `json:"engine,omitempty"`
+	Engine string `json:"engine,omitempty"`
+	// Standby is the configured target the forward is not using right now.
+	// It is probed, never forwarded to; Config always names the active one.
+	Standby        *ForwardStandby              `json:"standby,omitempty"`
 	RuntimeNetwork *networkconfig.Resolved      `json:"-"`
 	ForwardGrants  []networkconfig.ForwardGrant `json:"-"`
+}
+
+// ForwardStandby is the other target of a forward with failover. Only
+// literal addresses are accepted: a standby is not resolved.
+type ForwardStandby struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+}
+
+// Validate checks the standby against the forward it belongs to.
+func (s ForwardStandby) Validate(config networkconfig.Forward) error {
+	ip, err := networkconfig.HostAddress(s.Host)
+	if err != nil || ip.String() != s.Host || s.Port < 1 || s.Port > 65535 {
+		return errors.New("转发备用目标须为规范的 IP 地址和 1–65535 的端口")
+	}
+	if s.Host == config.TargetHost && s.Port == config.TargetPort {
+		return errors.New("转发备用目标不能与当前目标相同")
+	}
+	return nil
+}
+
+// StandbyConfig is the forward as it would be with the standby as target.
+func (f ForwardSpec) StandbyConfig() networkconfig.Forward {
+	config := f.Config
+	if f.Standby != nil {
+		config.TargetHost, config.TargetPort = f.Standby.Host, f.Standby.Port
+	}
+	return config
 }
 
 func (f ForwardSpec) Validate() error {
@@ -39,6 +70,14 @@ func (f ForwardSpec) Validate() error {
 	}
 	if err := f.Config.Validate(); err != nil {
 		return err
+	}
+	if f.Standby != nil {
+		if f.Blocked || f.Retired {
+			return errors.New("已停用或退役的转发不携带备用目标")
+		}
+		if err := f.Standby.Validate(f.Config); err != nil {
+			return err
+		}
 	}
 	count := 0
 	for _, present := range []bool{f.Direct != nil, f.SOCKS5 != nil, f.SSH != nil, f.WireGuard != nil, f.SS2022 != nil, f.ProxyNode != nil} {
