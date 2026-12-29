@@ -71,7 +71,7 @@ const (
 )
 
 // generationSettingKeys are the settings rows that are inputs of desired state.
-var generationSettingKeys = []string{"core.singbox_version", "core.snell_version", "core.singbox_sha256", "core.snell_sha256", "connlog.self_enabled"}
+var generationSettingKeys = []string{"core.singbox_version", "core.snell_version", "core.singbox_sha256", "core.snell_sha256", "connlog.self_enabled", "core.mita_version", "core.mita_sha256"}
 
 func settingKeyIn(row string) string {
 	return row + ".key IN ('" + strings.Join(generationSettingKeys, "','") + "')"
@@ -99,7 +99,7 @@ var generationTables = []generationTable{
 				Target:  targetNodeServers},
 			{Name: "network_generation_node_resolve_strategy", Event: "UPDATE",
 				Columns: []string{"resolve_strategy"},
-				Guard:   "NEW.source='deployed'", Target: "server_id=NEW.server_id"},
+				Guard:   guardDeployedEitherRow, Target: targetNodeServers},
 		},
 		Ignored: map[string]string{
 			"id":                  "primary key, never rewritten",

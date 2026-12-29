@@ -1,12 +1,15 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+
+	"ctlvps/internal/domain"
 )
 
 type schemaTrigger struct{ Table, SQL string }
@@ -205,8 +208,8 @@ func TestGenerationTriggerSQLMatchesDatabase(t *testing.T) {
 		t.Fatal("unknown trigger rendered")
 	}
 	const want = "CREATE TRIGGER network_generation_node_resolve_strategy AFTER UPDATE OF resolve_strategy ON nodes\n" +
-		" WHEN NEW.source='deployed' AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN\n" +
-		" UPDATE server_network_generations SET generation=generation+1 WHERE server_id=NEW.server_id;\n" +
+		" WHEN (NEW.source='deployed' OR OLD.source='deployed') AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN\n" +
+		" UPDATE server_network_generations SET generation=generation+1 WHERE server_id IN (OLD.server_id,NEW.server_id);\n" +
 		" END"
 	if got, _ := generationTriggerSQL("nodes", "network_generation_node_resolve_strategy"); got != want {
 		t.Fatalf("rendered text changed:\n%s", got)
@@ -247,5 +250,35 @@ func TestTriggerManifestDetectsDrift(t *testing.T) {
 			}
 			t.Fatalf("drift not reported; problems: %q", problems)
 		})
+	}
+}
+
+// The mieru pin is an input of desired state, so saving it must advance the
+// generation of every server like the sing-box and Snell pins do.
+func TestMitaSettingsAdvanceNetworkGeneration(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	sv := &domain.Server{Name: "mita-generation", PublicHost: "203.0.113.61", Enabled: true}
+	if err := s.CreateServer(ctx, sv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO server_network_generations(server_id,generation) VALUES(?,1)`, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	generation := func() (g int64) {
+		t.Helper()
+		if err := s.db.QueryRowContext(ctx, `SELECT generation FROM server_network_generations WHERE server_id=?`, sv.ID).Scan(&g); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	for _, key := range []string{"core.mita_version", "core.mita_sha256"} {
+		before := generation()
+		if err := s.SetSetting(ctx, key, "fixture-"+key); err != nil {
+			t.Fatal(err)
+		}
+		if generation() <= before {
+			t.Fatalf("%s did not advance the network generation", key)
+		}
 	}
 }

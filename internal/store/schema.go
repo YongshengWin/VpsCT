@@ -839,4 +839,29 @@ END;`,
 	// tables and the probe state of the standby target are observations and
 	// operator intent; no trigger watches them.
 	forwardFailoverSchema,
+	// v61: close two gaps the trigger manifest exposed. The mieru version and
+	// checksum settings are inputs of desired state like the sing-box and
+	// Snell ones but advanced no generation; and the node resolve-strategy
+	// trigger looked only at the new row, unlike its sibling node triggers.
+	// The statements are the manifest's rendering at the time of writing.
+	`DROP TRIGGER network_generation_setting_insert;
+CREATE TRIGGER network_generation_setting_insert AFTER INSERT ON settings
+ WHEN NEW.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_setting_update;
+CREATE TRIGGER network_generation_setting_update AFTER UPDATE ON settings
+ WHEN (NEW.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') OR OLD.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256')) AND (NEW.key IS NOT OLD.key OR NEW.value IS NOT OLD.value) BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_setting_delete;
+CREATE TRIGGER network_generation_setting_delete AFTER DELETE ON settings
+ WHEN OLD.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_node_resolve_strategy;
+CREATE TRIGGER network_generation_node_resolve_strategy AFTER UPDATE OF resolve_strategy ON nodes
+ WHEN (NEW.source='deployed' OR OLD.source='deployed') AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN
+ UPDATE server_network_generations SET generation=generation+1 WHERE server_id IN (OLD.server_id,NEW.server_id);
+ END;`,
 }
