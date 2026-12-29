@@ -26,6 +26,7 @@ type MeterIdentity struct {
 type State struct {
 	ForwardUDPVersion       int                              `json:"forward_udp_version,omitempty"`
 	ForwardNftablesVersion  int                              `json:"forward_nftables_version,omitempty"`
+	ForwardLimitVersion     int                              `json:"forward_limit_version,omitempty"`
 	KernelForward           *kernelForwardState              `json:"kernel_forward,omitempty"`
 	ForwardEngines          map[int64]string                 `json:"forward_engines,omitempty"`
 	OpenRCMieruVersion      int                              `json:"openrc_mieru_version,omitempty"`

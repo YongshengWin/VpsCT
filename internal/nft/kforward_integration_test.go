@@ -2,6 +2,7 @@ package nft
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"ctlvps/internal/agentproto"
+	"ctlvps/internal/networkconfig"
 )
 
 // TestKernelForward runs only in the disposable privileged meter-test
@@ -99,4 +101,50 @@ func TestKernelForward(t *testing.T) {
 	if err := m.RemoveKernelForwards(ctx); err != nil {
 		t.Fatal("removal must be repeatable:", err)
 	}
+}
+
+// TestKernelForwardLimit runs only in the disposable privileged meter-test
+// container. It measures, with real packets, that the bandwidth ceiling of a
+// forward bounds what is delivered in each direction for TCP and UDP, for a
+// forward the kernel carries and for one relayed by a marked local process,
+// and that a blocked forward passes and charges nothing.
+func TestKernelForwardLimit(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Getenv("CTLVPS_KERNEL_TEST") != "1" {
+		t.Skip("isolated Linux forwarding namespace test")
+	}
+	const low, high = 1 << 20, 8 << 20
+	dir := t.TempDir()
+	write := func(name, rules string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(rules), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meters := func(rate int64, blocked bool) (string, error) {
+		return ForwardRules([]agentproto.ForwardMeterRule{
+			{ForwardID: 11, ListenPort: 24011, Engine: "nftables", RateUp: rate, RateDown: rate, Blocked: blocked},
+			{ForwardID: 12, ListenPort: 24012, RateUp: rate, RateDown: rate, Blocked: blocked},
+		})
+	}
+	rules, err := KernelForwardRules(KernelForwardPlan{Fenced: []string{"l-wan"}, Forwards: []KernelForward{
+		{ForwardID: 11, Network: "both", ListenPort: 24011, Interface: "l-wan", Target: netip.MustParseAddr("192.0.2.50"), TargetPort: 9001, MaxTCP: 64, MaxUDP: 64, UDPIdleSeconds: 30},
+	}})
+	write("kforward.nft", rules, err)
+	rules, err = meters(0, false)
+	write("unlimited.nft", rules, err)
+	rules, err = meters(low, false)
+	write("limit_low.nft", rules, err)
+	rules, err = meters(high, false)
+	write("limit_high.nft", rules, err)
+	rules, err = meters(low, true)
+	write("blocked.nft", rules, err)
+	out, err := exec.Command("python3", "/work/scripts/meter-test/kforward_limit.py", dir,
+		fmt.Sprint(low), fmt.Sprint(high), fmt.Sprint(networkconfig.ForwardRateBucket(low)), fmt.Sprint(networkconfig.ForwardRateBucket(high))).CombinedOutput()
+	if err != nil {
+		t.Fatalf("forward limit verification failed: %v\n%s", err, out)
+	}
+	t.Log(string(out))
 }

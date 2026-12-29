@@ -37,6 +37,9 @@ func ForwardRules(meters []agentproto.ForwardMeterRule) (string, error) {
 		if ids[m.ForwardID] || (!m.Retired && (m.ListenPort < 1 || m.ListenPort > 65535 || ports[m.ListenPort])) || (m.Retired && !m.Blocked) {
 			return "", errors.New("invalid forward meter identity")
 		}
+		if (networkconfig.ForwardLimit{UpBytesPerSecond: m.RateUp, DownBytesPerSecond: m.RateDown}).Validate() != nil {
+			return "", errors.New("invalid forward rate limit")
+		}
 		ids[m.ForwardID] = true
 		fmt.Fprintf(&s, "add counter inet %s f%d_rx\nadd counter inet %s f%d_tx\n", ForwardTable, m.ForwardID, ForwardTable, m.ForwardID)
 		if m.Retired {
@@ -60,6 +63,9 @@ func ForwardRules(meters []agentproto.ForwardMeterRule) (string, error) {
 				fmt.Fprintf(&s, "add rule inet %s %s ct mark 0x%08x drop\n", ForwardTable, d.chain, mark)
 				continue
 			}
+			if d.chain == "input" {
+				s.WriteString(rateRules(d.chain, "iifname != \"lo\" ", mark, m))
+			}
 			fmt.Fprintf(&s, "add rule inet %s %s %s != \"lo\" ct mark 0x%08x counter name f%d_%s return\n", ForwardTable, d.chain, d.iface, bootstrap, m.ForwardID, d.suffix)
 			fmt.Fprintf(&s, "add rule inet %s %s %s != \"lo\" ct mark 0x%08x counter name f%d_%s return\n", ForwardTable, d.chain, d.iface, mark, m.ForwardID, d.suffix)
 		}
@@ -70,6 +76,30 @@ func ForwardRules(meters []agentproto.ForwardMeterRule) (string, error) {
 	}
 	s.WriteString(kernelMeterRules(meters))
 	return s.String(), nil
+}
+
+// rateRules bounds the bandwidth of one forward where its packets arrive on
+// this host, ahead of the rule that charges them: a packet over the rate is
+// dropped and not counted.
+//
+// The original direction of a marked flow is the client sending towards the
+// target and the reply direction the target answering, both for a flow the
+// kernel translates (forward hook) and for the two connections of a proxied
+// forward as they are received (input hook): the client leg arrives in its
+// original direction and the target leg in its reply direction. Each
+// direction has one token bucket shared by every connection of the forward.
+func rateRules(chain, scope string, mark uint32, m agentproto.ForwardMeterRule) string {
+	var s strings.Builder
+	for _, d := range []struct {
+		direction string
+		rate      int64
+	}{{"original", m.RateUp}, {"reply", m.RateDown}} {
+		if d.rate > 0 {
+			fmt.Fprintf(&s, "add rule inet %s %s %sct mark 0x%08x ct direction %s limit rate over %d bytes/second burst %d bytes drop\n",
+				ForwardTable, chain, scope, mark, d.direction, d.rate, networkconfig.ForwardRateBurst(d.rate))
+		}
+	}
+	return s.String()
 }
 
 func usesKernelMeters(meters []agentproto.ForwardMeterRule) bool {
@@ -104,6 +134,7 @@ func kernelMeterRules(meters []agentproto.ForwardMeterRule) string {
 			continue
 		}
 		mark, _ := (agentproto.ResourceIdentity{Kind: "forward", ID: m.ForwardID}).Mark()
+		s.WriteString(rateRules("forward", "", mark, m))
 		fmt.Fprintf(&s, "add rule inet %s forward ct mark 0x%08x counter name f%d_rx counter name f%d_tx return\n", ForwardTable, mark, m.ForwardID, m.ForwardID)
 	}
 	fmt.Fprintf(&s, "add rule inet %s forward ct mark & 0xff000000 == 0x%08x drop\n", ForwardTable, agentproto.ForwardMarkPrefix)

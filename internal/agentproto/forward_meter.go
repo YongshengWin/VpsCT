@@ -59,6 +59,19 @@ type ForwardMeterRule struct {
 	// of the shared process stay in place for such a forward, so one changing
 	// engines is counted without a gap on either side of the switch.
 	Engine string `json:"engine,omitempty"`
+	// RateUp and RateDown are bandwidth ceilings in bytes per second for
+	// client-to-target and target-to-client packets; zero is unlimited.
+	RateUp   int64 `json:"rate_up,omitempty"`
+	RateDown int64 `json:"rate_down,omitempty"`
+}
+
+// WithLimit copies a forward's bandwidth ceiling into its accounting rule,
+// the only place the agent enforces it.
+func (m ForwardMeterRule) WithLimit(f ForwardSpec) ForwardMeterRule {
+	if f.Limit != nil {
+		m.RateUp, m.RateDown = f.Limit.UpBytesPerSecond, f.Limit.DownBytesPerSecond
+	}
+	return m
 }
 
 // ForwardKernelStatus tells the controller whether this host can carry a
