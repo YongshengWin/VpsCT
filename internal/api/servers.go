@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/desired"
@@ -398,7 +398,7 @@ func (a *API) updateServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if wire := networkconfig.ServerWireStrategy(s.ResolveStrategy, s.IPv4Only); wire != "" && wire != prevStrategy {
-		if err := a.requireResolveStrategyAgent(r.Context(), s.ID); err != nil {
+		if err := a.requireAgentCapability(r.Context(), s.ID, agentcap.ResolveStrategy); err != nil {
 			return err
 		}
 	}
@@ -432,21 +432,6 @@ func (a *API) updateServer(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.OK(w, a.serverView(r, s, true))
 	return nil
-}
-
-// requireResolveStrategyAgent refuses a non-default resolve strategy early
-// when the enrolled agent is known not to implement it. An agent which never reported
-// is accepted: the desired-state fetch enforces the same contract later.
-func (a *API) requireResolveStrategyAgent(ctx context.Context, serverID int64) error {
-	ag, err := a.Store.GetAgentByServer(ctx, serverID)
-	if err != nil || len(ag.Diagnostics) == 0 || string(ag.Diagnostics) == "null" || string(ag.Diagnostics) == "{}" {
-		return nil
-	}
-	var d agentproto.Diagnostics
-	if json.Unmarshal(ag.Diagnostics, &d) != nil || d.ResolveStrategyVersion == networkconfig.ResolveStrategyVersion {
-		return nil
-	}
-	return httpx.E(http.StatusConflict, "agent_upgrade_required", "该出口解析策略需要支持此设置的 agent；请先升级此服务器的 agent 后重试")
 }
 
 func (a *API) deleteServer(w http.ResponseWriter, r *http.Request) error {

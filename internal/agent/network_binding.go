@@ -545,12 +545,7 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 	}
 	// Not sticky: the default needs no cleanup by a newer agent, so returning
 	// to it everywhere releases the downgrade floor again.
-	preferenceRequired := 0
-	if ds.UsesResolveStrategy() {
-		preferenceRequired = networkconfig.ResolveStrategyVersion
-	}
-	preferenceChanged := preferenceRequired != a.State.ResolveStrategyVersion
-	a.State.ResolveStrategyVersion = preferenceRequired
+	volatileChanged := a.State.followVolatileCapabilities(ds)
 	a.State.TLSTransportVersion = ds.TLSTransportVersion
 	a.State.XrayVersion = ds.XrayVersion
 	a.State.MitaVersion = ds.MitaVersion
@@ -579,7 +574,7 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 		}
 	}
 	if ds.NetworkBindingVersion == 0 {
-		if mitaRequired > 0 || ds.XrayVersion > 0 || ds.TLSTransportVersion > 0 || preferenceChanged {
+		if mitaRequired > 0 || ds.XrayVersion > 0 || ds.TLSTransportVersion > 0 || volatileChanged {
 			return a.State.Save(a.StateDir)
 		}
 		return nil

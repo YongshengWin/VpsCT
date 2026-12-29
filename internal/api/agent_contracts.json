@@ -54,7 +54,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       }
     ],
     "source": "internal/api/misc.go:351"
@@ -158,11 +158,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/agent.go:566",
+      "x-decode-source": "internal/api/agent.go:484",
       "x-source": "internal/agentproto/proto.go:334"
     },
     "query_parameters": [],
-    "source": "internal/api/agent.go:563"
+    "source": "internal/api/agent.go:481"
   },
   "agentBinaryCandidates": {
     "query_parameters": [],
@@ -176,13 +176,21 @@
     "query_parameters": [],
     "source": "internal/api/agent_api.go:160"
   },
+  "agentCapabilityFloors": {
+    "query_parameters": [],
+    "source": "internal/api/agent_handshake.go:18"
+  },
+  "agentCapabilityGaps": {
+    "query_parameters": [],
+    "source": "internal/api/agent_handshake.go:61"
+  },
   "agentClient": {
     "query_parameters": [],
     "source": "internal/api/agent_api.go:270"
   },
   "agentConnlog": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:618"
+    "source": "internal/api/agent.go:536"
   },
   "agentDescribeRequestBody": {
     "query_parameters": [],
@@ -197,7 +205,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/agent.go:553"
+        "x-source": "internal/api/agent.go:471"
       }
     ],
     "source": "internal/api/agent.go:439"
@@ -1663,6 +1671,10 @@
     "query_parameters": [],
     "source": "internal/api/agentbin.go:110"
   },
+  "agentRequirements": {
+    "query_parameters": [],
+    "source": "internal/api/agent_handshake.go:44"
+  },
   "agentRoute": {
     "query_parameters": [],
     "source": "internal/api/agent.go:38"
@@ -1705,7 +1717,7 @@
   },
   "agentStatusMustHave": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:679"
+    "source": "internal/api/servers.go:664"
   },
   "agentTLSChoices": {
     "query_parameters": [],
@@ -1807,15 +1819,15 @@
             "type": "integer"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:332"
+          "x-source": "internal/api/nodes.go:333"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:334",
-      "x-source": "internal/api/nodes.go:331"
+      "x-decode-source": "internal/api/nodes.go:335",
+      "x-source": "internal/api/nodes.go:332"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:330"
+    "source": "internal/api/nodes.go:331"
   },
   "bulkRegenerateNodes": {
     "request_body": {
@@ -2000,7 +2012,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "offset",
@@ -2019,7 +2031,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -2092,7 +2104,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "offset",
@@ -2111,7 +2123,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -2664,7 +2676,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:185"
+          "x-source": "internal/api/nodes.go:186"
         },
         "enabled": {
           "anyOf": [
@@ -2675,47 +2687,47 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:183"
+          "x-source": "internal/api/nodes.go:184"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:177"
+          "x-source": "internal/api/nodes.go:178"
         },
         "params": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/nodes.go:181"
+          "x-source": "internal/api/nodes.go:182"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:180"
+          "x-source": "internal/api/nodes.go:181"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:178"
+          "x-source": "internal/api/nodes.go:179"
         },
         "server": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:179"
+          "x-source": "internal/api/nodes.go:180"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:182"
+          "x-source": "internal/api/nodes.go:183"
         },
         "uri": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:184"
+          "x-source": "internal/api/nodes.go:185"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:257",
-      "x-source": "internal/api/nodes.go:176"
+      "x-decode-source": "internal/api/nodes.go:258",
+      "x-source": "internal/api/nodes.go:177"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:255"
+    "source": "internal/api/nodes.go:256"
   },
   "createPersonalTemplate": {
     "request_body": {
@@ -3976,7 +3988,7 @@
   },
   "deleteNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:620"
+    "source": "internal/api/nodes.go:621"
   },
   "deletePersonalTemplate": {
     "query_parameters": [],
@@ -3988,7 +4000,7 @@
   },
   "deleteServer": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:452"
+    "source": "internal/api/servers.go:437"
   },
   "deleteShare": {
     "query_parameters": [],
@@ -4024,35 +4036,35 @@
       "properties": {
         "advertise_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:711"
+          "x-source": "internal/api/servers.go:696"
         },
         "cert_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:724"
+          "x-source": "internal/api/servers.go:709"
         },
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:725"
+          "x-source": "internal/api/servers.go:710"
         },
         "domain": {
           "type": "string",
-          "x-source": "internal/api/servers.go:718"
+          "x-source": "internal/api/servers.go:703"
         },
         "expected_ipv6": {
           "type": "string",
-          "x-source": "internal/api/servers.go:713"
+          "x-source": "internal/api/servers.go:698"
         },
         "ingress_family": {
           "type": "string",
-          "x-source": "internal/api/servers.go:709"
+          "x-source": "internal/api/servers.go:694"
         },
         "mieru_transport": {
           "type": "string",
-          "x-source": "internal/api/servers.go:723"
+          "x-source": "internal/api/servers.go:708"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:715"
+          "x-source": "internal/api/servers.go:700"
         },
         "network": {
           "anyOf": [
@@ -4154,46 +4166,46 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:710"
+          "x-source": "internal/api/servers.go:695"
         },
         "obfs": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:719"
+          "x-source": "internal/api/servers.go:704"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:712"
+          "x-source": "internal/api/servers.go:697"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:716"
+          "x-source": "internal/api/servers.go:701"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/servers.go:714"
+          "x-source": "internal/api/servers.go:699"
         },
         "snell_version": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:720"
+          "x-source": "internal/api/servers.go:705"
         },
         "sni": {
           "type": "string",
-          "x-source": "internal/api/servers.go:717"
+          "x-source": "internal/api/servers.go:702"
         },
         "ss_method": {
           "type": "string",
-          "x-source": "internal/api/servers.go:721"
+          "x-source": "internal/api/servers.go:706"
         },
         "ss_network": {
           "type": "string",
-          "x-source": "internal/api/servers.go:722"
+          "x-source": "internal/api/servers.go:707"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:726"
+          "x-source": "internal/api/servers.go:711"
         },
         "trojan": {
           "anyOf": [
@@ -4258,7 +4270,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:707"
+          "x-source": "internal/api/servers.go:692"
         },
         "vless": {
           "anyOf": [
@@ -4354,15 +4366,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:708"
+          "x-source": "internal/api/servers.go:693"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/servers.go:762",
-      "x-source": "internal/api/servers.go:706"
+      "x-decode-source": "internal/api/servers.go:747",
+      "x-source": "internal/api/servers.go:691"
     },
     "query_parameters": [],
-    "source": "internal/api/servers.go:752"
+    "source": "internal/api/servers.go:737"
   },
   "dirSize": {
     "query_parameters": [],
@@ -4384,7 +4396,7 @@
   },
   "effectiveNodeStrategy": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:567"
+    "source": "internal/api/nodes.go:568"
   },
   "encodeFilename": {
     "query_parameters": [],
@@ -4392,7 +4404,7 @@
   },
   "enrollToken": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:472"
+    "source": "internal/api/servers.go:457"
   },
   "ensureSingleUserShare": {
     "query_parameters": [],
@@ -4439,7 +4451,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "offset",
@@ -4458,7 +4470,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -4568,7 +4580,7 @@
   },
   "getNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:472"
+    "source": "internal/api/nodes.go:473"
   },
   "getPersonalTemplate": {
     "query_parameters": [],
@@ -4800,19 +4812,19 @@
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:291"
+          "x-source": "internal/api/nodes.go:292"
         },
         "text": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:290"
+          "x-source": "internal/api/nodes.go:291"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:293",
-      "x-source": "internal/api/nodes.go:289"
+      "x-decode-source": "internal/api/nodes.go:294",
+      "x-source": "internal/api/nodes.go:290"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:288"
+    "source": "internal/api/nodes.go:289"
   },
   "inspectServerIPv6Endpoint": {
     "query_parameters": [],
@@ -4968,7 +4980,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "include_revoked",
@@ -4977,7 +4989,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:157"
+        "x-source": "internal/api/nodes.go:158"
       },
       {
         "name": "q",
@@ -4986,7 +4998,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:163"
+        "x-source": "internal/api/nodes.go:164"
       },
       {
         "name": "server_id",
@@ -4995,7 +5007,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -5004,7 +5016,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "source",
@@ -5013,10 +5025,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:153"
+        "x-source": "internal/api/nodes.go:154"
       }
     ],
-    "source": "internal/api/nodes.go:151"
+    "source": "internal/api/nodes.go:152"
   },
   "listPersonalTemplateVersions": {
     "query_parameters": [],
@@ -5250,18 +5262,18 @@
           "default": 30,
           "type": "integer"
         },
-        "x-source": "internal/api/nodes.go:709"
+        "x-source": "internal/api/nodes.go:710"
       }
     ],
-    "source": "internal/api/nodes.go:704"
+    "source": "internal/api/nodes.go:705"
   },
   "nodeURI": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:643"
+    "source": "internal/api/nodes.go:644"
   },
   "nodeViews": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:47"
+    "source": "internal/api/nodes.go:48"
   },
   "normalizeAgentArch": {
     "query_parameters": [],
@@ -5273,11 +5285,11 @@
   },
   "normalizeChainFront": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:248"
+    "source": "internal/api/nodes.go:249"
   },
   "officialAgentCommand": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:821"
+    "source": "internal/api/servers.go:806"
   },
   "operationScope": {
     "query_parameters": [],
@@ -5293,15 +5305,15 @@
       "properties": {
         "text": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:274"
+          "x-source": "internal/api/nodes.go:275"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:276",
-      "x-source": "internal/api/nodes.go:273"
+      "x-decode-source": "internal/api/nodes.go:277",
+      "x-source": "internal/api/nodes.go:274"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:272"
+    "source": "internal/api/nodes.go:273"
   },
   "parseTimeParam": {
     "query_parameters": [],
@@ -5726,35 +5738,35 @@
       "properties": {
         "advertise_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:711"
+          "x-source": "internal/api/servers.go:696"
         },
         "cert_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:724"
+          "x-source": "internal/api/servers.go:709"
         },
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:725"
+          "x-source": "internal/api/servers.go:710"
         },
         "domain": {
           "type": "string",
-          "x-source": "internal/api/servers.go:718"
+          "x-source": "internal/api/servers.go:703"
         },
         "expected_ipv6": {
           "type": "string",
-          "x-source": "internal/api/servers.go:713"
+          "x-source": "internal/api/servers.go:698"
         },
         "ingress_family": {
           "type": "string",
-          "x-source": "internal/api/servers.go:709"
+          "x-source": "internal/api/servers.go:694"
         },
         "mieru_transport": {
           "type": "string",
-          "x-source": "internal/api/servers.go:723"
+          "x-source": "internal/api/servers.go:708"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:715"
+          "x-source": "internal/api/servers.go:700"
         },
         "network": {
           "anyOf": [
@@ -5856,46 +5868,46 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:710"
+          "x-source": "internal/api/servers.go:695"
         },
         "obfs": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:719"
+          "x-source": "internal/api/servers.go:704"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:712"
+          "x-source": "internal/api/servers.go:697"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:716"
+          "x-source": "internal/api/servers.go:701"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/servers.go:714"
+          "x-source": "internal/api/servers.go:699"
         },
         "snell_version": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:720"
+          "x-source": "internal/api/servers.go:705"
         },
         "sni": {
           "type": "string",
-          "x-source": "internal/api/servers.go:717"
+          "x-source": "internal/api/servers.go:702"
         },
         "ss_method": {
           "type": "string",
-          "x-source": "internal/api/servers.go:721"
+          "x-source": "internal/api/servers.go:706"
         },
         "ss_network": {
           "type": "string",
-          "x-source": "internal/api/servers.go:722"
+          "x-source": "internal/api/servers.go:707"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:726"
+          "x-source": "internal/api/servers.go:711"
         },
         "trojan": {
           "anyOf": [
@@ -5960,7 +5972,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:707"
+          "x-source": "internal/api/servers.go:692"
         },
         "vless": {
           "anyOf": [
@@ -6056,12 +6068,12 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:708"
+          "x-source": "internal/api/servers.go:693"
         }
       },
       "type": "object",
       "x-decode-source": "internal/api/ipv6_ingress.go:150",
-      "x-source": "internal/api/servers.go:706"
+      "x-source": "internal/api/servers.go:691"
     },
     "query_parameters": [],
     "source": "internal/api/ipv6_ingress.go:140"
@@ -6953,7 +6965,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "offset",
@@ -6972,7 +6984,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -7006,7 +7018,7 @@
   },
   "queryInt64Ptr": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:20"
+    "source": "internal/api/nodes.go:21"
   },
   "queueAutomaticAgentUpdate": {
     "query_parameters": [],
@@ -7146,7 +7158,7 @@
   },
   "redact": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:604"
+    "source": "internal/api/servers.go:589"
   },
   "refreshGeoIP": {
     "query_parameters": [],
@@ -7158,7 +7170,7 @@
   },
   "regenerateNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:717"
+    "source": "internal/api/nodes.go:718"
   },
   "registerAgentOperation": {
     "query_parameters": [],
@@ -7200,15 +7212,15 @@
             "type": "integer"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:318"
+          "x-source": "internal/api/nodes.go:319"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:320",
-      "x-source": "internal/api/nodes.go:317"
+      "x-decode-source": "internal/api/nodes.go:321",
+      "x-source": "internal/api/nodes.go:318"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:316"
+    "source": "internal/api/nodes.go:317"
   },
   "replacePermissionGrants": {
     "request_body": {
@@ -7325,13 +7337,13 @@
     "query_parameters": [],
     "source": "internal/api/maintenance.go:268"
   },
+  "requireAgentCapability": {
+    "query_parameters": [],
+    "source": "internal/api/agent_handshake.go:83"
+  },
   "requireNoMaintenance": {
     "query_parameters": [],
     "source": "internal/api/maintenance.go:425"
-  },
-  "requireResolveStrategyAgent": {
-    "query_parameters": [],
-    "source": "internal/api/servers.go:440"
   },
   "requireSystemTemplateForDelegatedManager": {
     "query_parameters": [],
@@ -7339,7 +7351,7 @@
   },
   "resetAgentToken": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:496"
+    "source": "internal/api/servers.go:481"
   },
   "resolveIPv6Endpoint": {
     "query_parameters": [],
@@ -7944,14 +7956,14 @@
           "default": 10,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:579"
+        "x-source": "internal/api/servers.go:564"
       }
     ],
-    "source": "internal/api/servers.go:574"
+    "source": "internal/api/servers.go:559"
   },
   "serverHosts": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:128"
+    "source": "internal/api/nodes.go:129"
   },
   "serverMaintenance": {
     "query_parameters": [],
@@ -8014,7 +8026,7 @@
   },
   "serverRepublish": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:687"
+    "source": "internal/api/servers.go:672"
   },
   "serverSamples": {
     "query_parameters": [
@@ -8026,10 +8038,10 @@
           "default": 24,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:546"
+        "x-source": "internal/api/servers.go:531"
       }
     ],
-    "source": "internal/api/servers.go:541"
+    "source": "internal/api/servers.go:526"
   },
   "serverTraffic": {
     "query_parameters": [
@@ -8041,7 +8053,7 @@
           "default": 30,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:530"
+        "x-source": "internal/api/servers.go:515"
       },
       {
         "name": "period",
@@ -8050,10 +8062,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/servers.go:517"
+        "x-source": "internal/api/servers.go:502"
       }
     ],
-    "source": "internal/api/servers.go:512"
+    "source": "internal/api/servers.go:497"
   },
   "serverView": {
     "query_parameters": [],
@@ -8132,23 +8144,23 @@
       "properties": {
         "front_id": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:365"
+          "x-source": "internal/api/nodes.go:366"
         },
         "landing_id": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:366"
+          "x-source": "internal/api/nodes.go:367"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:364"
+          "x-source": "internal/api/nodes.go:365"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:368",
-      "x-source": "internal/api/nodes.go:363"
+      "x-decode-source": "internal/api/nodes.go:369",
+      "x-source": "internal/api/nodes.go:364"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:362"
+    "source": "internal/api/nodes.go:363"
   },
   "setNodeExitRegion": {
     "request_body": {
@@ -8156,15 +8168,15 @@
       "properties": {
         "exit_region": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:530"
+          "x-source": "internal/api/nodes.go:531"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:539",
-      "x-source": "internal/api/nodes.go:529"
+      "x-decode-source": "internal/api/nodes.go:540",
+      "x-source": "internal/api/nodes.go:530"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:533"
+    "source": "internal/api/nodes.go:534"
   },
   "setNodeResolveStrategy": {
     "request_body": {
@@ -8172,15 +8184,15 @@
       "properties": {
         "resolve_strategy": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:562"
+          "x-source": "internal/api/nodes.go:563"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:584",
-      "x-source": "internal/api/nodes.go:561"
+      "x-decode-source": "internal/api/nodes.go:585",
+      "x-source": "internal/api/nodes.go:562"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:578"
+    "source": "internal/api/nodes.go:579"
   },
   "setShareConnlog": {
     "request_body": {
@@ -8520,7 +8532,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "offset",
@@ -8539,7 +8551,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:21"
+        "x-source": "internal/api/nodes.go:22"
       },
       {
         "name": "share_id",
@@ -8847,11 +8859,11 @@
   },
   "updateAgent": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:617"
+    "source": "internal/api/servers.go:602"
   },
   "updateAllAgents": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:650"
+    "source": "internal/api/servers.go:635"
   },
   "updateBan": {
     "request_body": {
@@ -9081,7 +9093,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:185"
+          "x-source": "internal/api/nodes.go:186"
         },
         "enabled": {
           "anyOf": [
@@ -9092,47 +9104,47 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:183"
+          "x-source": "internal/api/nodes.go:184"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:177"
+          "x-source": "internal/api/nodes.go:178"
         },
         "params": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/nodes.go:181"
+          "x-source": "internal/api/nodes.go:182"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:180"
+          "x-source": "internal/api/nodes.go:181"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:178"
+          "x-source": "internal/api/nodes.go:179"
         },
         "server": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:179"
+          "x-source": "internal/api/nodes.go:180"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:182"
+          "x-source": "internal/api/nodes.go:183"
         },
         "uri": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:184"
+          "x-source": "internal/api/nodes.go:185"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:495",
-      "x-source": "internal/api/nodes.go:176"
+      "x-decode-source": "internal/api/nodes.go:496",
+      "x-source": "internal/api/nodes.go:177"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:485"
+    "source": "internal/api/nodes.go:486"
   },
   "updateNodeNetwork": {
     "request_body": {

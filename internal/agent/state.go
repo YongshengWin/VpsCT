@@ -120,8 +120,8 @@ func LoadState(dir string) (*State, error) {
 	if s.IPv6IngressVersion != 0 && (s.IPv6IngressVersion != networkconfig.IPv6IngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("本机仅 IPv6 接入协议版本不兼容")
 	}
-	if s.ResolveStrategyVersion < 0 || s.ResolveStrategyVersion > networkconfig.ResolveStrategyVersion {
-		return nil, errors.New("unsupported persisted resolve preference version")
+	if err := s.validateVolatileCapabilities(); err != nil {
+		return nil, err
 	}
 	if s.NetworkIngressVersion != 0 && (s.NetworkIngressVersion != agentproto.NetworkIngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("unsupported persisted network ingress version")

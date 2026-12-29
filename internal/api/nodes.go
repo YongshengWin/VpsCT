@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/domain"
 	"ctlvps/internal/httpx"
 	"ctlvps/internal/networkconfig"
@@ -593,7 +594,7 @@ func (a *API) setNodeResolveStrategy(w http.ResponseWriter, r *http.Request) err
 	}
 	if current.ServerID != nil {
 		if in.ResolveStrategy != "" && in.ResolveStrategy != current.ResolveStrategy {
-			if err := a.requireResolveStrategyAgent(r.Context(), *current.ServerID); err != nil {
+			if err := a.requireAgentCapability(r.Context(), *current.ServerID, agentcap.ResolveStrategy); err != nil {
 				return err
 			}
 		}
