@@ -167,6 +167,13 @@ var (
 		Hints: Hints{Gate: "此服务器有使用 nftables 内核转发的固定转发，需要支持该引擎的 agent；请先升级，或把这些转发改回 sing-box 引擎",
 			Downgrade: "候选 agent 不支持本机已启用的 nftables 内核转发，拒绝降级", State: "agent nftables 内核转发状态无效", Persisted: "unsupported persisted nftables forward version"}}
 
+	// Volatile: the limit lives in rules the agent renders again on every
+	// apply, so a state without one needs nothing from a capable agent.
+	ForwardLimit = &Capability{Name: "forward_limit", Label: "固定转发限速", Version: networkconfig.ForwardLimitVersion, Since: "0.1.11",
+		Header: networkconfig.ForwardLimitHeader, Diagnostics: "forward_limit_version", State: "forward_limit_version", Executable: "forward_limit", Volatile: true, GateCode: upgradeRequired,
+		Hints: Hints{Gate: "此服务器有设置了限速的固定转发，需要支持限速的 agent；请先升级，或先移除这些转发的限速",
+			Downgrade: "候选 agent 不支持本机已启用的固定转发限速，拒绝降级", State: "agent 固定转发限速状态无效", Persisted: "unsupported persisted forward limit version"}}
+
 	// Reported in diagnostics only: the controller checks these before it
 	// accepts a change, with rules of its own.
 	ListenBinding       = &Capability{Name: "listen_binding", Label: "Snell/mieru 独立监听保护", Version: 1, Since: "0.1.5", Diagnostics: "listen_binding_version", State: "listen_binding_version", Executable: "listen_binding"}
@@ -182,7 +189,7 @@ var (
 )
 
 var registry = []*Capability{
-	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP, ForwardNftables,
+	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP, ForwardNftables, ForwardLimit,
 	ListenBinding, ForwardDNS, ForwardPrivate, ForwardTransport, NetworkBilling, NetworkProxyInbound, NetworkTransport, ForwardProbe,
 }
 

@@ -16,6 +16,11 @@ const ForwardUDPHeader = "X-Ctlvps-Forward-UDP-Version"
 const ForwardNftablesVersion = 1
 const ForwardNftablesHeader = "X-Ctlvps-Forward-Nftables-Version"
 
+// ForwardLimit: a per-forward bandwidth ceiling enforced by the agent's
+// accounting rules, for either engine.
+const ForwardLimitVersion = 1
+const ForwardLimitHeader = "X-Ctlvps-Forward-Limit-Version"
+
 // Forward engines. ForwardEngineAuto is a request only; a stored forward and
 // the wire always name the engine that carries it.
 const (
@@ -51,8 +56,9 @@ type ExecutableCapabilities struct {
 	ForwardUDP          int `json:"forward_udp"`
 	ForwardUDPIsolation int `json:"forward_udp_isolation,omitempty"`
 	ForwardNftables     int `json:"forward_nftables,omitempty"`
+	ForwardLimit        int `json:"forward_limit,omitempty"`
 }
 
 func CurrentCapabilities() ExecutableCapabilities {
-	return ExecutableCapabilities{OpenRCMieru: 1, OpenRCMaintenance: 1, OpenRC: 1, NAT: NATVersion, Schema: 1, Mita: MitaVersion, NetworkBinding: BindingVersion, NetworkIngress: IngressVersion, IPv6Ingress: IPv6IngressVersion, ResolveStrategy: ResolveStrategyVersion, NetworkEgress: EgressVersion, NetworkSSH: SSHVersion, NetworkWireGuard: WireGuardVersion, NetworkForward: ForwardVersion, NetworkBilling: BillingVersion, ListenBinding: 1, ForwardDNS: 1, ForwardPrivate: 1, ForwardTransport: 1, ForwardUDP: 1, ForwardUDPIsolation: 1, ForwardNftables: ForwardNftablesVersion}
+	return ExecutableCapabilities{OpenRCMieru: 1, OpenRCMaintenance: 1, OpenRC: 1, NAT: NATVersion, Schema: 1, Mita: MitaVersion, NetworkBinding: BindingVersion, NetworkIngress: IngressVersion, IPv6Ingress: IPv6IngressVersion, ResolveStrategy: ResolveStrategyVersion, NetworkEgress: EgressVersion, NetworkSSH: SSHVersion, NetworkWireGuard: WireGuardVersion, NetworkForward: ForwardVersion, NetworkBilling: BillingVersion, ListenBinding: 1, ForwardDNS: 1, ForwardPrivate: 1, ForwardTransport: 1, ForwardUDP: 1, ForwardUDPIsolation: 1, ForwardNftables: ForwardNftablesVersion, ForwardLimit: ForwardLimitVersion}
 }

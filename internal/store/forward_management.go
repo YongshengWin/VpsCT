@@ -108,6 +108,9 @@ func (s *Store) previewPortForward(ctx context.Context, q querier, f domain.Port
 			}
 			v.check("forward_engine", choice.Unavailable == "", message)
 		}
+		if err = s.previewForwardLimits(ctx, q, v, f, in, choice.Effective, state.server.QuotaResetDay); err != nil {
+			return *v, err
+		}
 		natErr := s.validateNATForward(ctx, q, candidate)
 		v.check("nat_coverage", natErr == nil, "监听公网端口须由已确认的 NAT 映射提供完整传输")
 		if in.Enabled && candidate.Config.Network != "tcp" {

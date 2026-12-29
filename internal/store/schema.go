@@ -825,4 +825,12 @@ END;`,
 	// v58: reachability probes. Observation tables only; nothing here feeds
 	// desired state, so no generation trigger is added.
 	forwardProbeSchema,
+	// v59: per-forward traffic quota and bandwidth ceiling. The quota is
+	// evaluated by the controller against the forward's own ledger; the
+	// rates travel to the agent. forward_generation_update has no column
+	// list, so all four already advance the network generation.
+	`ALTER TABLE port_forwards ADD COLUMN quota_bytes INTEGER NOT NULL DEFAULT 0 CHECK(quota_bytes>=0);
+ ALTER TABLE port_forwards ADD COLUMN quota_billing TEXT NOT NULL DEFAULT 'dual' CHECK(quota_billing IN ('dual','up','down','max'));
+ ALTER TABLE port_forwards ADD COLUMN rate_up INTEGER NOT NULL DEFAULT 0 CHECK(rate_up>=0);
+ ALTER TABLE port_forwards ADD COLUMN rate_down INTEGER NOT NULL DEFAULT 0 CHECK(rate_down>=0);`,
 }

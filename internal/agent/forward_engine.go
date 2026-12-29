@@ -90,7 +90,7 @@ func (singBoxForwards) Name() string { return forwardEngineSingBox }
 func (singBoxForwards) Core() string { return "singbox" }
 
 func (singBoxForwards) Meter(f agentproto.ForwardSpec) agentproto.ForwardMeterRule {
-	return agentproto.ForwardMeterRule{ForwardID: f.ForwardID, ListenPort: f.Config.ListenPort, Blocked: f.Blocked, Retired: f.Retired}
+	return agentproto.ForwardMeterRule{ForwardID: f.ForwardID, ListenPort: f.Config.ListenPort, Blocked: f.Blocked, Retired: f.Retired}.WithLimit(f)
 }
 
 func (singBoxForwards) Stage(_ context.Context, in forwardStage) (forwardStaged, error) {

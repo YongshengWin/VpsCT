@@ -62,6 +62,12 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 
 - 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。节点本身没有延迟或代理可用性探测接口；转发和线路的连通性见下一节。
 
+## 转发配额与限速
+
+- 独立端口转发可设本期流量配额与上下行带宽上限，复用 `forward_limits` workflow，字段见 [线路与出口](references/api.md#18-转发线路两台三台及导入落地)。修改前先预览并向用户转述 `limits.consequences`；`blocks_now=true` 表示保存后该转发立即被阻断，需用户确认。
+- 用户问“转发为什么不通”时先读 `GET /api/v1/forwards/{id}`：`blocked=quota` 是配额用尽，不是故障。不要擅自提高或移除配额，报告 `quota.billed`、`quota.quota` 和 `quota.next_reset` 后由用户决定。
+- 限速是丢包实现的上限，不整形、不保证速率；不要把设定值描述为用户能得到的速度。
+
 ## 转发与线路连通性
 
 - `status=applied` 只说明配置已生效，连不连得上另看 reachability。用户问“通不通”“延迟多少”“哪一段断了”时复用 `forward_reachability` workflow：整机用 `GET /api/v1/servers/{id}/reachability`，单条用 `GET /api/v1/forwards/{id}/reachability`，线路用 `GET /api/v1/access-routes/{op}/reachability` 或 `GET /api/v1/transits/{op}/reachability`。

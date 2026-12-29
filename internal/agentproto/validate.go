@@ -26,6 +26,17 @@ func (d *DesiredState) UsesForwardNftables() bool {
 	return false
 }
 
+// UsesForwardLimit reports whether a forward carries a bandwidth ceiling an
+// agent without that capability would silently ignore.
+func (d *DesiredState) UsesForwardLimit() bool {
+	for _, f := range d.Forwards {
+		if f.Limit != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // UsesResolveStrategy reports whether the state carries a resolve strategy an
 // agent without that capability would silently ignore.
 func (d *DesiredState) UsesResolveStrategy() bool {

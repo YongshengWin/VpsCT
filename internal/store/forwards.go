@@ -15,7 +15,7 @@ import (
 
 const MaxPortForwards = agentbudget.ActiveForwards
 const MaxForwardRevisions = 4096
-const forwardCols = `id,server_id,name,config,enabled,revision,retired,created_at,updated_at,engine,effective_engine,engine_reason`
+const forwardCols = `id,server_id,name,config,enabled,revision,retired,created_at,updated_at,engine,effective_engine,engine_reason,quota_bytes,quota_billing,rate_up,rate_down`
 
 var ErrListenPortConflict = errors.New("该监听端口已被节点、转发或待清理资源占用")
 var ErrForwardCapacity = errors.New("该服务器的转发数量已达上限，请先完成停用和清理")
@@ -75,7 +75,8 @@ func scanForward(sc interface{ Scan(...any) error }) (domain.PortForward, error)
 	var f domain.PortForward
 	var config, created, updated string
 	var enabled, retired int
-	err := sc.Scan(&f.ID, &f.ServerID, &f.Name, &config, &enabled, &f.Revision, &retired, &created, &updated, &f.Engine, &f.EffectiveEngine, &f.EngineReason)
+	err := sc.Scan(&f.ID, &f.ServerID, &f.Name, &config, &enabled, &f.Revision, &retired, &created, &updated, &f.Engine, &f.EffectiveEngine, &f.EngineReason,
+		&f.Limits.QuotaBytes, &f.Limits.QuotaBilling, &f.Limits.RateUp, &f.Limits.RateDown)
 	if isNoRows(err) {
 		return f, ErrNotFound
 	}
@@ -330,6 +331,6 @@ func (s *Store) retirePortForward(ctx context.Context, tx *sql.Tx, id, expected 
 }
 
 func (s *Store) PortForwardRevision(ctx context.Context, id, revision int64) (domain.PortForward, error) {
-	return scanForward(s.db.QueryRowContext(ctx, `SELECT p.id,p.server_id,r.name,r.config,r.enabled,r.revision,r.retired,p.created_at,r.created_at,p.engine,p.effective_engine,p.engine_reason
+	return scanForward(s.db.QueryRowContext(ctx, `SELECT p.id,p.server_id,r.name,r.config,r.enabled,r.revision,r.retired,p.created_at,r.created_at,p.engine,p.effective_engine,p.engine_reason,p.quota_bytes,p.quota_billing,p.rate_up,p.rate_down
  FROM port_forwards p JOIN port_forward_revisions r ON r.forward_id=p.id WHERE p.id=? AND r.revision=?`, id, revision))
 }

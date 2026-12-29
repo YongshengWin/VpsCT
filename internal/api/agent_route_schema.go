@@ -67,17 +67,40 @@ func agentForwardRequestSchema(preview, create, remove bool) map[string]any {
 			engine += "省略时保持该转发已保存的引擎；已有转发不会自动迁移。"
 		}
 		props["engine"] = map[string]any{"enum": []string{networkconfig.ForwardEngineAuto, networkconfig.ForwardEngineSingBox, networkconfig.ForwardEngineNftables}, "description": engine}
+		props["limits"] = agentForwardLimitsSchema(create)
 		fields := []string{"name", "enabled", "config"}
 		if preview && !create {
 			shape["if"] = map[string]any{"properties": map[string]any{"action": map[string]any{"const": "update"}}}
 			shape["then"] = map[string]any{"required": fields}
-			shape["else"] = map[string]any{"properties": map[string]any{"name": false, "enabled": false, "config": false, "engine": false}}
+			shape["else"] = map[string]any{"properties": map[string]any{"name": false, "enabled": false, "config": false, "engine": false, "limits": false}}
 		} else {
 			required = append(required, fields...)
 		}
 	}
 	shape["required"] = required
 	return shape
+}
+
+// agentForwardLimitsSchema describes the quota and the bandwidth ceiling of a
+// forward request. The object replaces all four values at once.
+func agentForwardLimitsSchema(create bool) map[string]any {
+	rate := func(direction string) map[string]any {
+		return map[string]any{"anyOf": []any{map[string]any{"const": 0}, map[string]any{"type": "integer", "minimum": networkconfig.ForwardRateMin, "maximum": networkconfig.ForwardRateMax}},
+			"description": direction + "的带宽上限，字节每秒；0 为不限。由 agent 的 nftables 规则丢弃超速数据包实现，是上限而非保证，不整形、不预留带宽；该方向一个令牌桶由此转发的全部连接共享。需要支持 forward_limit 的 agent，否则预览的 forward_limit_agent 检查不通过。"}
+	}
+	description := "流量配额与带宽上限，整体替换四个值。"
+	if create {
+		description += "省略时无配额、不限速。"
+	} else {
+		description += "省略时保持该转发已保存的值；传空对象 {} 清除配额与限速。"
+	}
+	description += "预览在 limits 中返回将保存的值、本期用量 quota、blocks_now、resumes_now 与 consequences。由转发线路创建的转发不能通过本接口修改，因此没有配额与限速。"
+	return map[string]any{"type": "object", "additionalProperties": false, "description": description, "properties": map[string]any{
+		"quota_bytes":                map[string]any{"type": "integer", "minimum": 0, "maximum": int64(1<<53 - 1), "description": "每个账期的流量配额，字节；0 为不限。账期跟随所属服务器的 quota_reset_day，服务器未设重置日时按最近 30 个 UTC 日期滚动统计。用量达到配额后转发被阻断（blocked=quota），账期重置、提高或移除配额后自动恢复。"},
+		"quota_billing":              map[string]any{"enum": []string{domain.BillingDual, domain.BillingUp, domain.BillingDown, domain.BillingMax}, "description": "计费方式，与服务器和分享相同：dual 入站+出站，up 仅入站，down 仅出站，max 取整个账期入站与出站总量的较大值。省略时为 dual。"},
+		"rate_up_bytes_per_second":   rate("上行（客户端到目标）"),
+		"rate_down_bytes_per_second": rate("下行（目标到客户端）"),
+	}}
 }
 
 func agentForwardConfigSchema(autoPort bool) map[string]any {
@@ -149,9 +172,10 @@ func agentRouteResponseSchema(handler string) map[string]any {
 		shape = agentJSONTypeSchema(reflect.TypeFor[store.NetworkOperation](), map[reflect.Type]bool{}, 0)
 		shape["description"] = "202 仅表示操作已入队。按 id 查询 status，核对 resource_id 和 resource_revision，等待 applied。"
 	case "getPortForward":
-		shape = agentJSONTypeSchema(reflect.TypeFor[domain.PortForward](), map[reflect.Type]bool{}, 0)
+		shape = agentJSONTypeSchema(reflect.TypeFor[store.PortForwardView](), map[reflect.Type]bool{}, 0)
 		agentSchemaProperties(shape)["config"] = agentForwardConfigSchema(false)
-		shape["description"] = "核对 server_id、revision 和实际保存的 config。应用状态按操作 id 查询。"
+		agentSchemaProperties(shape)["blocked"] = map[string]any{"const": store.ForwardBlockedQuota, "description": "仅当已启用的转发因配额用尽被阻断时出现；此时 quota.exhausted=true。账期重置、提高或移除配额后自动消失。"}
+		shape["description"] = "核对 server_id、revision、实际保存的 config 与 limits。设有配额时 quota 给出本期入站、出站、计入配额的 billed、配额、period_start 与 next_reset；blocked=quota 表示已因配额阻断。应用状态按操作 id 查询。"
 	case "getServer":
 		shape = agentJSONTypeSchema(reflect.TypeFor[ServerView](), map[reflect.Type]bool{}, 0)
 		agentSchemaProperties(shape)["tls_transport_block_reason"] = map[string]any{"type": "string", "description": "空字符串允许新普通 TLS 组合，非空时说明服务器需要满足的条件。"}

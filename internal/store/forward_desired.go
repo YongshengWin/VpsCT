@@ -32,8 +32,19 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 		if err != nil {
 			return err
 		}
+		// A forward whose quota is used up is blocked like a disabled one: it
+		// stays in the state with its meter, and comes back by itself once
+		// the usage of the current period is below the quota again.
+		var resetDay int
+		if err := tx.QueryRowContext(ctx, `SELECT quota_reset_day FROM servers WHERE id=?`, serverID).Scan(&resetDay); err != nil && !isNoRows(err) {
+			return err
+		}
+		quotas, err := ForwardQuotas(ctx, tx, serverID, resetDay, 0, s.Now())
+		if err != nil {
+			return err
+		}
 		for _, f := range forwards {
-			spec := agentproto.ForwardSpec{ForwardID: f.ID, Revision: f.Revision, Config: f.Config, Blocked: !f.Enabled || f.Retired, Retired: f.Retired}
+			spec := agentproto.ForwardSpec{ForwardID: f.ID, Revision: f.Revision, Config: f.Config, Blocked: !f.Enabled || f.Retired || quotas[f.ID].Exhausted, Retired: f.Retired}
 			if kernelForward(f) {
 				// Named for a blocked or retired forward too: its cleanup
 				// belongs to an agent which has the engine.
@@ -111,6 +122,10 @@ func (s *Store) DesiredForwards(ctx context.Context, serverID int64) ([]agentpro
 				default:
 					return ErrNetworkConflict
 				}
+			}
+			// A blocked forward passes nothing, so it asks no agent for a limit.
+			if rate := f.Limits.Rate(); !spec.Blocked && !rate.Unlimited() {
+				spec.Limit = &rate
 			}
 			if err := spec.Validate(); err != nil {
 				return err

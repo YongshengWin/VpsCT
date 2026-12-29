@@ -25,7 +25,10 @@ type ForwardSpec struct {
 	Retired   bool                  `json:"retired,omitempty"`
 	// Engine is empty for the shared sing-box process, which keeps the wire
 	// form of every such forward unchanged, or "nftables".
-	Engine         string                       `json:"engine,omitempty"`
+	Engine string `json:"engine,omitempty"`
+	// Limit is absent for a forward without a bandwidth ceiling, which keeps
+	// the wire form of every such forward unchanged.
+	Limit          *networkconfig.ForwardLimit  `json:"limit,omitempty"`
 	RuntimeNetwork *networkconfig.Resolved      `json:"-"`
 	ForwardGrants  []networkconfig.ForwardGrant `json:"-"`
 }
@@ -39,6 +42,11 @@ func (f ForwardSpec) Validate() error {
 	}
 	if err := f.Config.Validate(); err != nil {
 		return err
+	}
+	if f.Limit != nil {
+		if err := f.Limit.Validate(); err != nil || f.Limit.Unlimited() {
+			return errors.New("转发限速无效")
+		}
 	}
 	count := 0
 	for _, present := range []bool{f.Direct != nil, f.SOCKS5 != nil, f.SSH != nil, f.WireGuard != nil, f.SS2022 != nil, f.ProxyNode != nil} {

@@ -118,6 +118,7 @@ type Diagnostics struct {
 	ForwardUDP                 *ForwardUDPStatus              `json:"forward_udp,omitempty"`
 	ForwardUDPVersion          int                            `json:"forward_udp_version,omitempty"`
 	ForwardNftablesVersion     int                            `json:"forward_nftables_version,omitempty"`
+	ForwardLimitVersion        int                            `json:"forward_limit_version,omitempty"`
 	ForwardKernel              *ForwardKernelStatus           `json:"forward_kernel,omitempty"`
 	NAT                        *NATStatus                     `json:"nat,omitempty"`
 	MeterInventoryVersion      int                            `json:"meter_inventory_version,omitempty"`

@@ -157,6 +157,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		a.checkServerQuota(r.Context(), ac.Server)
+		a.checkForwardQuotas(r.Context(), ac.Server)
 		httpx.OK(w, agentproto.HeartbeatResponse{NetworkBillingVersion: agentproto.NetworkBillingVersion, NetworkBillingAck: result.NetworkBillingAck, ServerTime: a.Store.Now()})
 		return nil
 	}
@@ -174,6 +175,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		a.checkServerQuota(r.Context(), ac.Server)
+		a.checkForwardQuotas(r.Context(), ac.Server)
 		httpx.JSON(w, 200, agentproto.HeartbeatResponse{FinalMeterVersion: 1, FinalMeterAck: result.FinalMeterAck, MeteringVersion: 1, ServerTime: a.Store.Now()})
 		return nil
 	}
@@ -260,6 +262,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	a.checkServerQuota(ctx, ac.Server)
+	a.checkForwardQuotas(ctx, ac.Server)
 	a.checkDiagnostics(ctx, ac.Server, hb.Diagnostics)
 
 	resp := agentproto.HeartbeatResponse{NetworkVersion: agentproto.NetworkVersion, FinalMeterVersion: 1, MeteringVersion: 1, ServerTime: a.Store.Now(), PollIntervalSec: agentproto.DefaultPollIntervalSec}
