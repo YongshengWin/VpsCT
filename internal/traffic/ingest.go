@@ -468,40 +468,12 @@ func (i *Ingestor) Ingest(ctx context.Context, server domain.Server, hb agentpro
 // PeriodStart returns the start of the current billing period.
 // 1–28 are that calendar day; 29/30/31 mean the last day of each month.
 func PeriodStart(now time.Time, resetDay int) time.Time {
-	resetDay = domain.NormalizeResetDay(resetDay)
-	if resetDay <= 0 {
-		return time.Time{}
-	}
-	now = now.UTC()
-	y, m, d := now.Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	thisMonth := clampResetDate(y, m, resetDay)
-	if today.Before(thisMonth) {
-		return clampResetDate(y, m-1, resetDay)
-	}
-	return thisMonth
+	return domain.QuotaPeriodStart(now, resetDay)
 }
 
 // NextReset returns the next period boundary after now.
 func NextReset(now time.Time, resetDay int) time.Time {
-	start := PeriodStart(now, resetDay)
-	if start.IsZero() {
-		return time.Time{}
-	}
-	y, m, _ := start.Date()
-	return clampResetDate(y, m+1, resetDay)
-}
-
-func clampResetDate(year int, month time.Month, resetDay int) time.Time {
-	resetDay = domain.NormalizeResetDay(resetDay)
-	if resetDay < 1 {
-		resetDay = 1
-	}
-	last := time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
-	if resetDay >= 29 || resetDay > last {
-		resetDay = last
-	}
-	return time.Date(year, month, resetDay, 0, 0, 0, 0, time.UTC)
+	return domain.QuotaNextReset(now, resetDay)
 }
 
 // ServerUsage is the current-period usage of a VPS.
@@ -534,11 +506,7 @@ type ServerUsage struct {
 // ServerUsage computes the current period usage of a server.
 func (i *Ingestor) ServerUsage(ctx context.Context, s domain.Server) (ServerUsage, error) {
 	now := i.Now()
-	start := PeriodStart(now, s.QuotaResetDay)
-	periodic := !start.IsZero()
-	if start.IsZero() {
-		start = now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -29)
-	}
+	start, periodic := domain.QuotaWindow(now, s.QuotaResetDay)
 	up, down, extra, err := store.ServerQuotaCounters(ctx, i.Store.DB(), s.ID, start, now)
 	if err != nil {
 		return ServerUsage{}, err

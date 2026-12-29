@@ -27,6 +27,20 @@ type PortForwardRequest struct {
 	// Engine is auto, singbox or nftables. Omitted, a new forward uses auto
 	// and an existing one keeps the engine it was saved with.
 	Engine string `json:"engine,omitempty"`
+	// Limits replaces the traffic quota and the bandwidth ceiling as a whole.
+	// Omitted, a new forward has none and an existing one keeps its own.
+	Limits *domain.ForwardLimits `json:"limits,omitempty"`
+}
+
+// requestedLimits is the limits a request asks for on top of what is stored.
+func (in PortForwardRequest) requestedLimits(stored domain.ForwardLimits) domain.ForwardLimits {
+	if in.Limits != nil {
+		return *in.Limits
+	}
+	if in.Action == "create" {
+		return domain.ForwardLimits{QuotaBilling: domain.BillingDual}
+	}
+	return stored
 }
 
 // requestedEngine is the engine a request asks for on top of what is stored.
@@ -63,6 +77,16 @@ func (in *PortForwardRequest) normalize() (string, error) {
 	}
 	if in.Engine != "" && (in.Action == "delete" || !networkconfig.ValidForwardEngine(in.Engine)) {
 		return "", errors.New("转发引擎须为 auto、singbox 或 nftables，删除请求不能携带引擎")
+	}
+	if in.Limits != nil {
+		if in.Action == "delete" {
+			return "", errors.New("删除请求不能携带配额或限速")
+		}
+		limits, err := in.Limits.Normalize()
+		if err != nil {
+			return "", err
+		}
+		in.Limits = &limits
 	}
 	if in.Action == "delete" {
 		if in.Config != nil || in.Name != "" || in.Enabled {
@@ -168,8 +192,14 @@ func (s *Store) requestPortForward(ctx context.Context, in PortForwardRequest, a
 			f.Config = *in.Config
 			f.Engine = in.requestedEngine("")
 			f, err = s.createPortForward(ctx, tx, f)
+			if err == nil && in.Limits != nil {
+				err = setForwardLimits(ctx, tx, &f, *in.Limits)
+			}
 		case "update":
 			f, err = s.updatePortForwardEngine(ctx, tx, f.ID, in.ExpectedRevision, in.Name, in.Enabled, *in.Config, in.requestedEngine(f.Engine))
+			if err == nil && in.Limits != nil {
+				err = setForwardLimits(ctx, tx, &f, *in.Limits)
+			}
 		case "delete":
 			f, err = s.retirePortForward(ctx, tx, f.ID, in.ExpectedRevision)
 		}

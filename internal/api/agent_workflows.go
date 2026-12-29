@@ -104,7 +104,15 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 			step("按 operation_id 退避轮询，首次启用可能需要等待自动安装锁定版 sing-box", "GET", "/api/v1/network/operations/{op}"),
 			step("按 resource_id 核对 server_id、revision、监听端口和 effective_engine", "GET", "/api/v1/forwards/{id}"),
 			step("切换已有转发的引擎：传 action=update、当前 revision、完整 config 与新的 engine，核对 impact 中该转发的 effect=engine，再按预览提交", "POST", "/api/v1/forwards/{id}/preview"),
+			step("配额与限速见 forward_limits 流程", "GET", "/api/v1/forwards/{id}"),
 		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision 与 effective_engine，UDP 还需实际业务验证。impact.restart_scope=kernel_forward 表示只改内核规则、不重启 sing-box。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。forward_engine 检查不通过时按 message 处理，或改用 engine=auto / singbox；agent 返回 agent_upgrade_required 时先升级 agent，或把该转发改回 singbox。切换引擎由 agent 先建立新路径、确认后再移除旧路径，失败时旧路径继续承载并报告 apply_failed。已有转发不会自动迁移。"},
+		{ID: "forward_limits", Title: "转发流量配额与限速", Steps: []agentWorkflowStep{
+			step("读取转发的 revision、config、limits；设有配额时 quota 为本期用量，blocked=quota 表示已因配额阻断", "GET", "/api/v1/forwards/{id}"),
+			step("传 action=update、当前 revision、name、enabled、完整 config 与 limits（quota_bytes、quota_billing、rate_up_bytes_per_second、rate_down_bytes_per_second，整体替换，{} 为清除）。核对 ready、limits.quota、limits.blocks_now、limits.resumes_now 并阅读 limits.consequences；设有限速时 forward_limit_agent 检查须通过", "POST", "/api/v1/forwards/{id}/preview"),
+			step("省略 action，提交固定 operation_id 和 expected_impact=impact.token，body 其余字段与预览一致", "PUT", "/api/v1/forwards/{id}"),
+			step("按 operation_id 退避轮询到 applied", "GET", "/api/v1/network/operations/{op}"),
+			step("核对 limits 已保存，并按需轮询 quota.billed、quota.exhausted 与 blocked", "GET", "/api/v1/forwards/{id}"),
+		}, Completion: "202 仅表示已入队。status=applied 且单条转发的 limits 与请求一致才算设置完成。配额由控制端按转发自身账本和所属服务器账期判定：用量随 agent 心跳结算，达到配额后经下一版期望配置阻断，实际用量可能略超配额；blocked=quota 期间转发、端口预留与历史流量都保留，账期重置、提高或移除配额后自动恢复，无需再次启用。限速是丢包实现的上限，不是保证速率。", Recovery: "超时先查原 operation_id，不要换编号重复提交。forward_limit_agent 检查不通过或 agent 返回 agent_upgrade_required 时先升级 agent，或把两个速率设为 0 后保存；只设配额不需要新 agent。想立即恢复被阻断的转发，提高或移除配额并按预览提交。由转发线路创建的转发不支持配额与限速，接口返回归属冲突。"},
 		{ID: "forward_reachability", Title: "转发与线路连通性探测", Steps: []agentWorkflowStep{
 			step("一次读取服务器全部转发的 state、reason、latency_ms、最近序列，以及所在专线和中转的线路状态；agent_supported=false 表示需要先升级 agent", "GET", "/api/v1/servers/{id}/reachability"),
 			step("按转发编号读取当前状态、连续失败次数与 failing_since", "GET", "/api/v1/forwards/{id}/reachability"),

@@ -139,7 +139,7 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 			return nil, err
 		}
 		for i := range ds.Forwards {
-			ds.Forwards[i].Blocked = true
+			ds.Forwards[i].Blocked, ds.Forwards[i].Limit = true, nil
 			if ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables {
 				ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
 			}
@@ -374,6 +374,12 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		if !ds.Forwards[i].Blocked && ds.Forwards[i].Config.Network != "tcp" {
 			ds.ForwardUDPVersion = networkconfig.ForwardUDPVersion
+		}
+	}
+	for i := range ds.Forwards {
+		// A forward blocked above passes nothing and needs no limit.
+		if ds.Forwards[i].Blocked {
+			ds.Forwards[i].Limit = nil
 		}
 	}
 	if len(ds.Forwards) > 0 {

@@ -12,6 +12,11 @@ type PortForwardView struct {
 	Rx30Days      int64 `json:"rx_30_days"`
 	Tx30Days      int64 `json:"tx_30_days"`
 	ReservedPorts []int `json:"reserved_ports"`
+	// Quota is the current-period usage of a forward which has a quota.
+	Quota *domain.ForwardQuotaUsage `json:"quota,omitempty"`
+	// Blocked is "quota" while an enabled forward is stopped because its
+	// quota is used up; absent otherwise.
+	Blocked string `json:"blocked,omitempty"`
 }
 
 func (s *Store) PortForwardViews(ctx context.Context, serverID int64) ([]PortForwardView, error) {
@@ -65,6 +70,23 @@ func (s *Store) PortForwardViews(ctx context.Context, serverID int64) ([]PortFor
 	rows.Close()
 	if err != nil {
 		return nil, err
+	}
+	var resetDay int
+	if err = s.db.QueryRowContext(ctx, `SELECT quota_reset_day FROM servers WHERE id=?`, serverID).Scan(&resetDay); err != nil && !isNoRows(err) {
+		return nil, err
+	}
+	quotas, err := ForwardQuotas(ctx, s.db, serverID, resetDay, 0, s.Now())
+	if err != nil {
+		return nil, err
+	}
+	for id, usage := range quotas {
+		if i, ok := index[id]; ok {
+			usage := usage
+			out[i].Quota = &usage
+			if usage.Exhausted && out[i].Enabled {
+				out[i].Blocked = ForwardBlockedQuota
+			}
+		}
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT resource_id,listen_port FROM server_listener_reservations WHERE server_id=? AND resource_kind='forward' ORDER BY listen_port`, serverID)
 	if err != nil {

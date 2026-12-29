@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"ctlvps/internal/domain"
 	"ctlvps/internal/httpx"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/store"
@@ -31,7 +32,7 @@ func (a *API) getPortForward(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	f, err := a.Store.GetPortForward(r.Context(), id)
+	f, err := a.Store.PortForwardViewByID(r.Context(), id)
 	if err != nil {
 		return networkOperationError(err)
 	}
@@ -57,6 +58,7 @@ func readPortForwardRequest(r *http.Request, action string, preview, create bool
 		Enabled          *bool                  `json:"enabled"`
 		Config           *networkconfig.Forward `json:"config"`
 		Engine           string                 `json:"engine"`
+		Limits           *domain.ForwardLimits  `json:"limits"`
 	}
 	var raw json.RawMessage
 	if err = httpx.Decode(r, &raw); err != nil {
@@ -78,7 +80,7 @@ func readPortForwardRequest(r *http.Request, action string, preview, create bool
 	if in.ExpectedRevision == nil || (action != "delete" && in.Enabled == nil) {
 		return out, httpx.BadRequest("需要明确的启用状态和编辑版本；创建时版本为 0")
 	}
-	out = store.PortForwardRequest{ID: in.OperationID, Action: action, ExpectedRevision: *in.ExpectedRevision, ExpectedImpact: in.ExpectedImpact, Name: in.Name, Config: in.Config, Engine: in.Engine}
+	out = store.PortForwardRequest{ID: in.OperationID, Action: action, ExpectedRevision: *in.ExpectedRevision, ExpectedImpact: in.ExpectedImpact, Name: in.Name, Config: in.Config, Engine: in.Engine, Limits: in.Limits}
 	if in.Enabled != nil {
 		out.Enabled = *in.Enabled
 	}

@@ -66,6 +66,8 @@ type Deps struct {
 type API struct {
 	Deps
 	batchMu            [64]sync.Mutex
+	forwardQuotaMu     sync.Mutex
+	forwardQuota       map[int64]forwardQuotaSeen // server → quota judgement of its published revision
 	streamMu           sync.Mutex
 	streams            map[int64]int
 	streamTotal        int
