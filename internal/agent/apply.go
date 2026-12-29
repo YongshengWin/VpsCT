@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sort"
 	"time"
 
 	"ctlvps/internal/agentproto"
@@ -170,7 +171,13 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 			return details, err
 		}
 	}
-	if e := a.NFT.EnsureResourceEgress(ctx, ds.Nodes, groups, ds.Forwards, forwardGroup); e != nil {
+	// Engines without a proxy process prepare first. The shared process is
+	// then granted egress for exactly the forwards it carries.
+	if err := a.stageForwards(ctx, forwardPlan); err != nil {
+		return details, err
+	}
+	errs = append(errs, forwardPlan.forwardFailures()...)
+	if e := a.NFT.EnsureResourceEgress(ctx, ds.Nodes, groups, forwardPlan.localView(ds), forwardGroup); e != nil {
 		egressAdmissionFailed = true
 		for _, n := range ds.Nodes {
 			attemptedCores[n.Core] = true
@@ -182,9 +189,6 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 	}
 	// Quota/retirement and root egress policy have already been enforced.
 	// A missing interface must not short-circuit those restrictions.
-	if err := a.stageForwards(ctx, forwardPlan); err != nil {
-		return details, err
-	}
 	// The shared process fences its forwards together with its nodes.
 	shared := *ds
 	shared.Forwards = forwardPlan.sharedForwards(ds)
@@ -367,6 +371,9 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 				ingressForwards[i].Blocked = true
 			}
 		}
+		// A kernel forward reserves its port without a local listener.
+		ingressForwards = append(ingressForwards, forwardPlan.kernelForwardsOf(ds)...)
+		sort.SliceStable(ingressForwards, func(i, j int) bool { return ingressForwards[i].ForwardID < ingressForwards[j].ForwardID })
 		if err := a.NFT.EnsureResourceIngress(ctx, ingressNodes, ingressForwards); err != nil {
 			for name := range retainedCores {
 				attemptedCores[name] = true

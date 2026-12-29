@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"ctlvps/internal/agentproto"
@@ -44,6 +45,9 @@ type forwardEngine interface {
 	// NeedsApply asks for another convergence, for instance after the local
 	// network changed under an applied forward.
 	NeedsApply(context.Context) bool
+	// Serving lists the forwards the engine holds host state for by itself,
+	// outside any proxy core. They are held across an engine change.
+	Serving() []int64
 }
 
 // forwardStage is the input of one engine for one apply.
@@ -70,9 +74,10 @@ type forwardStaged struct {
 // forwardCommit ends an apply for one engine.
 type forwardCommit struct {
 	Desired *agentproto.DesiredState
-	// Release are forwards confirmed by another engine or retired: the engine
-	// removes whatever it still holds for them.
-	Release []int64
+	// Forwards are the engine's own forwards of the desired state. Whatever
+	// else the engine still holds was confirmed elsewhere, retired or
+	// deleted, and is removed.
+	Forwards []agentproto.ForwardSpec
 }
 
 // singBoxForwards is the engine of the shared sing-box process. The process
@@ -107,16 +112,27 @@ func (e singBoxForwards) Status() map[int64]string {
 // The guard monitor of the shared process already requests a new apply.
 func (singBoxForwards) NeedsApply(context.Context) bool { return false }
 
+// The shared process keeps nothing outside its own configuration.
+func (singBoxForwards) Serving() []int64 { return nil }
+
 // engines returns the registered forward engines by name.
 func (a *Agent) engines() map[string]forwardEngine {
 	if a.forwardEngines == nil {
 		a.forwardEngines = map[string]forwardEngine{forwardEngineSingBox: singBoxForwards{agent: a}}
+		if a.NFT != nil && a.State != nil {
+			a.forwardEngines[forwardEngineNftables] = newKernelForwards(a)
+		}
 	}
 	return a.forwardEngines
 }
 
 // forwardEngineName is the engine a specification asks for.
-func forwardEngineName(agentproto.ForwardSpec) string { return forwardEngineSingBox }
+func forwardEngineName(f agentproto.ForwardSpec) string {
+	if f.Engine != "" {
+		return f.Engine
+	}
+	return forwardEngineSingBox
+}
 
 func (a *Agent) forwardEngine(f agentproto.ForwardSpec) (forwardEngine, error) {
 	engine := a.engines()[forwardEngineName(f)]
@@ -175,8 +191,31 @@ func (a *Agent) engineOrder() []forwardEngine {
 // stageForwards prepares every engine and collects the forwards which proxy
 // cores have to carry.
 func (a *Agent) stageForwards(ctx context.Context, plan *forwardPlan) error {
+	previous := map[int64]string{}
+	if a.State != nil {
+		previous = a.State.ForwardEngines
+	}
 	for _, engine := range a.engineOrder() {
-		staged, err := engine.Stage(ctx, plan.stages[engine.Name()])
+		stage := plan.stages[engine.Name()]
+		for _, f := range plan.stages[engine.Name()].Desired.Forwards {
+			if f.Blocked || f.Retired || forwardEngineName(f) == engine.Name() {
+				continue
+			}
+			// A forward on its way to another engine stays here until the
+			// apply is confirmed. An engine with host state of its own names
+			// what it serves; a shared process is told it carried the forward
+			// and takes it back only when the new engine could not.
+			held := false
+			if engine.Core() == "" {
+				held = slices.Contains(engine.Serving(), f.ForwardID)
+			} else {
+				held = previous[f.ForwardID] == engine.Name() && plan.failed[f.ForwardID] != nil
+			}
+			if held {
+				stage.Hold = append(stage.Hold, f)
+			}
+		}
+		staged, err := engine.Stage(ctx, stage)
 		if err != nil {
 			return fmt.Errorf("forward engine %s: %w", engine.Name(), err)
 		}
@@ -215,11 +254,103 @@ func (p *forwardPlan) carries(core string) bool {
 // commitForwards ends the apply in every engine.
 func (a *Agent) commitForwards(ctx context.Context, plan *forwardPlan) error {
 	for _, engine := range a.engineOrder() {
-		if err := engine.Commit(ctx, forwardCommit{Desired: plan.stages[engine.Name()].Desired}); err != nil {
+		stage := plan.stages[engine.Name()]
+		if err := engine.Commit(ctx, forwardCommit{Desired: stage.Desired, Forwards: stage.Forwards}); err != nil {
 			return fmt.Errorf("forward engine %s: %w", engine.Name(), err)
 		}
 	}
-	return nil
+	if a.State == nil {
+		return nil
+	}
+	// The engine every live forward is now confirmed on. Only a state which
+	// ever used a second engine keeps the record.
+	engines := map[int64]string{}
+	mixed := len(a.State.ForwardEngines) > 0
+	for name, stage := range plan.stages {
+		for _, f := range stage.Forwards {
+			if !f.Retired {
+				engines[f.ForwardID] = name
+				mixed = mixed || name != forwardEngineSingBox
+			}
+		}
+	}
+	if !mixed {
+		return nil
+	}
+	if len(engines) == 0 {
+		engines = nil
+	}
+	a.State.ForwardEngines = engines
+	return a.State.Save(a.StateDir)
+}
+
+// forwardFailures are the forwards no engine could prepare, in ID order.
+func (p *forwardPlan) forwardFailures() []error {
+	ids := make([]int64, 0, len(p.failed))
+	for id := range p.failed {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	out := make([]error, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, fmt.Errorf("forward %d: %w", id, p.failed[id]))
+	}
+	return out
+}
+
+// kernelForwardsOf lists the live forwards no proxy core carries. They hold
+// their listen port, but nothing on this host listens on it.
+func (p *forwardPlan) kernelForwardsOf(ds *agentproto.DesiredState) []agentproto.ForwardSpec {
+	shared := map[int64]bool{}
+	for _, f := range p.sharedForwards(ds) {
+		shared[f.ForwardID] = true
+	}
+	var out []agentproto.ForwardSpec
+	for _, f := range ds.Forwards {
+		if !shared[f.ForwardID] && !f.Retired {
+			f.Blocked = true
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// localView is the desired forwards as the shared process may use them: the
+// ones it does not carry are blocked.
+func (p *forwardPlan) localView(ds *agentproto.DesiredState) []agentproto.ForwardSpec {
+	shared := map[int64]bool{}
+	for _, f := range p.sharedForwards(ds) {
+		shared[f.ForwardID] = true
+	}
+	out := append([]agentproto.ForwardSpec(nil), ds.Forwards...)
+	for i := range out {
+		if !shared[out[i].ForwardID] {
+			out[i].Blocked = true
+		}
+	}
+	return out
+}
+
+// forwardsNeedApply asks every engine whether its host state went away.
+func (a *Agent) forwardsNeedApply(ctx context.Context) bool {
+	for _, engine := range a.engineOrder() {
+		if engine.NeedsApply(ctx) {
+			return true
+		}
+	}
+	return false
+}
+
+// localForwards is the view of the desired forwards for code which opens or
+// reserves local listen ports: a forward the kernel carries has no listener.
+func localForwards(forwards []agentproto.ForwardSpec) []agentproto.ForwardSpec {
+	out := append([]agentproto.ForwardSpec(nil), forwards...)
+	for i := range out {
+		if forwardEngineName(out[i]) != forwardEngineSingBox {
+			out[i].Blocked = true
+		}
+	}
+	return out
 }
 
 // forwardStatus merges what every engine reports.

@@ -48,6 +48,10 @@ func (d *DesiredState) CapabilityVersion(name string) int {
 		if d.ForwardUDPVersion > 0 {
 			return agentcap.ForwardUDP.Version
 		}
+	case agentcap.ForwardNftables.Name:
+		if d.ForwardNftablesVersion > 0 || d.UsesForwardNftables() {
+			return agentcap.ForwardNftables.Version
+		}
 	}
 	return 0
 }

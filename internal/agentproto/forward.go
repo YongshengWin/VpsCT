@@ -12,17 +12,20 @@ const NetworkForwardHeader = networkconfig.ForwardHeader
 // ForwardSpec belongs to its own resource collection; it is never injected
 // into Nodes or given a ShareID. Runtime observations cannot cross the wire.
 type ForwardSpec struct {
-	ForwardID      int64                        `json:"forward_id"`
-	Revision       int64                        `json:"revision"`
-	Config         networkconfig.Forward        `json:"config"`
-	Direct         *networkconfig.Direct        `json:"direct,omitempty"`
-	SOCKS5         *SOCKS5Egress                `json:"socks5,omitempty"`
-	SS2022         *SS2022Egress                `json:"ss2022,omitempty"`
-	SSH            *SSHEgress                   `json:"ssh,omitempty"`
-	WireGuard      *WireGuardEgress             `json:"wireguard,omitempty"`
-	ProxyNode      *ProxyNodeEgress             `json:"proxy_node,omitempty"`
-	Blocked        bool                         `json:"blocked"`
-	Retired        bool                         `json:"retired,omitempty"`
+	ForwardID int64                 `json:"forward_id"`
+	Revision  int64                 `json:"revision"`
+	Config    networkconfig.Forward `json:"config"`
+	Direct    *networkconfig.Direct `json:"direct,omitempty"`
+	SOCKS5    *SOCKS5Egress         `json:"socks5,omitempty"`
+	SS2022    *SS2022Egress         `json:"ss2022,omitempty"`
+	SSH       *SSHEgress            `json:"ssh,omitempty"`
+	WireGuard *WireGuardEgress      `json:"wireguard,omitempty"`
+	ProxyNode *ProxyNodeEgress      `json:"proxy_node,omitempty"`
+	Blocked   bool                  `json:"blocked"`
+	Retired   bool                  `json:"retired,omitempty"`
+	// Engine is empty for the shared sing-box process, which keeps the wire
+	// form of every such forward unchanged, or "nftables".
+	Engine         string                       `json:"engine,omitempty"`
 	RuntimeNetwork *networkconfig.Resolved      `json:"-"`
 	ForwardGrants  []networkconfig.ForwardGrant `json:"-"`
 }
@@ -156,4 +159,18 @@ func (f ForwardSpec) ValidateTargetSelection() error {
 	}
 	// Reuse the public endpoint policy without any private transport grant.
 	return (networkconfig.ResolvedSOCKS5{Address: f.Direct.DNS.Address, Port: f.Direct.DNS.Port}).Validate()
+}
+
+// KernelEligible reports why the nftables engine cannot carry the forward.
+func (f ForwardSpec) KernelEligible() error {
+	egress := networkconfig.ForwardEgressDefault
+	switch {
+	case f.HasTransport() || f.SS2022 != nil || f.SSH != nil || f.WireGuard != nil || f.ProxyNode != nil || f.SOCKS5 != nil:
+		egress = networkconfig.ForwardEgressProxied
+	case f.Direct != nil:
+		egress = networkconfig.ForwardEgressDirect
+	case f.Config.EgressProfileID != 0:
+		egress = networkconfig.ForwardEgressProxied
+	}
+	return f.Config.KernelEligible(egress, f.Direct)
 }

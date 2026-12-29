@@ -159,6 +159,14 @@ var (
 		Header: networkconfig.ForwardUDPHeader, Diagnostics: "forward_udp_version", State: "forward_udp_version", GateCode: upgradeRequired,
 		Hints: Hints{Gate: "UDP 固定转发需要支持会话管理的新 agent，请先升级"}}
 
+	// Sticky on the agent: the kernel table and the forwarding switch it
+	// turned on need a capable agent to be removed again. The controller
+	// keeps no floor; it gates only a state which carries such a forward.
+	ForwardNftables = &Capability{Name: "forward_nftables", Label: "nftables 内核转发", Version: networkconfig.ForwardNftablesVersion, Since: "0.1.11",
+		Header: networkconfig.ForwardNftablesHeader, Diagnostics: "forward_nftables_version", State: "forward_nftables_version", Executable: "forward_nftables", GateCode: upgradeRequired,
+		Hints: Hints{Gate: "此服务器有使用 nftables 内核转发的固定转发，需要支持该引擎的 agent；请先升级，或把这些转发改回 sing-box 引擎",
+			Downgrade: "候选 agent 不支持本机已启用的 nftables 内核转发，拒绝降级", State: "agent nftables 内核转发状态无效", Persisted: "unsupported persisted nftables forward version"}}
+
 	// Reported in diagnostics only: the controller checks these before it
 	// accepts a change, with rules of its own.
 	ListenBinding       = &Capability{Name: "listen_binding", Label: "Snell/mieru 独立监听保护", Version: 1, Since: "0.1.5", Diagnostics: "listen_binding_version", State: "listen_binding_version", Executable: "listen_binding"}
@@ -171,7 +179,7 @@ var (
 )
 
 var registry = []*Capability{
-	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP,
+	TLSTransport, Xray, Mita, NetworkBinding, ResolveStrategy, IPv6Ingress, NetworkIngress, NetworkEgress, NetworkWireGuard, NetworkSSH, NetworkForward, ForwardUDP, ForwardNftables,
 	ListenBinding, ForwardDNS, ForwardPrivate, ForwardTransport, NetworkBilling, NetworkProxyInbound, NetworkTransport,
 }
 

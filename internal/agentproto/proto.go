@@ -117,6 +117,8 @@ type Diagnostics struct {
 	NetworkProxyInboundVersion int                            `json:"network_proxy_inbound_version,omitempty"`
 	ForwardUDP                 *ForwardUDPStatus              `json:"forward_udp,omitempty"`
 	ForwardUDPVersion          int                            `json:"forward_udp_version,omitempty"`
+	ForwardNftablesVersion     int                            `json:"forward_nftables_version,omitempty"`
+	ForwardKernel              *ForwardKernelStatus           `json:"forward_kernel,omitempty"`
 	NAT                        *NATStatus                     `json:"nat,omitempty"`
 	MeterInventoryVersion      int                            `json:"meter_inventory_version,omitempty"`
 	RetainedNodeMeters         []int64                        `json:"retained_node_meters,omitempty"`
@@ -271,9 +273,12 @@ type CoreVersion struct {
 
 // DesiredState is the full declarative state for one server.
 type DesiredState struct {
-	ForwardUDPVersion int               `json:"forward_udp_version,omitempty"`
-	NATVersion        int               `json:"nat_version,omitempty"`
-	NAT               *natconfig.Config `json:"nat,omitempty"`
+	ForwardUDPVersion int `json:"forward_udp_version,omitempty"`
+	// ForwardNftablesVersion is set only when a forward names the nftables
+	// engine, so every other state keeps its bytes and hash.
+	ForwardNftablesVersion int               `json:"forward_nftables_version,omitempty"`
+	NATVersion             int               `json:"nat_version,omitempty"`
+	NAT                    *natconfig.Config `json:"nat,omitempty"`
 	// PublicationGeneration is a controller-local database barrier. Ordinary
 	// nodes keep their existing wire contract without opting into networking.
 	PublicationGeneration   int64  `json:"-"`

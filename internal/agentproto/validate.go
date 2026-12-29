@@ -15,6 +15,17 @@ import (
 )
 
 // ValidateDesired is repeated at the final privileged execution boundary.
+// UsesForwardNftables reports whether a forward, live or awaiting cleanup,
+// names the kernel engine.
+func (d *DesiredState) UsesForwardNftables() bool {
+	for _, f := range d.Forwards {
+		if f.Engine == networkconfig.ForwardEngineNftables {
+			return true
+		}
+	}
+	return false
+}
+
 // UsesResolveStrategy reports whether the state carries a resolve strategy an
 // agent without that capability would silently ignore.
 func (d *DesiredState) UsesResolveStrategy() bool {
@@ -35,6 +46,9 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 	}
 	if len(d.Nodes) > 2048 || len(d.Hash) != 64 || d.Hash != ContentHash(d) {
 		return errors.New("配置大小或摘要无效")
+	}
+	if d.ForwardNftablesVersion != 0 && (d.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion || !d.UsesForwardNftables()) {
+		return errors.New("nftables 固定转发能力声明无效")
 	}
 	if d.ForwardUDPVersion < 0 || d.ForwardUDPVersion > networkconfig.ForwardUDPVersion {
 		return errors.New("UDP 会话管理版本不支持")
@@ -193,7 +207,19 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 				return errors.New("UDP 转发总会话预算超过服务器上限")
 			}
 		}
-		if !f.Blocked && f.Config.Network != "tcp" && d.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
+		kernel := f.Engine == networkconfig.ForwardEngineNftables
+		if f.Engine != "" && !kernel {
+			return errors.New("固定转发引擎无效")
+		}
+		if kernel && d.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion {
+			return errors.New("nftables 固定转发缺少能力声明")
+		}
+		if kernel && !f.Blocked {
+			if err := f.KernelEligible(); err != nil {
+				return err
+			}
+		}
+		if !kernel && !f.Blocked && f.Config.Network != "tcp" && d.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
 			return errors.New("UDP 固定转发缺少会话管理版本")
 		}
 		if err := f.Validate(); err != nil {
@@ -202,7 +228,7 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 		if !f.Blocked && f.SS2022 != nil && !corecompat.SS2022Outbound(d.Versions["sing-box"].Version) {
 			return errors.New(corecompat.SS2022Requirement)
 		}
-		if !f.Blocked && f.Config.Network != "tcp" && !corecompat.UDPForward(d.Versions["sing-box"].Version) {
+		if !kernel && !f.Blocked && f.Config.Network != "tcp" && !corecompat.UDPForward(d.Versions["sing-box"].Version) {
 			return errors.New(corecompat.UDPForwardUnavailable)
 		}
 		if forwardIDs[f.ForwardID] || ports[f.Config.ListenPort] {

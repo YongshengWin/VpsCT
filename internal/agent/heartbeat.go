@@ -159,13 +159,13 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	a.mu.Unlock()
 	if policy, err := secureupdate.LoadPolicy(); currentDesired != nil && a.State.ApplyError == "" && resp.DesiredRevision == a.State.AppliedRevision && resp.DesiredHash == a.State.AppliedHash && err == nil && !policy.PauseConfig && secureupdate.Allow("agent.configure") == nil {
 		if release, err := lockConfiguration(); err == nil {
-			if err := a.NFT.EnsureResourceIngress(ctx, currentDesired.Nodes, currentDesired.Forwards); err != nil {
+			if err := a.NFT.EnsureResourceIngress(ctx, currentDesired.Nodes, localForwards(currentDesired.Forwards)); err != nil {
 				a.State.ApplyError = "节点端口开放失败: " + err.Error()
 			}
 			release()
 		}
 	}
-	if needInitialApply || resp.DesiredRevision != a.State.AppliedRevision || resp.DesiredHash != a.State.AppliedHash || a.State.ApplyError != "" || a.bindings.needsApply() {
+	if needInitialApply || resp.DesiredRevision != a.State.AppliedRevision || resp.DesiredHash != a.State.AppliedHash || a.State.ApplyError != "" || a.bindings.needsApply() || a.forwardsNeedApply(ctx) {
 		a.converge(ctx, false)
 	}
 	return nil

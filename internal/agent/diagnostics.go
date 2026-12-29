@@ -55,6 +55,9 @@ func (a *Agent) diagnostics(ctx context.Context) agentproto.Diagnostics {
 		d.ForwardUDP = &udp
 	}
 	agentcap.FillDiagnostics(&d, capabilityPlatform())
+	if kernel, ok := a.engines()[forwardEngineNftables].(*kernelForwards); ok && runtime.GOOS == "linux" {
+		d.ForwardKernel = kernel.Readiness(ctx)
+	}
 	if policy, e := secureupdate.LoadPolicy(); e == nil {
 		if !policy.ChecksumOnly {
 			d.Warnings = append(append([]string(nil), d.Warnings...), secureupdate.TrustWarnings(secureupdate.StateDir, time.Now())...)

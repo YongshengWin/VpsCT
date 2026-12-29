@@ -555,6 +555,12 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 		}
 	}
 	for _, f := range ds.Forwards {
+		if f.Engine == networkconfig.ForwardEngineNftables {
+			// Sticky: only the kernel engine clears it, after it removed its
+			// table and gave the forwarding switch back.
+			a.State.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			continue
+		}
 		if f.Config.Network != "tcp" {
 			if !f.Blocked && ds.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
 				return errors.New("UDP 固定转发缺少会话管理版本")

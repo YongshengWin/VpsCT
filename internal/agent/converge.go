@@ -176,7 +176,7 @@ func (a *Agent) convergeDesired(ctx context.Context, force bool, local *agentpro
 	a.mu.Lock()
 	hasDesired := a.desired != nil
 	a.mu.Unlock()
-	if !force && hasDesired && ds.Revision == a.State.AppliedRevision && ds.Hash == a.State.AppliedHash && a.State.ApplyError == "" && !a.bindings.needsApply() && proxyguard.Ready() == nil {
+	if !force && hasDesired && ds.Revision == a.State.AppliedRevision && ds.Hash == a.State.AppliedHash && a.State.ApplyError == "" && !a.bindings.needsApply() && !a.forwardsNeedApply(ctx) && proxyguard.Ready() == nil {
 		return
 	}
 	if a.applyFailure.matches(ds.Revision, ds.Hash) {
