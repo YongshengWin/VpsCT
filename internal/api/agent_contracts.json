@@ -35,7 +35,7 @@
           "default": 100,
           "type": "integer"
         },
-        "x-source": "internal/api/misc.go:352"
+        "x-source": "internal/api/misc.go:368"
       },
       {
         "name": "offset",
@@ -45,7 +45,7 @@
           "default": 0,
           "type": "integer"
         },
-        "x-source": "internal/api/misc.go:352"
+        "x-source": "internal/api/misc.go:368"
       },
       {
         "name": "subscription_id",
@@ -57,7 +57,7 @@
         "x-source": "internal/api/nodes.go:21"
       }
     ],
-    "source": "internal/api/misc.go:351"
+    "source": "internal/api/misc.go:367"
   },
   "accessRouteNode": {
     "query_parameters": [],
@@ -1641,7 +1641,7 @@
   },
   "agentMaintenanceNeedsRetry": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:439"
+    "source": "internal/api/maintenance.go:458"
   },
   "agentNATConfigSchema": {
     "query_parameters": [],
@@ -1846,7 +1846,7 @@
   },
   "cancelObsoleteAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:392"
+    "source": "internal/api/maintenance.go:411"
   },
   "changeNodePort": {
     "request_body": {
@@ -1953,7 +1953,7 @@
   },
   "claimMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:236"
+    "source": "internal/api/maintenance.go:255"
   },
   "clearSharePersonalTemplate": {
     "query_parameters": [],
@@ -2165,7 +2165,7 @@
   },
   "coreVersions": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:195"
+    "source": "internal/api/misc.go:197"
   },
   "createAPIKey": {
     "request_body": {
@@ -2333,7 +2333,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/misc.go:373"
+          "x-source": "internal/api/misc.go:389"
         },
         "expires_at": {
           "anyOf": [
@@ -2345,27 +2345,27 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/misc.go:374"
+          "x-source": "internal/api/misc.go:390"
         },
         "kind": {
           "type": "string",
-          "x-source": "internal/api/misc.go:370"
+          "x-source": "internal/api/misc.go:386"
         },
         "reason": {
           "type": "string",
-          "x-source": "internal/api/misc.go:372"
+          "x-source": "internal/api/misc.go:388"
         },
         "value": {
           "type": "string",
-          "x-source": "internal/api/misc.go:371"
+          "x-source": "internal/api/misc.go:387"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/misc.go:407",
-      "x-source": "internal/api/misc.go:369"
+      "x-decode-source": "internal/api/misc.go:423",
+      "x-source": "internal/api/misc.go:385"
     },
     "query_parameters": [],
-    "source": "internal/api/misc.go:405"
+    "source": "internal/api/misc.go:421"
   },
   "createEgressProfile": {
     "request_body": {
@@ -3937,7 +3937,7 @@
   },
   "deleteBan": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:443"
+    "source": "internal/api/misc.go:459"
   },
   "deleteEgressProfile": {
     "request_body": {
@@ -4366,7 +4366,7 @@
   },
   "dirSize": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:458"
+    "source": "internal/api/misc.go:474"
   },
   "downloadAgent": {
     "query_parameters": [
@@ -4377,10 +4377,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/misc.go:519"
+        "x-source": "internal/api/misc.go:535"
       }
     ],
-    "source": "internal/api/misc.go:509"
+    "source": "internal/api/misc.go:525"
   },
   "effectiveNodeStrategy": {
     "query_parameters": [],
@@ -4400,7 +4400,7 @@
   },
   "events": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:558"
+    "source": "internal/api/misc.go:574"
   },
   "exportConnlog": {
     "query_parameters": [
@@ -4598,7 +4598,7 @@
   },
   "getSettings": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:201"
+    "source": "internal/api/misc.go:203"
   },
   "getShare": {
     "query_parameters": [],
@@ -4894,11 +4894,11 @@
   },
   "jobBearer": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:224"
+    "source": "internal/api/maintenance.go:243"
   },
   "latestController": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:87"
+    "source": "internal/api/maintenance.go:100"
   },
   "listAPIKeys": {
     "query_parameters": [],
@@ -4918,7 +4918,7 @@
           "default": 100,
           "type": "integer"
         },
-        "x-source": "internal/api/misc.go:343"
+        "x-source": "internal/api/misc.go:359"
       },
       {
         "name": "offset",
@@ -4928,14 +4928,14 @@
           "default": 0,
           "type": "integer"
         },
-        "x-source": "internal/api/misc.go:343"
+        "x-source": "internal/api/misc.go:359"
       }
     ],
-    "source": "internal/api/misc.go:342"
+    "source": "internal/api/misc.go:358"
   },
   "listBans": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:360"
+    "source": "internal/api/misc.go:376"
   },
   "listEgressProfiles": {
     "query_parameters": [],
@@ -5182,7 +5182,7 @@
   },
   "maintenanceTarget": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:378"
+    "source": "internal/api/maintenance.go:397"
   },
   "materializeIngress": {
     "query_parameters": [],
@@ -5198,7 +5198,7 @@
   },
   "meta": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:496"
+    "source": "internal/api/misc.go:512"
   },
   "mustJSON": {
     "query_parameters": [],
@@ -5234,7 +5234,7 @@
   },
   "nextAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:295"
+    "source": "internal/api/maintenance.go:314"
   },
   "nodePortCandidate": {
     "query_parameters": [],
@@ -5318,6 +5318,10 @@
   "personalTemplate": {
     "query_parameters": [],
     "source": "internal/api/personal_templates.go:57"
+  },
+  "prereleaseChannel": {
+    "query_parameters": [],
+    "source": "internal/api/maintenance.go:96"
   },
   "previewAccessRoute": {
     "request_body": {
@@ -6910,11 +6914,11 @@
         "type": "string"
       },
       "type": "object",
-      "x-decode-source": "internal/api/misc.go:225",
-      "x-source": "internal/api/misc.go:225"
+      "x-decode-source": "internal/api/misc.go:227",
+      "x-source": "internal/api/misc.go:227"
     },
     "query_parameters": [],
-    "source": "internal/api/misc.go:223"
+    "source": "internal/api/misc.go:225"
   },
   "queryConnlog": {
     "query_parameters": [
@@ -7010,7 +7014,7 @@
   },
   "queueAutomaticAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:321"
+    "source": "internal/api/maintenance.go:340"
   },
   "randomID": {
     "query_parameters": [],
@@ -7142,7 +7146,7 @@
   },
   "reconcileAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:407"
+    "source": "internal/api/maintenance.go:426"
   },
   "redact": {
     "query_parameters": [],
@@ -7319,15 +7323,15 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:275",
+      "x-decode-source": "internal/api/maintenance.go:294",
       "x-source": "internal/maintenance/types.go:71"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:268"
+    "source": "internal/api/maintenance.go:287"
   },
   "requireNoMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:425"
+    "source": "internal/api/maintenance.go:444"
   },
   "requireResolveStrategyAgent": {
     "query_parameters": [],
@@ -7955,7 +7959,7 @@
   },
   "serverMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:122"
+    "source": "internal/api/maintenance.go:141"
   },
   "serverNAT": {
     "query_parameters": [],
@@ -8290,7 +8294,7 @@
   },
   "splitSettingList": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:325"
+    "source": "internal/api/misc.go:341"
   },
   "startAgentMaintenance": {
     "request_body": {
@@ -8342,7 +8346,7 @@
       "x-source": "internal/api/maintenance.go:21"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:149"
+    "source": "internal/api/maintenance.go:168"
   },
   "startControllerMaintenance": {
     "request_body": {
@@ -8394,7 +8398,7 @@
       "x-source": "internal/api/maintenance.go:21"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:96"
+    "source": "internal/api/maintenance.go:115"
   },
   "startSession": {
     "query_parameters": [],
@@ -8463,15 +8467,15 @@
   },
   "syncGeoSettings": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:297"
+    "source": "internal/api/misc.go:313"
   },
   "systemStatus": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:469"
+    "source": "internal/api/misc.go:485"
   },
   "testTelegram": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:329"
+    "source": "internal/api/misc.go:345"
   },
   "topDomains": {
     "query_parameters": [
@@ -8866,7 +8870,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/misc.go:373"
+          "x-source": "internal/api/misc.go:389"
         },
         "expires_at": {
           "anyOf": [
@@ -8878,27 +8882,27 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/misc.go:374"
+          "x-source": "internal/api/misc.go:390"
         },
         "kind": {
           "type": "string",
-          "x-source": "internal/api/misc.go:370"
+          "x-source": "internal/api/misc.go:386"
         },
         "reason": {
           "type": "string",
-          "x-source": "internal/api/misc.go:372"
+          "x-source": "internal/api/misc.go:388"
         },
         "value": {
           "type": "string",
-          "x-source": "internal/api/misc.go:371"
+          "x-source": "internal/api/misc.go:387"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/misc.go:428",
-      "x-source": "internal/api/misc.go:369"
+      "x-decode-source": "internal/api/misc.go:444",
+      "x-source": "internal/api/misc.go:385"
     },
     "query_parameters": [],
-    "source": "internal/api/misc.go:422"
+    "source": "internal/api/misc.go:438"
   },
   "updateEgressProfile": {
     "request_body": {
@@ -10382,7 +10386,7 @@
   },
   "validateGeoSettings": {
     "query_parameters": [],
-    "source": "internal/api/misc.go:262"
+    "source": "internal/api/misc.go:278"
   },
   "validateGroups": {
     "request_body": {

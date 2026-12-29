@@ -20,8 +20,11 @@ def main():
     parser.add_argument('--version', required=True)
     parser.add_argument('--repository', required=True)
     parser.add_argument('--security-epoch', type=int, default=1)
+    parser.add_argument('--schema-version', type=int, required=True,
+                        help='highest database schema the packaged ctlvpsd supports (go run scripts/schema-version.go)')
     args = parser.parse_args()
     if args.security_epoch < 1: parser.error('security epoch must be positive')
+    if not 1 <= args.schema_version <= 999999: parser.error('schema version must be a positive migration count')
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?', args.version):
         parser.error('version must be vX.Y.Z, optionally with a prerelease suffix')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*', args.repository):
@@ -70,6 +73,9 @@ def main():
             shutil.copytree(ROOT / 'docs', package / 'docs')
             shutil.copytree(ROOT / 'skills', package / 'skills', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
             (package / 'VERSION').write_text(args.version + '\n')
+            # The installer refuses, before stopping the service, an update
+            # whose supported schema is older than the installed database.
+            (package / 'SCHEMA_VERSION').write_text(f'{args.schema_version}\n')
             (package / 'REPOSITORY').write_text(args.repository + '\n')
             def metadata(info):
                 info.uid = info.gid = 0

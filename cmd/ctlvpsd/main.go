@@ -52,6 +52,13 @@ func main() {
 		}
 		return
 	}
+	if handled, err := store.SchemaEntry(os.Args[1:]); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, err := secureupdate.Entry(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

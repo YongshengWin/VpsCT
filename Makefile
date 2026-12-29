@@ -40,7 +40,7 @@ release-binaries:
 	$(MAKE) agents
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)/ctlvpsd-linux-amd64 ./cmd/ctlvpsd
 	for arch in amd64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -o $(BIN)/ctlvps-verify-linux-$$arch ./cmd/ctlvps-verify; CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -o $(BIN)/ctlvps-sign-linux-$$arch ./cmd/ctlvps-sign; done
-	python3 scripts/package-release.py --version "$(VERSION)" --repository "$(REPOSITORY)" --security-epoch "$(SECURITY_EPOCH)"
+	python3 scripts/package-release.py --version "$(VERSION)" --repository "$(REPOSITORY)" --security-epoch "$(SECURITY_EPOCH)" --schema-version "$$(go run scripts/schema-version.go)"
 
 ## dev: run the API with hot-reloading SPA proxied from Vite (run `make dev-web` in another shell)
 dev:

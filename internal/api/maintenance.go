@@ -80,13 +80,32 @@ func (a *API) controllerMaintenance(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		out = maintenance.Info{Version: a.Config.Version, Available: false, Reason: err.Error(), Jobs: []maintenance.Job{}}
 	}
+	if out.Build == "" {
+		out.Build = maintenance.BuildKind(out.Version)
+	}
+	// The root helper has no database access; these come from the API's store.
+	if version, err := a.Store.SchemaVersion(r.Context()); err == nil {
+		out.SchemaVersion = version
+	}
+	out.SupportedSchemaVersion = store.SupportedSchemaVersion()
+	out.PrereleaseChannel = a.prereleaseChannel(r.Context())
 	httpx.OK(w, out)
 	return nil
 }
 
+func (a *API) prereleaseChannel(ctx context.Context) bool {
+	return a.Store.GetSettingBool(ctx, domain.SettingMaintenancePrerelease, false)
+}
+
 func (a *API) latestController(w http.ResponseWriter, r *http.Request) error {
 	var out maintenance.Release
-	if err := a.maintenanceClient().Call(r.Context(), "GET", "/latest", nil, &out); err != nil {
+	// The channel is the stored administrator setting, never a request
+	// parameter; the helper still queries only the fixed installation source.
+	path := "/latest"
+	if a.prereleaseChannel(r.Context()) {
+		path += "?prerelease=1"
+	}
+	if err := a.maintenanceClient().Call(r.Context(), "GET", path, nil, &out); err != nil {
 		return httpx.E(503, "maintenance_unavailable", err.Error())
 	}
 	httpx.OK(w, out)

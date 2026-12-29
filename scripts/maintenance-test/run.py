@@ -12,6 +12,7 @@ import platform
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import tarfile
@@ -50,7 +51,7 @@ def wait(check, timeout=70):
 def active(unit):
     return run('systemctl', 'is-active', '--quiet', unit, check=False).returncode == 0
 
-def request(path, payload=None, expected=200, bearer=None):
+def request(path, payload=None, expected=200, bearer=None, method=None):
     global cookie
     headers = {'Content-Type': 'application/json', 'Origin': 'https://127.0.0.1:9443', 'Host': '127.0.0.1:9443'}
     if cookie:
@@ -60,7 +61,7 @@ def request(path, payload=None, expected=200, bearer=None):
     if bearer:
         headers['Authorization'] = 'Bearer ' + bearer
     body = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(base + path, data=body, headers=headers)
+    req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
     try:
         response = urllib.request.urlopen(req, timeout=10)
     except urllib.error.HTTPError as error:
@@ -86,13 +87,19 @@ def controller_job(action, version='', purge=False):
             'version': version, 'purge': purge, 'confirm': 'VpsCT', 'password': password}, 202)
     return job_id
 
-def fixture_release(version, broken=False, corrupt=False):
+def fixture_release(version, broken=False, corrupt=False, legacy=False):
     package = P('/fixtures/package-' + version)
     shutil.copytree(root / 'current', package, symlinks=False)
     (package / 'VERIFIED-SHA256').unlink(missing_ok=True)
     (package / 'VERSION').write_text(version + '\n')
+    if legacy:
+        # Releases published before the schema field existed.
+        (package / 'SCHEMA_VERSION').unlink()
     if broken:
-        (package / 'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo fixture; exit 0; fi\necho dirty > /opt/ctlvps/data/failed-upgrade-marker\nexit 1\n')
+        # The installer's schema preflight still gets a truthful answer; only
+        # normal startup fails.
+        (package / 'ctlvpsd').rename(package / 'ctlvpsd.real')
+        (package / 'ctlvpsd').write_text('#!/bin/sh\nif [ "${1:-}" = version ]; then echo fixture; exit 0; fi\nif [ "${1:-}" = schema-version ]; then exec "$(dirname "$0")/ctlvpsd.real" "$@"; fi\necho dirty > /opt/ctlvps/data/failed-upgrade-marker\nexit 1\n')
         (package / 'ctlvpsd').chmod(0o755)
     out = P('/fixtures/releases') / version
     out.mkdir(parents=True)
@@ -123,9 +130,11 @@ assert verification.returncode == 0, ('initial fixture verification failed', ver
 match = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z0-9.-]+)?', initial_version)
 assert match, initial_version
 major, minor, patch = map(int, match.groups())
-update_version, broken_version, corrupt_version = (
-    f'v{major}.{minor}.{patch + offset}-maintenance-test' for offset in (1, 2, 3)
+update_version, broken_version, corrupt_version, schema_version_target, legacy_version = (
+    f'v{major}.{minor}.{patch + offset}-maintenance-test' for offset in (1, 2, 3, 4, 5)
 )
+# git describe output of a local build made after the newest fixture release.
+development_version = f'v{major}.{minor}.{patch + 6}-maintenance-test-3-gabc1234-dirty'
 for name, target in [('current', 'releases/initial'), ('ctlvpsd', 'current/ctlvpsd'), ('agents', 'current/agents')]:
     (root / name).symlink_to(target)
 (root / 'REPOSITORY').write_bytes((root / 'current/REPOSITORY').read_bytes())
@@ -213,6 +222,80 @@ job = controller_job('update', corrupt_version)
 root_status(job, 'failed')
 assert run('systemctl', 'show', 'ctlvpsd', '-p', 'MainPID', '--value').stdout == pid
 print('PASS checksum failure leaves running controller untouched', flush=True)
+
+# A test build has migrated the database beyond what the target release can
+# open. The refusal must come before the service stops and name both versions.
+def database_schema(value=None):
+    with sqlite3.connect(root / 'data/ctlvps.db', timeout=30) as db:
+        if value is not None:
+            db.execute('DELETE FROM schema_version')
+            db.execute('INSERT INTO schema_version(version) VALUES (?)', (value,))
+            db.commit()
+        return db.execute('SELECT MAX(version) FROM schema_version').fetchone()[0]
+
+status = request('/api/v1/system/maintenance')
+supported = status['supported_schema_version']
+assert supported == status['schema_version'] == database_schema() == int((root / 'current/SCHEMA_VERSION').read_text()), status
+fixture_release(schema_version_target)
+newer = database_schema(supported + 2)
+assert request('/api/v1/system/maintenance')['schema_version'] == newer
+pid = run('systemctl', 'show', 'ctlvpsd', '-p', 'MainPID', '--value').stdout
+previous = (root / 'current').resolve()
+backups = set((root / 'backups').iterdir())
+releases = set((root / 'releases').iterdir())
+job = controller_job('update', schema_version_target)
+result = root_status(job, 'failed')
+assert result['stage'] == 'schema_preflight' and str(supported) in result['message'] and str(newer) in result['message'], result
+log = (P('/var/lib/ctlvps-maintenance') / job / 'worker.log').read_text()
+assert '尚未停止服务' in log and 'docs/operations.md' in log, log[-1500:]
+assert run('systemctl', 'show', 'ctlvpsd', '-p', 'MainPID', '--value').stdout == pid
+assert (root / 'current').resolve() == previous and active('ctlvpsd')
+assert set((root / 'backups').iterdir()) == backups and set((root / 'releases').iterdir()) == releases
+assert not (P('/var/lib/ctlvps-maintenance') / job / 'preflight').exists()
+# The terminal installer reports the same refusal with its own exit status.
+terminal = run('bash', '/src/install.sh', '--update', '--version', schema_version_target,
+               '--assets-dir', f'/fixtures/releases/{schema_version_target}', check=False)
+assert terminal.returncode == 21 and f'为 {supported}' in terminal.stdout and f'的 {newer}' in terminal.stdout, terminal.stdout[-1500:]
+assert run('systemctl', 'show', 'ctlvpsd', '-p', 'MainPID', '--value').stdout == pid
+assert set((root / 'releases').iterdir()) == releases and not list(P('/opt').glob('ctlvps-install.*'))
+assert database_schema(supported) == supported
+print('PASS database newer than the target is refused before the service stops', flush=True)
+
+# A release without the schema field is installed exactly as before.
+fixture_release(legacy_version, legacy=True)
+job = controller_job('update', legacy_version)
+root_status(job, 'succeeded')
+assert not (root / 'current/SCHEMA_VERSION').exists() and active('ctlvpsd')
+assert '数据库结构版本' not in (P('/var/lib/ctlvps-maintenance') / job / 'worker.log').read_text()
+print('PASS release without schema information keeps the previous upgrade path', flush=True)
+
+# A development build is not ordered against releases: installing a release
+# with a lower version string is decided by the schema preflight alone.
+fixture_release(development_version)
+job = controller_job('update', development_version)
+root_status(job, 'succeeded')
+assert (root / 'current/VERSION').read_text().strip() == development_version
+job = controller_job('update', schema_version_target)
+root_status(job, 'succeeded')
+log = (P('/var/lib/ctlvps-maintenance') / job / 'worker.log').read_text()
+assert '开发构建' in log and '数据库结构版本检查通过' in log and '不支持直接降级' not in log, log[-1500:]
+assert (root / 'current/VERSION').read_text().strip() == schema_version_target
+assert request('/api/v1/auth/setup')['needs_setup'] is False and active('ctlvpsd') and active('ctlvps-maintenance')
+print('PASS development build installs a release after the schema preflight', flush=True)
+
+# Prerelease channel: off by default, an explicit audited administrator change.
+channel = 'maintenance.prerelease_channel'
+assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
+assert request('/api/v1/settings')[channel] == '0'
+request('/api/v1/settings', {channel: 'yes'}, 400, method='PUT')
+assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
+assert request('/api/v1/settings', {channel: '1'}, method='PUT')[channel] == '1'
+assert request('/api/v1/system/maintenance')['prerelease_channel'] is True
+request('/api/v1/settings', {channel: '0'}, method='PUT')
+assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
+changes = [e for e in request('/api/v1/audit?limit=200') if e['action'] == 'maintenance.prerelease_channel']
+assert [e['detail']['enabled'] for e in changes] == [False, True] and all(e['username'] == 'test-admin' for e in changes), changes
+print('PASS prerelease channel defaults off and records each change in the audit log', flush=True)
 
 # HTTPS loopback bridge, with an isolated trusted test certificate, lets the
 # real agent and detached worker report after their original service exits.
@@ -344,4 +427,4 @@ assert not active('ctlvpsd') and not active('ctlvps-maintenance')
 assert not (root / 'data').exists() and not (root / 'releases').exists()
 wait(lambda: not (P('/var/lib/ctlvps-maintenance') / job / 'request.json').exists())
 print('PASS controller purge completes after API and root helper exit', flush=True)
-print('Maintenance integration: 12 scenarios passed', flush=True)
+print('Maintenance integration: 16 scenarios passed', flush=True)

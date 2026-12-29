@@ -606,6 +606,10 @@ const (
 	SettingGeoOnlineEnabled   = "geoip.online_enabled"
 	SettingGeoIPV4Mirror      = "geoip.ip2region_v4_mirror"
 	SettingGeoIPV6Mirror      = "geoip.ip2region_v6_mirror"
+	// SettingMaintenancePrerelease lets the controller update lookup return a
+	// prerelease newer than the newest stable release. Off unless an
+	// administrator explicitly enables it.
+	SettingMaintenancePrerelease = "maintenance.prerelease_channel"
 )
 
 // Protocol identifiers (Clash/mihomo spelling).
