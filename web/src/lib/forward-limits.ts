@@ -41,12 +41,19 @@ function rateText(bytes?: number): string {
   return bytes && bytes > 0 ? String(Number((bytes / MBPS).toFixed(3))) : "";
 }
 
+// The form value must convert back to the same byte rate, or saving an edit
+// that never touched the limit would change it. MBPS is 2^3 * 5^6, so six
+// decimals are exact for every integer rate.
+function rateInput(bytes?: number): string {
+  return bytes && bytes > 0 ? String(Number((bytes / MBPS).toFixed(6))) : "";
+}
+
 export function forwardLimitsDraft(limits?: Partial<ForwardLimits> | null): ForwardLimitsDraft {
   return {
     quota: bytesToGb(limits?.quota_bytes ?? 0),
     billing: billingMode(limits?.quota_billing),
-    up: rateText(limits?.rate_up_bytes_per_second),
-    down: rateText(limits?.rate_down_bytes_per_second),
+    up: rateInput(limits?.rate_up_bytes_per_second),
+    down: rateInput(limits?.rate_down_bytes_per_second),
   };
 }
 

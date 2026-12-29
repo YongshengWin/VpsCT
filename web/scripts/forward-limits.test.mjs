@@ -21,6 +21,15 @@ test("stored limits round-trip through the form", () => {
   assert.equal(forwardRateLabel(0), "不限");
 });
 
+test("a rate set through the API survives an untouched edit", () => {
+  // 2 MiB/s is 16.777216 Mbps: the list rounds it, the form must not.
+  for (const rate of [2 * 1024 * 1024, FORWARD_RATE_MIN, FORWARD_RATE_MAX, 1_234_567]) {
+    const stored = { quota_bytes: 0, quota_billing: "dual", rate_up_bytes_per_second: rate, rate_down_bytes_per_second: rate };
+    assert.deepEqual(forwardLimitsPayload(forwardLimitsDraft(stored)), stored);
+  }
+  assert.equal(forwardRateLabel(2 * 1024 * 1024), "16.777 Mbps");
+});
+
 test("rates are megabits per second within the range the agent accepts", () => {
   assert.equal(forwardRateBytes(""), 0);
   assert.equal(forwardRateBytes("0"), 0);
