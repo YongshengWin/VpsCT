@@ -26,6 +26,9 @@ type ForwardSpec struct {
 	// Engine is empty for the shared sing-box process, which keeps the wire
 	// form of every such forward unchanged, or "nftables".
 	Engine string `json:"engine,omitempty"`
+	// Limit is absent for a forward without a bandwidth ceiling, which keeps
+	// the wire form of every such forward unchanged.
+	Limit *networkconfig.ForwardLimit `json:"limit,omitempty"`
 	// Standby is the configured target the forward is not using right now.
 	// It is probed, never forwarded to; Config always names the active one.
 	Standby        *ForwardStandby              `json:"standby,omitempty"`
@@ -70,6 +73,11 @@ func (f ForwardSpec) Validate() error {
 	}
 	if err := f.Config.Validate(); err != nil {
 		return err
+	}
+	if f.Limit != nil {
+		if err := f.Limit.Validate(); err != nil || f.Limit.Unlimited() {
+			return errors.New("转发限速无效")
+		}
 	}
 	if f.Standby != nil {
 		if f.Blocked || f.Retired {

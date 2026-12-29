@@ -97,7 +97,7 @@ func (*kernelForwards) Name() string { return forwardEngineNftables }
 func (*kernelForwards) Core() string { return "" }
 
 func (*kernelForwards) Meter(f agentproto.ForwardSpec) agentproto.ForwardMeterRule {
-	return agentproto.ForwardMeterRule{ForwardID: f.ForwardID, ListenPort: f.Config.ListenPort, Blocked: f.Blocked, Retired: f.Retired, Engine: forwardEngineNftables}
+	return agentproto.ForwardMeterRule{ForwardID: f.ForwardID, ListenPort: f.Config.ListenPort, Blocked: f.Blocked, Retired: f.Retired, Engine: forwardEngineNftables}.WithLimit(f)
 }
 
 func (e *kernelForwards) Serving() []int64 {

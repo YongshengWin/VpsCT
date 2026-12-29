@@ -40,6 +40,7 @@ export interface ForwardFailoverState {
   last_switch?: ForwardSwitchEvent;
   events?: ForwardSwitchEvent[];
   switches_last_hour: number;
+  quota_blocked?: boolean;
   suspended_by_cap: boolean;
   paused: boolean;
   paused_at?: string;

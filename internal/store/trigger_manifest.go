@@ -226,7 +226,7 @@ var generationTables = []generationTable{
 				bumpUpsertNew,
 			}},
 			{Name: "forward_generation_update", Event: "UPDATE", AnyColumn: true,
-				Columns: []string{"id", "server_id", "name", "config", "listen_port", "egress_profile_id", "egress_revision", "enabled", "revision", "retired", "created_at", "updated_at", "engine", "effective_engine", "engine_reason", "backup_host", "backup_port", "active_target"},
+				Columns: []string{"id", "server_id", "name", "config", "listen_port", "egress_profile_id", "egress_revision", "enabled", "revision", "retired", "created_at", "updated_at", "engine", "effective_engine", "engine_reason", "quota_bytes", "quota_billing", "rate_up", "rate_down", "backup_host", "backup_port", "active_target"},
 				Body:    []string{bumpUpsertNew}},
 			{Name: "forward_generation_delete", Event: "DELETE", Body: []string{bumpUpsertOld}},
 		},

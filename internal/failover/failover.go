@@ -55,8 +55,12 @@ const (
 	SwitchActiveUnreachable = "active_unreachable"
 	SwitchPrimaryRecovered  = "primary_recovered"
 
-	HoldNotConfigured      = "not_configured"
-	HoldDisabled           = "disabled"
+	HoldNotConfigured = "not_configured"
+	HoldDisabled      = "disabled"
+	// HoldQuotaBlocked: the forward is blocked because its traffic quota is
+	// used up. It passes nothing and is not probed, so there is nothing to
+	// decide on until it runs again.
+	HoldQuotaBlocked       = "quota_blocked"
 	HoldPaused             = "paused"
 	HoldAgentOffline       = "agent_offline"
 	HoldHealthy            = "healthy"
@@ -87,6 +91,8 @@ type Input struct {
 	// Configured: the forward has a backup target. Enabled: it is enabled
 	// and not being retired.
 	Configured, Enabled bool
+	// QuotaBlocked: enabled, but blocked by its used-up traffic quota.
+	QuotaBlocked bool
 	// Paused: the operator paused automatic switching.
 	Paused bool
 	// ManualHold: the operator moved the forward to the backup by hand. The
@@ -161,6 +167,8 @@ func Decide(in Input) Decision {
 		return hold(HoldNotConfigured)
 	case !in.Enabled:
 		return hold(HoldDisabled)
+	case in.QuotaBlocked:
+		return hold(HoldQuotaBlocked)
 	case in.Paused:
 		return hold(HoldPaused)
 	case !in.AgentOnline:

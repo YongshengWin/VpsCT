@@ -573,6 +573,20 @@ func effectiveNodeStrategy(sv domain.Server, n domain.Node) string {
 	return strategy
 }
 
+func nodeResolveStrategyError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return httpx.ErrNotFound
+	case errors.Is(err, store.ErrResolveStrategy):
+		return httpx.E(http.StatusBadRequest, "resolve_strategy_invalid", err.Error())
+	case errors.Is(err, store.ErrResolveStrategyRestricted):
+		return httpx.E(http.StatusConflict, "resolve_strategy_restricted", err.Error()+"；请先把服务器的 resolve_strategy 改为其他取值")
+	case errors.Is(err, store.ErrResolveStrategyUnsupported):
+		return httpx.E(http.StatusBadRequest, "resolve_strategy_unsupported", "仅受管部署节点可设置；Snell 节点只支持留空、prefer_ipv4 或 ipv4_only")
+	}
+	return err
+}
+
 // setNodeResolveStrategy overrides the server's resolve strategy for one
 // deployed node; an empty value inherits again. The change is applied by the
 // agent, so success here means saved and published, not applied.
@@ -600,17 +614,8 @@ func (a *API) setNodeResolveStrategy(w http.ResponseWriter, r *http.Request) err
 		}
 	}
 	n, err := a.Store.SetNodeResolveStrategy(r.Context(), id, in.ResolveStrategy)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		return httpx.ErrNotFound
-	case errors.Is(err, store.ErrResolveStrategy):
-		return httpx.E(http.StatusBadRequest, "resolve_strategy_invalid", err.Error())
-	case errors.Is(err, store.ErrResolveStrategyRestricted):
-		return httpx.E(http.StatusConflict, "resolve_strategy_restricted", err.Error()+"；请先把服务器的 resolve_strategy 改为其他取值")
-	case errors.Is(err, store.ErrResolveStrategyUnsupported):
-		return httpx.E(http.StatusBadRequest, "resolve_strategy_unsupported", "仅受管部署节点可设置；Snell 节点只支持留空、prefer_ipv4 或 ipv4_only")
-	case err != nil:
-		return err
+	if err != nil {
+		return nodeResolveStrategyError(err)
 	}
 	_, _, _ = a.Desired.Publish(r.Context(), *n.ServerID)
 	_ = a.audit(r, "node.resolve_strategy.update", strconv.FormatInt(id, 10), map[string]any{"resolve_strategy": in.ResolveStrategy})

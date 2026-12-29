@@ -62,6 +62,12 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 
 - 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。节点本身没有延迟或代理可用性探测接口；转发和线路的连通性见下一节。
 
+## 转发配额与限速
+
+- 独立端口转发可设本期流量配额与上下行带宽上限，复用 `forward_limits` workflow，字段见 [线路与出口](references/api.md#18-转发线路两台三台及导入落地)。修改前先预览并向用户转述 `limits.consequences`；`blocks_now=true` 表示保存后该转发立即被阻断，需用户确认。
+- 用户问“转发为什么不通”时先读 `GET /api/v1/forwards/{id}`：`blocked=quota` 是配额用尽，不是故障。不要擅自提高或移除配额，报告 `quota.billed`、`quota.quota` 和 `quota.next_reset` 后由用户决定。
+- 限速是丢包实现的上限，不整形、不保证速率；不要把设定值描述为用户能得到的速度。
+
 ## 转发与线路连通性
 
 - `status=applied` 只说明配置已生效，连不连得上另看 reachability。用户问“通不通”“延迟多少”“哪一段断了”时复用 `forward_reachability` workflow：整机用 `GET /api/v1/servers/{id}/reachability`，单条用 `GET /api/v1/forwards/{id}/reachability`，线路用 `GET /api/v1/access-routes/{op}/reachability` 或 `GET /api/v1/transits/{op}/reachability`。
@@ -77,6 +83,7 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 规则是固定的：当前目标连续 3 次握手失败且另一个目标未被测为异常时切走；在备用目标上、主目标持续可达 5 分钟后切回；两次切换至少间隔 3 分钟；每小时最多自动切换 4 次。不要向用户承诺可调的阈值或秒级切换。
 - 切换（自动或手动）是一次转发更新：revision 加一并产生 network operation。手动切换 `POST /api/v1/forwards/{id}/failover/switch` 返回 202，必须按 `operation.id` 轮询到 `status=applied` 才能说“已切换生效”；超时用同一 `operation_id` 重放。
 - 手动切换和暂停（`POST /api/v1/forwards/{id}/failover/pause`）是写操作，只在用户明确要求时执行。手动切到备用目标后不会自动切回，执行前告诉用户；需要恢复自动时切回主目标。
+- 备用目标可与配额、限速同时使用，切换不改动 `limits`。状态里 `quota_blocked=true`（`automatic.code=quota_blocked`）表示转发因配额用尽被阻断：此时不探测也不自动切换，这不是目标故障，不要为此手动切换或擅自改配额，按“转发配额与限速”一节报告用量；阻断解除后自动恢复判断。
 - 修改带备用目标的转发前重新读取 revision：自动切换随时可能让 revision 变化，409 后重新读取并预览，不要强行覆盖。字段与示例见 [请求示例](references/api.md#113-转发备用目标与故障切换)。
 
 ## 产品语义
@@ -92,6 +99,7 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 历史模板使用 `GET /api/v1/me/templates/{id}/versions` 或公共模板的 `GET /api/v1/templates/{id}/versions` 查询。历史快照可能含秘密；按需将选中版本创建为新副本，预览后应用，保留现有可用模板。
 - 使用 `server_traffic_settings` 工作流修改单台服务器。先 GET 再 PUT 完整可编辑配置，`traffic_unit` 为 GiB 或 GB，切换单位时保持所有 bytes 数值不变。`tx_compensation` 默认 false，按用户选择开启。超时先 GET 原服务器核对开关及 `tx_compensation_revision`。在线且最新 `usage.tx_compensation_status=active` 表示连续采样，pending/waiting/baseline 需等待或核对 agent 版本，unavailable/inconsistent 时核对计费网卡及根队列。关闭为 off，保留已记值。不要在 `usage.billed` 上重复加 `usage.tx_compensation_bytes`。
 - 使用 `server_resolve_strategy` 工作流设置服务器的出口解析策略：先 GET 再 PUT 完整可编辑配置，`resolve_strategy` 为 `prefer_ipv4`（默认）、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`，省略保留原值；不要再同时提交矛盾的 `ipv4_only`（返回 `resolve_strategy_conflict`）。单个受管部署节点用 `node_resolve_strategy` 工作流：`PUT /api/v1/nodes/{id}/resolve-strategy`，空字符串表示继承服务器，以节点的 `effective_resolve_strategy` 核对生效值；服务器为 `ipv4_only` 时返回 `resolve_strategy_restricted`，Snell 或非受管节点返回 `resolve_strategy_unsupported`。agent 过旧返回 `agent_upgrade_required` 且不保存。PUT 成功后等服务器详情 `desired.in_sync=true` 才算已应用。只有服务器的 `ipv4_only` 是硬限制，其余只影响域名目标的解析：`ipv6_only` 下无 IPv6 记录的域名无法访问，客户端直接发送的 IP 地址不受影响；需要连 IP 字面量一起限制时改用节点出口的 `ipv4`/`ipv6`。
+- 保存服务器设置或节点解析策略覆盖前，可用 `setting_impact_preview` 工作流预览影响：`POST /api/v1/servers/{id}/preview`（请求体同 `PUT /api/v1/servers/{id}`）或 `POST /api/v1/nodes/{id}/resolve-strategy/preview`，只读，read 范围即可。`impact.other_restart_nodes` 或 `impact.other_restart_forwards` 大于 0 时，同一服务器共享 sing-box 进程的其他节点和转发会短暂中断，先向用户说明数量和 `impact.nodes`、`impact.forwards` 中的名称并取得确认再保存。Snell、Xray、mieru 节点只在自身配置变化时受影响，内核（nftables）转发不随 sing-box 重新加载而中断，不要把它们说成会中断。列表反映预览时刻的配置；保存不需要预览结果，直接保存的行为不变。
 - 入站 = RX，出站 = TX。配额按整个账期聚合后应用 `dual`、`up`、`down` 或 `max`，`max` 不能逐次取大相加。服务器网卡与节点/分享采集对象不同。重置日 1–28 是固定日期，31 表示每月最后一天，0 表示不重置。
 - 控制端升级前读取 `GET /api/v1/system/maintenance` 的 `build`、`schema_version` 和 `prerelease_channel`。开发构建（`build=development`）不比较版本先后，直接安装 `latest` 返回的版本；任务以 `stage=schema_preflight` 失败表示目标支持的数据库结构版本低于现有数据库，服务未停止，不要重试同一目标。预发布通道（`maintenance.prerelease_channel`）默认关闭，只在管理员明确要求时按 `maintenance_prerelease_channel` 工作流开启。
 - 内核版本选中保存才升级，保留管理员钉选的官方版本；不能以自行编译/修改 sing-box 实现未支持的能力。在线 GeoIP 默认关闭，不为本任务静默开启。

@@ -36,6 +36,7 @@ func TestClientCapabilityHeadersKeepWireContract(t *testing.T) {
 			"X-Ctlvps-Network-Forward-Version":   "1",
 			"X-Ctlvps-Forward-Udp-Version":       "2",
 			"X-Ctlvps-Forward-Nftables-Version":  "1",
+			"X-Ctlvps-Forward-Limit-Version":     "1",
 			"X-Ctlvps-Forward-Failover-Version":  "1",
 			"X-Ctlvps-Network-Ingress-Version":   "1",
 		}
@@ -103,6 +104,7 @@ func TestDiagnosticsCapabilityVersionsKeepWireContract(t *testing.T) {
 			"forward_transport_version":     1,
 			"forward_udp_version":           2,
 			"forward_nftables_version":      1,
+			"forward_limit_version":         1,
 			"forward_failover_version":      1,
 			"forward_probe_version":         1,
 			"network_transport_version":     1,

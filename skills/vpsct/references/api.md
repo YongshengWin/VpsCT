@@ -40,6 +40,8 @@
 
 `resolve_strategy` 取 `prefer_ipv4`、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`，决定域名目标使用哪种地址；`ipv4_only` 等同 `ipv4_only=true`（两个字段始终一致，只需提交本字段），是覆盖全部节点的硬限制。`prefer_ipv6` 和 `ipv6_only` 需要支持该设置的 agent。单个受管部署节点可用 `PUT /api/v1/nodes/{id}/resolve-strategy` 提交 `{"resolve_strategy": "ipv6_only"}` 覆盖，空字符串表示继承，节点的 `effective_resolve_strategy` 为生效值。保存后读取服务器详情，以 `desired.in_sync=true` 判定已应用。
 
+保存前可预览影响：`POST /api/v1/servers/{id}/preview`（请求体同更新服务器）或 `POST /api/v1/nodes/{id}/resolve-strategy/preview`（请求体同节点覆盖），只读、read 范围可用，返回 `{"changed": bool, "impact": {...}}`。`impact.restart_scope=server_singbox` 表示共享的 sing-box 进程重新加载；`impact.nodes`、`impact.forwards` 按编号和名称列出受影响项，`effect=restart` 的会短暂中断，`other_restart_nodes`、`other_restart_forwards` 是除被修改节点外的数量。列表反映预览时刻的配置，保存时不需要提交预览结果。
+
 已有记录通过 `PUT /api/v1/servers/{id}` 更新，先读再保留全份配置；遗漏普通字段可能将其重置。不要将详情中的派生信息、agent token 或 metrics 作为更新 body。
 
 `POST /api/v1/servers/{id}/enroll-token` 无需 body，返回 15 分钟有效的 `token` 和 `install_command`。不要回显或持久化它们；生成安装命令不等于获准 SSH 到 VPS 执行。
@@ -220,6 +222,7 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 - 受管 VPS：使用 `/transits/preview`、`/transits`，从实际网络能力选择可用协议；源节点可为服务端已支持的 VLESS 等协议，不根据旧 SS 示例限制。落地 VPS 无需预先部署代理节点（未安装 `sing-box` 时首次应用自动安装锁定版本）。查询 `/servers/{id}/transits` 的两端状态及 stage。
 - 已有代理/面板节点/网卡：先查询 `/servers/{id}/network` 和出口列表；按 OpenAPI `config` 的 `x-kind-schemas` 创建 direct、SOCKS5、SS-2022、SSH、WireGuard 或 `node`（直接传 `node_id`，支持自己其他服务器部署或外部导入的 VLESS/Trojan/Hysteria2/AnyTLS/TUIC v5/VMess/SS/SOCKS5/HTTP 节点，由控制端自动编译出站凭据，不可手工上传 `credentials`）出口。随后 `/nodes/{id}/network/preview` 预览绑定、`PUT /nodes/{id}/network` 提交，并查询返回的网络任务。
 - 仅转发固定端口（单机直转）：使用 `POST /api/v1/servers/{id}/forwards/preview` 和 `POST /api/v1/servers/{id}/forwards`（支持零节点服务器直接创建并首次自动安装锁定版 `sing-box`）。创建预览时可传 `config.listen_port: 0` 由控制端自动分配可用端口（NAT 机自动从已确认映射池挑选），响应返回 `resolved_listen_port` 与 `impact.token`；提交时须将 `config.listen_port` 设为 `resolved_listen_port` 并携带 `expected_impact` 与固定 `operation_id`。出口支持默认路由、`direct`、`socks5`、`ssh`、`wireguard`、`ss2022` 与 `node`；`source_mode: "cidr"` 时 `source_cidrs` 留空将拒绝任何来源。202 后轮询 `GET /api/v1/network/operations/{op}` 至 `status=applied`，并可用 `GET /api/v1/forwards/{id}` 单条核对最新配置与 revision（首次安装内核耗时略长，超时先查原 `operation_id` 再决定是否原样重放）。多段线路交给 `access-routes` 管理，不在不同功能中重复创建。
+- 转发配额与限速：请求可带 `limits`（`quota_bytes`、`quota_billing`、`rate_up_bytes_per_second`、`rate_down_bytes_per_second`，整体替换；更新时省略为保持原值，`{}` 为清除）。按 `forward_limits` workflow 执行：GET 单条转发取 `revision` → 预览并把 `limits.consequences`、`limits.quota`、`limits.blocks_now`/`resumes_now` 转述给用户 → 提交 → 轮询操作到 `applied` → GET 核对 `limits`。用量与阻断状态读 `GET /api/v1/forwards/{id}` 的 `quota` 与 `blocked`（`quota` 表示配额用尽被阻断，转发未被删除或停用，账期重置、提高或移除配额后自动恢复）。向用户说明限速是丢包实现的上限而非保证，一个方向的全部连接共享；不要承诺精确速率。`forward_limit_agent` 检查不通过时需先升级 agent；只设配额不需要。线路创建的转发不支持。
 - 转发引擎：请求可带 `engine`（`auto`/`singbox`/`nftables`，创建省略为 `auto`，更新省略为保持原值）。预览后读取 `engine.effective` 与 `engine.reason`；为 `nftables` 时把 `engine.differences` 转述给用户（仅 IPv4、同网卡进出、连接上限超出表现为超时、UDP 由 conntrack 超时回收且无活跃会话数等）。`forward_engine` 检查不通过时按 `message` 处理或改用 `auto`。应用后用 `GET /api/v1/forwards/{id}` 核对 `effective_engine`。已有转发不会自动迁移；切换引擎需用户明确同意，并说明经旧路径建立的连接会结束。不要为了使用内核转发而修改主机防火墙、sysctl 或 Docker 配置。
 
 这些步骤需实际 preview 凭证和 revision。完成条件由最新节点回执与网络任务决定，不能仅凭 PUT 成功或旧的 applied 状态认定本次修改成功。
@@ -339,6 +342,8 @@ GET /api/v1/forwards/{id}/failover
 ```
 
 提交到 `POST /api/v1/forwards/{id}/failover/pause`，返回最新状态；不改变目标和 revision。
+
+`quota_blocked=true` 且 `automatic.code=quota_blocked` 表示转发因配额用尽被阻断（`GET /api/v1/forwards/{id}` 的 `blocked=quota`）：阻断期间不探测、不自动切换，解除后自动恢复；切换请求不改动 `limits`。
 
 自动切换的规则固定：当前目标连续 3 次握手失败、另一个目标未被测为异常时切走；主目标持续可达 5 分钟后切回；两次切换间隔至少 3 分钟；每条转发每小时最多自动切换 4 次。自动切换同样产生 network operation（`last_switch.operation_id`）和 `action=forward.switch` 的审计记录。
 

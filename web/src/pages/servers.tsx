@@ -21,6 +21,7 @@ import { convertTrafficInput, type TrafficUnit, calibrationPayload, trafficUsage
 import { natDraft, natDraftConfig, type NATConfig, hasNAT, isNATServer, natConfigForDeploy, natCovers, type NATView } from "@/lib/nat";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Confirm, Dialog, Empty, Field, Input, PageHeader, Progress, Select, Spinner, Switch, Table, Td, Th, Tr, Textarea, Code, Pre, Tabs } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { SettingImpactConfirm, useSettingImpactGuard } from "@/components/setting-impact";
 import { ResetDayInput } from "@/components/datetime-picker";
 import { TrafficBars, RateArea } from "@/components/charts";
 import { TrafficIO } from "@/components/traffic-ways";
@@ -127,6 +128,14 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
     },
   });
   const ipv6Error = m.error instanceof ApiError && m.error.code.startsWith("ipv6_") && m.variables?.public_host_ipv6.trim() === ipv6Host ? m.error.message : undefined;
+  // 编辑已有服务器时先预览：其他节点或转发会随进程重启才要求确认。
+  const guard = useSettingImpactGuard<ReturnType<typeof toPayload>>(m.mutate);
+  const busy = m.isPending || guard.checking;
+  const submit = () => {
+    const draft = toPayload(f);
+    if (server) void guard.request(`/api/v1/servers/${server.id}/preview`, draft, draft);
+    else m.mutate(draft);
+  };
   React.useEffect(() => {
     if (open && ipv6Error) ipv6Input.current?.focus();
   }, [open, ipv6Error]);
@@ -138,14 +147,15 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
       description={server ? undefined : "添加后生成注册令牌，在 VPS 上一键安装 agent。"}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={m.isPending}>取消</Button>
-          <Button onClick={() => m.mutate(toPayload(f))} loading={m.isPending} disabled={!canSave}>
-            {m.isPending ? (checkIPv6OnSave ? "正在检查 IPv6 并保存…" : "保存中…") : "保存"}
+          <Button variant="outline" onClick={onClose} disabled={busy}>取消</Button>
+          <Button onClick={submit} loading={busy} disabled={!canSave}>
+            {guard.checking ? "正在检查影响范围…" : m.isPending ? (checkIPv6OnSave ? "正在检查 IPv6 并保存…" : "保存中…") : "保存"}
           </Button>
         </>
       }
     >
-      <fieldset disabled={m.isPending} className="grid gap-4 sm:grid-cols-2">
+      <SettingImpactConfirm preview={guard.preview} subject={`修改服务器「${server?.name ?? ""}」的设置`} onClose={guard.cancel} onConfirm={guard.confirm} />
+      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
         <Field label="名称"><Input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="hk-1" /></Field>
         <Field label="地区" hint="两位代码，如 HK/JP/US"><Input value={f.region} onChange={(e) => set("region", e.target.value.toUpperCase())} maxLength={4} /></Field>
         <Field label="服务器类型" className="sm:col-span-2"><Select aria-label="服务器类型" value={f.is_nat ? "nat" : "public"} onChange={(e) => set("is_nat", e.target.value === "nat")}><option value="public" disabled={!!server && hasNAT(server.nat)}>独立公网</option><option value="nat">NAT 服务器</option></Select>{server && hasNAT(server.nat) && <p className="mt-1 text-xs text-muted-foreground">请先清除端口映射并等待生效，再改为独立公网。</p>}</Field>

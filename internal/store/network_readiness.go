@@ -39,6 +39,8 @@ type NetworkReadiness struct {
 	ForwardFailoverVersion  int                             `json:"forward_failover_version,omitempty"`
 	ForwardKernel           *agentproto.ForwardKernelStatus `json:"forward_kernel,omitempty"`
 	Engine                  *ForwardEngineChoice            `json:"engine,omitempty"`
+	ForwardLimitVersion     int                             `json:"forward_limit_version,omitempty"`
+	Limits                  *ForwardLimitsPreview           `json:"limits,omitempty"`
 	Impact                  *NetworkImpact                  `json:"impact,omitempty"`
 	ServerID                int64                           `json:"server_id"`
 	Architecture            string                          `json:"architecture"`
@@ -141,6 +143,7 @@ func (s *Store) networkReadinessForCore(ctx context.Context, q querier, serverID
 		v.ForwardTransportVersion = diag.ForwardTransportVersion
 		v.ForwardUDPVersion = diag.ForwardUDPVersion
 		v.ForwardNftablesVersion = diag.ForwardNftablesVersion
+		v.ForwardLimitVersion = diag.ForwardLimitVersion
 		v.ForwardFailoverVersion, state.forwardFailoverVersion = diag.ForwardFailoverVersion, diag.ForwardFailoverVersion
 		state.forwardProbeVersion = diag.ForwardProbeVersion
 		v.ForwardKernel, state.forwardKernel = diag.ForwardKernel, diag.ForwardKernel

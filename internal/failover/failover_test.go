@@ -65,6 +65,12 @@ func TestDecide(t *testing.T) {
 		{name: "disabled", edit: func(in *Input) {
 			in.Enabled, in.ActiveProbe = false, probe(reachability.Unreachable, time.Minute)
 		}, code: HoldDisabled},
+		{name: "blocked by its quota", edit: func(in *Input) {
+			in.QuotaBlocked, in.ActiveProbe = true, probe(reachability.Unreachable, time.Minute)
+		}, code: HoldQuotaBlocked},
+		{name: "blocked by its quota on the backup", edit: func(in *Input) {
+			in.QuotaBlocked, in.Active, in.StandbyProbe = true, Backup, probe(reachability.Reachable, time.Hour)
+		}, code: HoldQuotaBlocked},
 		{name: "no backup", edit: func(in *Input) {
 			in.Configured, in.ActiveProbe = false, probe(reachability.Unreachable, time.Minute)
 		}, code: HoldNotConfigured},

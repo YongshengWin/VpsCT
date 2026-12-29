@@ -72,6 +72,8 @@ API key 无法调用登录/初始化接口，不能获取 CSRF、修改自己或
 
 独立端口转发的请求可带 `engine`：`auto`（创建时省略即为此值）、`singbox` 或 `nftables`；更新时省略表示保持已保存的设置，删除请求不能携带。预览返回 `engine.requested`、`engine.effective`、`engine.reason`，引擎发生变化时返回 `engine.previous`，选中 nftables 时返回 `engine.differences`（与 sing-box 的行为差异，应向用户转述）。`auto` 只在目标为公网 IPv4 字面量、监听全部地址、出口为默认路由或同网卡直连出口且 agent 上报 `forward_kernel.ready=true` 时选择 nftables，否则选择 sing-box 并在 `engine.reason` 说明。显式 `nftables` 无法承载时预览 `ready=false`，`forward_engine` 检查的 `message` 给出原因；提交时若所选引擎已不可用，请求被拒绝（未就绪的预览或 409 `forward_engine_unavailable`），需重新预览。`GET /api/v1/forwards/{id}` 与列表返回 `engine`、`effective_engine`、`engine_reason`。`impact.restart_scope` 为 `kernel_forward` 时本次只改内核规则；为 `server_singbox` 时列出的受影响转发不包含内核转发。切换已有转发的引擎使用同一预览与提交流程，该转发在 `impact.forwards` 中的 `effect` 为 `engine`。已有转发保持 `singbox`，不会自动迁移；线路与托管中转创建的转发固定为 sing-box。旧 agent 在转发实际使用 nftables 时拉取期望状态得到 409 `agent_upgrade_required`，操作停留在 `waiting_agent`，需升级 agent 或把转发改回 `singbox`。完整差异见 [网络指南 5.3](network.md#53-转发引擎)。
 
+独立端口转发的请求可带 `limits`：`quota_bytes`、`quota_billing`（`dual`/`up`/`down`/`max`，与服务器和分享同一公式）、`rate_up_bytes_per_second`、`rate_down_bytes_per_second`（`0` 为不限，否则 16384–10737418240）。对象整体替换四个值；创建时省略为无配额不限速，更新时省略为保持已保存的值，`{}` 为清除，删除请求不能携带。预览在 `limits` 中返回将保存的值、`previous`、本期用量 `quota`、`blocks_now`、`resumes_now` 与逐条 `consequences`；设有限速且 agent 不支持时 `forward_limit_agent` 检查不通过。提交后仍按 `operation_id` 轮询到 `applied`，再用 `GET /api/v1/forwards/{id}` 核对 `limits`。该接口设有配额时返回 `quota`（`inbound`、`outbound`、`billed`、`quota`、`percent`、`exhausted`、`period_start`、`next_reset`），已启用的转发因配额被阻断时返回 `blocked: "quota"`。阻断由控制端在 agent 心跳结算后经新一版期望配置下发，不是独立的异步任务：按转发编号轮询 `blocked` 与 `quota.exhausted` 即可，实际用量可能略超配额；账期重置、提高或移除配额后自动恢复。限速是 nftables 丢包实现的上限，不保证速率；带限速的转发需要支持 `forward_limit` 的 agent，否则 agent 拉取配置时得到 `409 agent_upgrade_required`。由转发线路创建的转发不支持 `limits`。完整步骤见 capabilities 的 `forward_limits` workflow，行为与测量范围见 [网络与中转使用指南](network.md) 5.4 节。
+
 目录覆盖服务器、节点、外部订阅、订阅、模板、预设、分享、流量、网络/出口/转发/中转、连接日志、账户、设置、审计、封禁、系统状态与维护。会话专用接口会标记 `session_only=true`；发现并不授权绕过该限制。公开订阅与 VPS 专用通信接口使用各自凭据，不接收开发者 key。
 
 ## 1.4 配合 skill 使用
@@ -313,9 +315,53 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 超时或断连后用同一 `operation_id` 重放，或直接按编号查询；同一转发在等待期间重复提交会返回原请求，不会重复探测。错误：`409 agent_upgrade_required`（先升级该服务器的 agent）、`409 probe_unavailable`（转发已停用或正在清理）、`409 probe_request_conflict`（编号已用于另一条转发）、`429 probe_busy`（该服务器已有 16 个请求在等待）、`400`（编号格式不对）。
 
-状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果本身不改变任何配置、revision 或网络代次。只有配置了备用目标的转发才会依据它自动切换，见 1.6.7。
+状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果本身不改变任何配置、revision 或网络代次。只有配置了备用目标的转发才会依据它自动切换，见 1.6.8。
 
-### 1.6.7 转发备用目标与自动故障切换
+### 1.6.7 服务器与节点设置的影响预览
+
+同一台服务器上的全部 sing-box 节点和由 sing-box 承载的转发共用一个进程。会改变该进程配置的设置（服务器的 `resolve_strategy`、`ipv4_only`、`cert_mode`、`public_host`、`enabled`，节点的解析策略覆盖等）保存后会让它重新加载，其中的节点和转发短暂中断。`setting_impact_preview` 工作流在保存前给出范围：
+
+- 服务器：`POST /api/v1/servers/{id}/preview`，请求体与 `PUT /api/v1/servers/{id}` 相同。
+- 节点：`POST /api/v1/nodes/{id}/resolve-strategy/preview`，请求体与 `PUT /api/v1/nodes/{id}/resolve-strategy` 相同。
+
+两者只读，不保存、不发布，read 范围的 key 即可调用，仍要求管理员。响应：
+
+```json
+{
+  "changed": true,
+  "impact": {
+    "server_id": 1,
+    "server_enabled": true,
+    "runtime_change": true,
+    "restart_count": 4,
+    "other_restart_nodes": 2,
+    "other_restart_forwards": 1,
+    "restart_scope": "server_singbox",
+    "nodes": [{"node_id": 7, "name": "tokyo-ss", "protocol": "ss", "core": "singbox", "listen_port": 21001, "effect": "strategy", "restart_possible": true}],
+    "forwards": [{"forward_id": 3, "name": "relay", "listen_port": 25001, "effect": "restart", "restart_possible": true}]
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `changed` | 保存后 agent 收到的配置是否不同。为 false 时保存不会发布新版本 |
+| `impact.runtime_change` | 是否有进程或内核规则变化。名称等 agent 不使用的字段只让 `changed` 为 true |
+| `impact.restart_scope` | `server_singbox` 表示共享的 sing-box 进程重新加载；`kernel_forward` 表示只有内核转发规则变化；空表示只涉及独立运行的节点或没有重启 |
+| `impact.nodes`、`impact.forwards` | 受影响的节点和转发，含编号与名称。`effect` 为 `restart`（随进程重启，短暂中断）、`strategy`（被修改的节点本身）、`disable`（停止服务）、`resume`（恢复服务）或 `engine` |
+| `impact.restart_count` | 列表中会重启的总数，包含被修改的节点 |
+| `impact.other_restart_nodes`、`impact.other_restart_forwards` | 除被修改节点外，会随进程重启的节点数和转发数。两者均为 0 时不需要额外确认 |
+
+影响由控制端分别构建当前配置和保存后的配置，再按进程比较各内核实际使用的输入得出，不按修改了哪个字段推断：
+
+- Snell、Xray、mieru 节点各自独立运行，只有自身配置变化时才列出。例如 Snell 只能关闭 IPv6，服务器在两种“优先”取值之间切换不会重启它。
+- 内核（nftables）转发不属于 sing-box 进程，不随其重新加载而中断。
+- 已停用的服务器没有运行中的节点和转发，修改其设置不会中断任何连接。
+- sing-box 的权限组由 agent 本机决定，控制端按整个共享进程估计，`restart_possible` 表示可能重启。
+
+列表依据预览时刻已保存的配置计算，不代表实时运行状态；预览与保存之间节点或转发有增减时范围会变化，需要时重新预览。保存接口不变，不需要也不接受预览结果，未预览直接保存的行为与之前一致。预览返回与保存相同的字段校验和 agent 能力错误；服务器 IPv6 地址可达性、NAT 公网地址等只在保存时检查。
+
+### 1.6.8 转发备用目标与自动故障切换
 
 一条固定转发可以有一个备用目标。对应 workflow 是 `forward_failover`，全部接口需要管理员；GET 需要 `read` scope，其余需要 `write` scope。
 
@@ -358,9 +404,10 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 | `paused`、`paused_at`、`manual_hold` | 是否暂停自动切换；`manual_hold=true` 表示手动切到了备用目标，不会自动切回 |
 | `automatic` | 此刻的判断：`code`、`message`，被限制时的 `wanted`（本来要做的切换）和 `not_before`（最早可切换的时间），以及最近一次被常规检查拒绝的 `last_error`、`last_error_at` |
 | `agent_online` | agent 是否在线；离线时不自动切换 |
+| `quota_blocked` | 转发因配额用尽被阻断（`GET /api/v1/forwards/{id}` 的 `blocked=quota`）；此时不探测、不自动切换 |
 | `limits` | 固定常量：`min_switch_interval_seconds=180`、`switch_back_dwell_seconds=300`、`max_switches_per_hour=4` |
 
-`automatic.code` 的取值：将要切换为 `active_unreachable`、`primary_recovered`；不切换为 `healthy`、`paused`、`disabled`、`agent_offline`、`active_unmeasured`、`standby_unreachable`、`standby_unconfirmed`、`standby_unmeasurable`、`manual_hold`、`primary_unconfirmed`、`dwell`、`min_interval`、`hourly_cap`。
+`automatic.code` 的取值：将要切换为 `active_unreachable`、`primary_recovered`；不切换为 `healthy`、`paused`、`disabled`、`quota_blocked`、`agent_offline`、`active_unmeasured`、`standby_unreachable`、`standby_unconfirmed`、`standby_unmeasurable`、`manual_hold`、`primary_unconfirmed`、`dwell`、`min_interval`、`hourly_cap`。
 
 判定规则：
 
@@ -368,6 +415,7 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 - 切回：当前为 `backup`、没有 `manual_hold`，且主目标 `state=reachable` 已持续 5 分钟。
 - 两次切换至少间隔 3 分钟；每条转发每小时最多自动切换 4 次。手动切换不受这两项限制，也不计入次数，但会重新开始 3 分钟间隔。
 - agent 离线、结果超过 15 分钟或属于旧 revision 时目标为 `unknown`，不会据此切换。
+- 配额与限速（`limits`）和备用目标可同时设置。切换请求不改动 `limits`，本期用量不清零。转发因配额阻断期间期望配置不含待命目标，`automatic.code=quota_blocked`，不自动切换；阻断解除后重新探测并继续判断。阻断期间手动切换仍返回 202，转发保持阻断，解除后使用所选目标。
 
 切换是异步的，也是一次普通的转发更新：
 

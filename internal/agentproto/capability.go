@@ -52,6 +52,10 @@ func (d *DesiredState) CapabilityVersion(name string) int {
 		if d.ForwardNftablesVersion > 0 || d.UsesForwardNftables() {
 			return agentcap.ForwardNftables.Version
 		}
+	case agentcap.ForwardLimit.Name:
+		if d.UsesForwardLimit() {
+			return agentcap.ForwardLimit.Version
+		}
 	case agentcap.ForwardFailover.Name:
 		if d.UsesForwardFailover() {
 			return agentcap.ForwardFailover.Version

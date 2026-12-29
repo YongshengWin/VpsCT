@@ -376,6 +376,9 @@ type ForwardFailoverState struct {
 	// support failover.
 	Managed bool `json:"managed,omitempty"`
 	Enabled bool `json:"enabled"`
+	// QuotaBlocked: the forward is enabled but blocked by its used-up traffic
+	// quota. Nothing is forwarded or probed, and nothing switches by itself.
+	QuotaBlocked bool `json:"quota_blocked"`
 	// Active is the target in use: primary or backup.
 	Active     string `json:"active,omitempty"`
 	ActiveHost string `json:"active_host,omitempty"`
@@ -411,6 +414,7 @@ var failoverCodeText = map[string]string{
 	failover.SwitchPrimaryRecovered:  "主目标已持续可达，切回主目标",
 	failover.HoldNotConfigured:       "没有配置备用目标",
 	failover.HoldDisabled:            "转发已停用，不做自动切换",
+	failover.HoldQuotaBlocked:        "转发因本期流量配额用尽被阻断，期间不探测也不自动切换；账期重置、提高或移除配额后恢复",
 	failover.HoldPaused:              "自动切换已暂停",
 	failover.HoldAgentOffline:        "agent 离线，没有当前的探测结果，不做切换",
 	failover.HoldHealthy:             "当前目标可用，无需切换",
@@ -510,7 +514,11 @@ func (s *Store) failoverSnapshot(ctx context.Context, q querier, f domain.PortFo
 		return snap, err
 	}
 	snap.standby = effectiveReachability(meta, row, snap.agent, now)
-	in := failover.Input{Now: now, Configured: f.Failover != nil, Enabled: f.Enabled && !f.Retired, Paused: snap.state.paused, ManualHold: snap.state.manualHold,
+	blocked, err := forwardQuotaBlocked(ctx, q, f, now)
+	if err != nil {
+		return snap, err
+	}
+	in := failover.Input{Now: now, Configured: f.Failover != nil, Enabled: f.Enabled && !f.Retired, QuotaBlocked: blocked, Paused: snap.state.paused, ManualHold: snap.state.manualHold,
 		AgentOnline: snap.agent.online, Active: domain.ForwardTargetPrimary,
 		ActiveProbe: failoverProbe(snap.active), StandbyProbe: failoverProbe(snap.standby)}
 	if f.Failover != nil {
@@ -526,6 +534,23 @@ func (s *Store) failoverSnapshot(ctx context.Context, q querier, f domain.PortFo
 	}
 	snap.input = in
 	return snap, nil
+}
+
+// forwardQuotaBlocked reports whether an enabled forward is blocked by its
+// traffic quota right now, judged the way the desired state judges it.
+func forwardQuotaBlocked(ctx context.Context, q querier, f domain.PortForward, now time.Time) (bool, error) {
+	if f.Limits.QuotaBytes <= 0 || !f.Enabled || f.Retired {
+		return false, nil
+	}
+	var resetDay int
+	if err := q.QueryRowContext(ctx, `SELECT quota_reset_day FROM servers WHERE id=?`, f.ServerID).Scan(&resetDay); err != nil && !isNoRows(err) {
+		return false, err
+	}
+	quotas, err := ForwardQuotas(ctx, q, f.ServerID, resetDay, f.ID, now)
+	if err != nil {
+		return false, err
+	}
+	return quotas[f.ID].Exhausted, nil
 }
 
 func failoverProbe(r Reachability) failover.Probe {
@@ -568,6 +593,7 @@ func (s *Store) ForwardFailoverState(ctx context.Context, forwardID int64) (Forw
 	out.Configured, out.Active = true, f.Failover.Active
 	out.ActiveHost, out.ActivePort = f.ActiveTarget()
 	out.Paused, out.PausedAt, out.ManualHold = snap.state.paused, timePtr(snap.state.pausedAt), snap.state.manualHold
+	out.QuotaBlocked = snap.input.QuotaBlocked
 	out.Automatic.LastError, out.Automatic.LastErrorAt = snap.state.lastError, timePtr(snap.state.lastErrorAt)
 	out.SuspendedByCap = decision.SuspendedByCap
 	for _, at := range snap.input.AutoSwitches {
@@ -603,7 +629,14 @@ type forwardSwitchMeta struct {
 
 // guardAutomaticSwitch repeats the limits inside the transaction which
 // switches, so two evaluations of the same state cannot both pass them.
-func (s *Store) guardAutomaticSwitch(ctx context.Context, q querier, forwardID int64) error {
+func (s *Store) guardAutomaticSwitch(ctx context.Context, q querier, f domain.PortForward) error {
+	forwardID := f.ID
+	// Blocked by its quota since the decision was read: nothing to switch.
+	if blocked, err := forwardQuotaBlocked(ctx, q, f, s.Now()); err != nil {
+		return err
+	} else if blocked {
+		return ErrFailoverSuppressed
+	}
 	state, err := failoverStateOf(ctx, q, forwardID)
 	if err != nil {
 		return err

@@ -768,3 +768,101 @@ func TestForwardFailoverMigrationKeepsProbeStates(t *testing.T) {
 		t.Fatal(problems, err)
 	}
 }
+
+// Quota and failover on one forward. A switch, automatic or manual, keeps the
+// limits. While the quota blocks the forward nothing is forwarded or probed:
+// the desired state carries no standby, nothing switches by itself, and the
+// state says why. Automatic switching continues once the block is lifted.
+func TestForwardFailoverWithQuota(t *testing.T) {
+	f := newFailoverFixture(t)
+	ctx := context.Background()
+	f.diag.ForwardLimitVersion = networkconfig.ForwardLimitVersion
+	f.advance(0)
+	limits := domain.ForwardLimits{QuotaBytes: 1000, QuotaBilling: domain.BillingUp, RateUp: 1 << 20, RateDown: 2 << 20}
+	f.request(f.update(func(in *PortForwardRequest) { in.Limits = &limits }), true)
+	usage := func(up int64) {
+		t.Helper()
+		if _, err := f.s.db.Exec(`DELETE FROM traffic_daily WHERE subject=? AND subject_id=?`, SubjectForward, f.id); err != nil {
+			t.Fatal(err)
+		}
+		if up > 0 {
+			addForwardTraffic(t, f.s, f.id, f.clock, up, 0)
+		}
+	}
+	events := func() int { return len(f.state().Events) }
+
+	// An automatic switch resubmits the forward without naming the limits.
+	f.probes("down", "ok")
+	if done, _ := f.evaluate(); done == nil || done.To != "backup" {
+		t.Fatalf("switch: %+v", done)
+	}
+	if got := f.forward(); got.Limits != limits || got.Failover.Active != "backup" {
+		t.Fatalf("limits after an automatic switch: %+v %+v", got.Limits, got.Failover)
+	}
+	if spec := f.desired(); spec.Blocked || spec.Limit == nil || spec.Limit.UpBytesPerSecond != 1<<20 || spec.Limit.DownBytesPerSecond != 2<<20 ||
+		spec.Config.TargetHost != failoverBackup || spec.Standby == nil || spec.Standby.Host != failoverPrimary || spec.Validate() != nil {
+		t.Fatalf("desired after the switch: %+v %+v %+v", spec, spec.Limit, spec.Standby)
+	}
+
+	// The primary is back for its whole dwell time, so the return is due.
+	f.advance(30 * time.Second)
+	f.probes("ok", "ok")
+	f.advance(failover.SwitchBackDwell)
+	f.probes("ok", "ok")
+	if state := f.state(); state.QuotaBlocked || state.Automatic.Code != failover.SwitchPrimaryRecovered {
+		t.Fatalf("before the quota: %+v", state.Automatic)
+	}
+
+	// The quota is used up first: the forward is blocked, and stays where
+	// it is.
+	usage(1000)
+	before := f.forward()
+	spec := f.desired()
+	if !spec.Blocked || spec.Standby != nil || spec.Limit != nil || spec.Config.TargetHost != failoverBackup || spec.Validate() != nil {
+		t.Fatalf("desired while blocked: %+v %+v %+v", spec, spec.Limit, spec.Standby)
+	}
+	state := f.state()
+	if !state.QuotaBlocked || !state.Enabled || !state.Configured || state.Active != "backup" || state.Automatic.Code != failover.HoldQuotaBlocked || !strings.Contains(state.Automatic.Message, "配额") || state.Automatic.Wanted != "" {
+		t.Fatalf("state while blocked: %+v", state)
+	}
+	if done, d := f.evaluate(); done != nil || d.Code != failover.HoldQuotaBlocked || d.Switch {
+		t.Fatalf("switched while blocked: %+v %+v", done, d)
+	}
+	// A decision taken just before the block does not get through either.
+	if _, err := f.s.switchForwardTarget(ctx, before, "primary", "", forwardSwitchMeta{cause: failover.CauseAuto, reason: failover.SwitchPrimaryRecovered}, domain.AuditEvent{}); !errors.Is(err, ErrFailoverSuppressed) {
+		t.Fatalf("automatic switch of a blocked forward: %v", err)
+	}
+	if got := f.forward(); got.Revision != before.Revision || got.Failover.Active != "backup" || events() != 1 {
+		t.Fatalf("blocked forward moved: %+v %+v events=%d", got, got.Failover, events())
+	}
+
+	// The block is lifted: the pending return happens.
+	usage(0)
+	if state = f.state(); state.QuotaBlocked || state.Automatic.Code != failover.SwitchPrimaryRecovered {
+		t.Fatalf("after the block: %+v", state.Automatic)
+	}
+	if done, _ := f.evaluate(); done == nil || done.To != "primary" {
+		t.Fatalf("return: %+v", done)
+	}
+	if got := f.forward(); got.Limits != limits || got.Failover.Active != "primary" {
+		t.Fatalf("limits after the return: %+v %+v", got.Limits, got.Failover)
+	}
+
+	// The operator may still move a blocked forward by hand. It stays blocked,
+	// keeps its limits and uses the chosen target once it runs again.
+	usage(1000)
+	manual, err := f.s.SwitchForwardTarget(ctx, f.id, "backup", "", domain.AuditEvent{Username: "operator"})
+	if err != nil || manual.Cause != failover.CauseManual || manual.To != "backup" {
+		t.Fatalf("manual switch while blocked: %+v %v", manual, err)
+	}
+	if got := f.forward(); got.Limits != limits || got.Failover.Active != "backup" {
+		t.Fatalf("limits after a manual switch: %+v %+v", got.Limits, got.Failover)
+	}
+	if spec = f.desired(); !spec.Blocked || spec.Standby != nil || spec.Limit != nil || spec.Config.TargetHost != failoverBackup || spec.Validate() != nil {
+		t.Fatalf("desired after a manual switch: %+v %+v", spec, spec.Standby)
+	}
+	usage(0)
+	if spec = f.desired(); spec.Blocked || spec.Limit == nil || spec.Standby == nil || spec.Standby.Host != failoverPrimary || spec.Config.TargetHost != failoverBackup || spec.Validate() != nil {
+		t.Fatalf("desired once it runs again: %+v %+v %+v", spec, spec.Limit, spec.Standby)
+	}
+}

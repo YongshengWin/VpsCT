@@ -618,6 +618,10 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
  ALTER TABLE port_forwards ADD COLUMN engine TEXT NOT NULL DEFAULT 'singbox';
  ALTER TABLE port_forwards ADD COLUMN effective_engine TEXT NOT NULL DEFAULT 'singbox';
  ALTER TABLE port_forwards ADD COLUMN engine_reason TEXT NOT NULL DEFAULT '';
+ ALTER TABLE port_forwards ADD COLUMN quota_bytes INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN quota_billing TEXT NOT NULL DEFAULT 'dual';
+ ALTER TABLE port_forwards ADD COLUMN rate_up INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN rate_down INTEGER NOT NULL DEFAULT 0;
  ALTER TABLE port_forwards ADD COLUMN backup_host TEXT NOT NULL DEFAULT '';
  ALTER TABLE port_forwards ADD COLUMN backup_port INTEGER NOT NULL DEFAULT 0;
  ALTER TABLE port_forwards ADD COLUMN active_target TEXT NOT NULL DEFAULT 'primary'`); err != nil {
@@ -637,6 +641,10 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
  ALTER TABLE port_forwards DROP COLUMN engine;
  ALTER TABLE port_forwards DROP COLUMN effective_engine;
  ALTER TABLE port_forwards DROP COLUMN engine_reason;
+ ALTER TABLE port_forwards DROP COLUMN quota_bytes;
+ ALTER TABLE port_forwards DROP COLUMN quota_billing;
+ ALTER TABLE port_forwards DROP COLUMN rate_up;
+ ALTER TABLE port_forwards DROP COLUMN rate_down;
  ALTER TABLE port_forwards DROP COLUMN backup_host;
  ALTER TABLE port_forwards DROP COLUMN backup_port;
  ALTER TABLE port_forwards DROP COLUMN active_target`); err != nil {

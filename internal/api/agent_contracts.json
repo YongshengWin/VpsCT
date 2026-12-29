@@ -15,15 +15,15 @@
         "x-source": "internal/api/security.go:68"
       }
     ],
-    "source": "internal/api/api.go:128"
+    "source": "internal/api/api.go:130"
   },
   "New": {
     "query_parameters": [],
-    "source": "internal/api/api.go:101"
+    "source": "internal/api/api.go:103"
   },
   "NewEventBus": {
     "query_parameters": [],
-    "source": "internal/api/api.go:314"
+    "source": "internal/api/api.go:316"
   },
   "RefreshIPv6Endpoints": {
     "query_parameters": [],
@@ -73,11 +73,11 @@
   },
   "agentAccessRouteRequestSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_route_schema.go:124"
+    "source": "internal/api/agent_route_schema.go:147"
   },
   "agentAccessRouteUpdateSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_route_schema.go:145"
+    "source": "internal/api/agent_route_schema.go:168"
   },
   "agentApplyReport": {
     "request_body": {
@@ -88,19 +88,19 @@
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:352"
+          "x-source": "internal/agentproto/proto.go:353"
         },
         "error": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:351"
+          "x-source": "internal/agentproto/proto.go:352"
         },
         "hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:349"
+          "x-source": "internal/agentproto/proto.go:350"
         },
         "node_application_sequence": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:346"
+          "x-source": "internal/agentproto/proto.go:347"
         },
         "node_applications": {
           "items": {
@@ -135,7 +135,7 @@
             "x-source": "internal/agentproto/node_application.go:11"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:345"
+          "x-source": "internal/agentproto/proto.go:346"
         },
         "port_conflicts": {
           "items": {
@@ -143,34 +143,34 @@
             "properties": {
               "port": {
                 "type": "integer",
-                "x-source": "internal/agentproto/proto.go:339"
+                "x-source": "internal/agentproto/proto.go:340"
               },
               "transport": {
                 "type": "string",
-                "x-source": "internal/agentproto/proto.go:340"
+                "x-source": "internal/agentproto/proto.go:341"
               }
             },
             "type": "object",
-            "x-source": "internal/agentproto/proto.go:338"
+            "x-source": "internal/agentproto/proto.go:339"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:347"
+          "x-source": "internal/agentproto/proto.go:348"
         },
         "revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:348"
+          "x-source": "internal/agentproto/proto.go:349"
         },
         "status": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:350"
+          "x-source": "internal/agentproto/proto.go:351"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/agent.go:486",
-      "x-source": "internal/agentproto/proto.go:344"
+      "x-decode-source": "internal/api/agent.go:489",
+      "x-source": "internal/agentproto/proto.go:345"
     },
     "query_parameters": [],
-    "source": "internal/api/agent.go:483"
+    "source": "internal/api/agent.go:486"
   },
   "agentBinaryCandidates": {
     "query_parameters": [],
@@ -198,7 +198,7 @@
   },
   "agentConnlog": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:538"
+    "source": "internal/api/agent.go:541"
   },
   "agentDescribeRequestBody": {
     "query_parameters": [],
@@ -213,10 +213,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/agent.go:473"
+        "x-source": "internal/api/agent.go:476"
       }
     ],
-    "source": "internal/api/agent.go:441"
+    "source": "internal/api/agent.go:444"
   },
   "agentEgressConfigSchema": {
     "query_parameters": [],
@@ -260,11 +260,15 @@
   },
   "agentForwardConfigSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_route_schema.go:85"
+    "source": "internal/api/agent_route_schema.go:108"
   },
   "agentForwardFailoverRequestSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_route_schema.go:111"
+    "source": "internal/api/agent_route_schema.go:134"
+  },
+  "agentForwardLimitsSchema": {
+    "query_parameters": [],
+    "source": "internal/api/agent_route_schema.go:88"
   },
   "agentForwardRequestSchema": {
     "query_parameters": [],
@@ -280,34 +284,34 @@
       "properties": {
         "applied_hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:192"
+          "x-source": "internal/agentproto/proto.go:193"
         },
         "applied_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:191"
+          "x-source": "internal/agentproto/proto.go:192"
         },
         "apply_error": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:194"
+          "x-source": "internal/agentproto/proto.go:195"
         },
         "apply_status": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:193"
+          "x-source": "internal/agentproto/proto.go:194"
         },
         "binary_sha256": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:181"
+          "x-source": "internal/agentproto/proto.go:182"
         },
         "diagnostics": {
           "additionalProperties": true,
           "properties": {
             "bbr": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:158"
+              "x-source": "internal/agentproto/proto.go:159"
             },
             "binary_sha256": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:169"
+              "x-source": "internal/agentproto/proto.go:170"
             },
             "certs": {
               "items": {
@@ -335,19 +339,19 @@
                 "x-source": "internal/agentproto/proto.go:98"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:156"
+              "x-source": "internal/agentproto/proto.go:157"
             },
             "clock_skew_ms": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:157"
+              "x-source": "internal/agentproto/proto.go:158"
             },
             "congestion_ctl": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:159"
+              "x-source": "internal/agentproto/proto.go:160"
             },
             "connlog_lag": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:168"
+              "x-source": "internal/agentproto/proto.go:169"
             },
             "cores": {
               "items": {
@@ -403,15 +407,15 @@
                 "x-source": "internal/agentproto/proto.go:83"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:155"
+              "x-source": "internal/agentproto/proto.go:156"
             },
             "forward_dns_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:140"
+              "x-source": "internal/agentproto/proto.go:141"
             },
             "forward_failover_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:144"
+              "x-source": "internal/agentproto/proto.go:145"
             },
             "forward_grants": {
               "items": {
@@ -438,7 +442,7 @@
                 "x-source": "internal/networkconfig/forward_grant.go:11"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:145"
+              "x-source": "internal/agentproto/proto.go:146"
             },
             "forward_kernel": {
               "anyOf": [
@@ -447,24 +451,28 @@
                   "properties": {
                     "interface": {
                       "type": "string",
-                      "x-source": "internal/agentproto/forward_meter.go:70"
+                      "x-source": "internal/agentproto/forward_meter.go:83"
                     },
                     "ready": {
                       "type": "boolean",
-                      "x-source": "internal/agentproto/forward_meter.go:67"
+                      "x-source": "internal/agentproto/forward_meter.go:80"
                     },
                     "reason": {
                       "type": "string",
-                      "x-source": "internal/agentproto/forward_meter.go:71"
+                      "x-source": "internal/agentproto/forward_meter.go:84"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/agentproto/forward_meter.go:66"
+                  "x-source": "internal/agentproto/forward_meter.go:79"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "x-source": "internal/agentproto/proto.go:122"
+            },
+            "forward_limit_version": {
+              "type": "integer",
               "x-source": "internal/agentproto/proto.go:121"
             },
             "forward_nftables_version": {
@@ -473,15 +481,15 @@
             },
             "forward_private_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:141"
+              "x-source": "internal/agentproto/proto.go:142"
             },
             "forward_probe_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:143"
+              "x-source": "internal/agentproto/proto.go:144"
             },
             "forward_transport_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:142"
+              "x-source": "internal/agentproto/proto.go:143"
             },
             "forward_udp": {
               "anyOf": [
@@ -537,35 +545,35 @@
             },
             "ipv4_reachable": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:161"
+              "x-source": "internal/agentproto/proto.go:162"
             },
             "ipv6_ingress_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:134"
+              "x-source": "internal/agentproto/proto.go:135"
             },
             "ipv6_reachable": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:160"
+              "x-source": "internal/agentproto/proto.go:161"
             },
             "listen_binding_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:146"
+              "x-source": "internal/agentproto/proto.go:147"
             },
             "maintenance": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:154"
+              "x-source": "internal/agentproto/proto.go:155"
             },
             "meter_inventory_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:123"
+              "x-source": "internal/agentproto/proto.go:124"
             },
             "metering_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:153"
+              "x-source": "internal/agentproto/proto.go:154"
             },
             "mita_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:131"
+              "x-source": "internal/agentproto/proto.go:132"
             },
             "nat": {
               "anyOf": [
@@ -654,49 +662,49 @@
                   "type": "null"
                 }
               ],
-              "x-source": "internal/agentproto/proto.go:122"
+              "x-source": "internal/agentproto/proto.go:123"
             },
             "network_billing_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:149"
+              "x-source": "internal/agentproto/proto.go:150"
             },
             "network_billing_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:148"
+              "x-source": "internal/agentproto/proto.go:149"
             },
             "network_binding_errors": {
               "additionalProperties": {
                 "type": "string"
               },
               "type": "object",
-              "x-source": "internal/agentproto/proto.go:138"
+              "x-source": "internal/agentproto/proto.go:139"
             },
             "network_binding_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:136"
+              "x-source": "internal/agentproto/proto.go:137"
             },
             "network_configure_allowed": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:137"
+              "x-source": "internal/agentproto/proto.go:138"
             },
             "network_egress_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:132"
+              "x-source": "internal/agentproto/proto.go:133"
             },
             "network_forward_errors": {
               "additionalProperties": {
                 "type": "string"
               },
               "type": "object",
-              "x-source": "internal/agentproto/proto.go:139"
+              "x-source": "internal/agentproto/proto.go:140"
             },
             "network_forward_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:133"
+              "x-source": "internal/agentproto/proto.go:134"
             },
             "network_guard_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:147"
+              "x-source": "internal/agentproto/proto.go:148"
             },
             "network_proxy_inbound_version": {
               "type": "integer",
@@ -704,65 +712,65 @@
             },
             "network_ssh_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:127"
+              "x-source": "internal/agentproto/proto.go:128"
             },
             "network_transport_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:125"
+              "x-source": "internal/agentproto/proto.go:126"
             },
             "network_wireguard_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:128"
+              "x-source": "internal/agentproto/proto.go:129"
             },
             "nftables": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:163"
+              "x-source": "internal/agentproto/proto.go:164"
             },
             "oom_events": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:162"
+              "x-source": "internal/agentproto/proto.go:163"
             },
             "recent_errors": {
               "items": {
                 "type": "string"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:167"
+              "x-source": "internal/agentproto/proto.go:168"
             },
             "resolve_strategy_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:135"
+              "x-source": "internal/agentproto/proto.go:136"
             },
             "retained_node_meters": {
               "items": {
                 "type": "integer"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:124"
+              "x-source": "internal/agentproto/proto.go:125"
             },
             "security_paused": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:152"
+              "x-source": "internal/agentproto/proto.go:153"
             },
             "security_policy": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:151"
+              "x-source": "internal/agentproto/proto.go:152"
             },
             "security_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:150"
+              "x-source": "internal/agentproto/proto.go:151"
             },
             "systemd": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:164"
+              "x-source": "internal/agentproto/proto.go:165"
             },
             "time_sync": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:165"
+              "x-source": "internal/agentproto/proto.go:166"
             },
             "tls_transport_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:129"
+              "x-source": "internal/agentproto/proto.go:130"
             },
             "transport_grants": {
               "items": {
@@ -801,26 +809,26 @@
                 "x-source": "internal/networkconfig/transport_grant.go:15"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:126"
+              "x-source": "internal/agentproto/proto.go:127"
             },
             "warnings": {
               "items": {
                 "type": "string"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:166"
+              "x-source": "internal/agentproto/proto.go:167"
             },
             "xray_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:130"
+              "x-source": "internal/agentproto/proto.go:131"
             }
           },
           "type": "object",
-          "x-source": "internal/agentproto/proto.go:200"
+          "x-source": "internal/agentproto/proto.go:201"
         },
         "epoch": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:182"
+          "x-source": "internal/agentproto/proto.go:183"
         },
         "final_meters": {
           "anyOf": [
@@ -891,7 +899,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:179"
+          "x-source": "internal/agentproto/proto.go:180"
         },
         "forward_counters": {
           "items": {
@@ -926,7 +934,7 @@
             "x-source": "internal/agentproto/forward_meter.go:13"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:188"
+          "x-source": "internal/agentproto/proto.go:189"
         },
         "forward_probes": {
           "items": {
@@ -974,7 +982,7 @@
             "x-source": "internal/agentproto/forward_probe.go:54"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:190"
+          "x-source": "internal/agentproto/proto.go:191"
         },
         "forward_receipt": {
           "anyOf": [
@@ -1041,7 +1049,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:189"
+          "x-source": "internal/agentproto/proto.go:190"
         },
         "metrics": {
           "additionalProperties": true,
@@ -1284,11 +1292,11 @@
             }
           },
           "type": "object",
-          "x-source": "internal/agentproto/proto.go:186"
+          "x-source": "internal/agentproto/proto.go:187"
         },
         "network_billing_held": {
           "type": "boolean",
-          "x-source": "internal/agentproto/proto.go:175"
+          "x-source": "internal/agentproto/proto.go:176"
         },
         "network_billing_legacy": {
           "anyOf": [
@@ -1315,11 +1323,11 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:177"
+          "x-source": "internal/agentproto/proto.go:178"
         },
         "network_billing_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:176"
+          "x-source": "internal/agentproto/proto.go:177"
         },
         "network_billing_switch": {
           "anyOf": [
@@ -1540,19 +1548,19 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:178"
+          "x-source": "internal/agentproto/proto.go:179"
         },
         "node_application_hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:197"
+          "x-source": "internal/agentproto/proto.go:198"
         },
         "node_application_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:196"
+          "x-source": "internal/agentproto/proto.go:197"
         },
         "node_application_sequence": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:198"
+          "x-source": "internal/agentproto/proto.go:199"
         },
         "node_applications": {
           "items": {
@@ -1587,7 +1595,7 @@
             "x-source": "internal/agentproto/node_application.go:11"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:199"
+          "x-source": "internal/agentproto/proto.go:200"
         },
         "port_conflicts": {
           "items": {
@@ -1595,18 +1603,18 @@
             "properties": {
               "port": {
                 "type": "integer",
-                "x-source": "internal/agentproto/proto.go:339"
+                "x-source": "internal/agentproto/proto.go:340"
               },
               "transport": {
                 "type": "string",
-                "x-source": "internal/agentproto/proto.go:340"
+                "x-source": "internal/agentproto/proto.go:341"
               }
             },
             "type": "object",
-            "x-source": "internal/agentproto/proto.go:338"
+            "x-source": "internal/agentproto/proto.go:339"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:195"
+          "x-source": "internal/agentproto/proto.go:196"
         },
         "ports": {
           "items": {
@@ -1653,20 +1661,20 @@
             "x-source": "internal/agentproto/proto.go:70"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:187"
+          "x-source": "internal/agentproto/proto.go:188"
         },
         "public_ipv4": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:184"
+          "x-source": "internal/agentproto/proto.go:185"
         },
         "public_ipv6": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:185"
+          "x-source": "internal/agentproto/proto.go:186"
         },
         "ts": {
           "format": "date-time",
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:183"
+          "x-source": "internal/agentproto/proto.go:184"
         },
         "tx_compensation": {
           "anyOf": [
@@ -1724,16 +1732,16 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:174"
+          "x-source": "internal/agentproto/proto.go:175"
         },
         "version": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:180"
+          "x-source": "internal/agentproto/proto.go:181"
         }
       },
       "type": "object",
       "x-decode-source": "internal/api/agent.go:108",
-      "x-source": "internal/agentproto/proto.go:173"
+      "x-source": "internal/agentproto/proto.go:174"
     },
     "query_parameters": [],
     "source": "internal/api/agent.go:105"
@@ -1780,7 +1788,7 @@
   },
   "agentRouteResponseSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_route_schema.go:158"
+    "source": "internal/api/agent_route_schema.go:181"
   },
   "agentSchemaProperties": {
     "query_parameters": [],
@@ -1899,11 +1907,11 @@
   },
   "audit": {
     "query_parameters": [],
-    "source": "internal/api/api.go:251"
+    "source": "internal/api/api.go:253"
   },
   "auditIdentity": {
     "query_parameters": [],
-    "source": "internal/api/api.go:268"
+    "source": "internal/api/api.go:270"
   },
   "banned": {
     "query_parameters": [],
@@ -1915,7 +1923,7 @@
   },
   "baseURL": {
     "query_parameters": [],
-    "source": "internal/api/api.go:284"
+    "source": "internal/api/api.go:286"
   },
   "bulkDeleteNodes": {
     "request_body": {
@@ -2040,7 +2048,11 @@
   },
   "checkDiagnostics": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:400"
+    "source": "internal/api/agent.go:403"
+  },
+  "checkForwardQuotas": {
+    "query_parameters": [],
+    "source": "internal/api/forward_quota.go:30"
   },
   "checkIPv6Deployment": {
     "query_parameters": [],
@@ -2068,7 +2080,7 @@
   },
   "checkServerQuota": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:313"
+    "source": "internal/api/agent.go:316"
   },
   "claimMaintenance": {
     "query_parameters": [],
@@ -4018,11 +4030,11 @@
   },
   "ctx": {
     "query_parameters": [],
-    "source": "internal/api/api.go:281"
+    "source": "internal/api/api.go:283"
   },
   "currentUser": {
     "query_parameters": [],
-    "source": "internal/api/api.go:158"
+    "source": "internal/api/api.go:160"
   },
   "dashboard": {
     "query_parameters": [],
@@ -4095,7 +4107,7 @@
   },
   "deleteNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:621"
+    "source": "internal/api/nodes.go:626"
   },
   "deletePersonalTemplate": {
     "query_parameters": [],
@@ -4733,7 +4745,7 @@
   },
   "getPortForward": {
     "query_parameters": [],
-    "source": "internal/api/forwards.go:29"
+    "source": "internal/api/forwards.go:30"
   },
   "getServer": {
     "query_parameters": [],
@@ -4775,7 +4787,7 @@
   },
   "handle": {
     "query_parameters": [],
-    "source": "internal/api/api.go:190"
+    "source": "internal/api/api.go:192"
   },
   "hasAPIKeyScope": {
     "query_parameters": [],
@@ -4787,7 +4799,7 @@
   },
   "humanBytes": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:425"
+    "source": "internal/api/agent.go:428"
   },
   "hydrateNodeEgress": {
     "request_body": {
@@ -5043,7 +5055,7 @@
   },
   "isAdmin": {
     "query_parameters": [],
-    "source": "internal/api/api.go:279"
+    "source": "internal/api/api.go:281"
   },
   "isWrite": {
     "query_parameters": [],
@@ -5189,7 +5201,7 @@
   },
   "listPortForwards": {
     "query_parameters": [],
-    "source": "internal/api/forwards.go:13"
+    "source": "internal/api/forwards.go:14"
   },
   "listPresets": {
     "query_parameters": [],
@@ -5401,6 +5413,10 @@
     "query_parameters": [],
     "source": "internal/api/nodes_port.go:34"
   },
+  "nodeResolveStrategyError": {
+    "query_parameters": [],
+    "source": "internal/api/nodes.go:576"
+  },
   "nodeTraffic": {
     "query_parameters": [
       {
@@ -5411,14 +5427,14 @@
           "default": 30,
           "type": "integer"
         },
-        "x-source": "internal/api/nodes.go:710"
+        "x-source": "internal/api/nodes.go:715"
       }
     ],
-    "source": "internal/api/nodes.go:705"
+    "source": "internal/api/nodes.go:710"
   },
   "nodeURI": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:644"
+    "source": "internal/api/nodes.go:649"
   },
   "nodeViews": {
     "query_parameters": [],
@@ -6440,6 +6456,22 @@
     "query_parameters": [],
     "source": "internal/api/network_readiness.go:59"
   },
+  "previewNodeResolveStrategy": {
+    "request_body": {
+      "additionalProperties": true,
+      "properties": {
+        "resolve_strategy": {
+          "type": "string",
+          "x-source": "internal/api/nodes.go:563"
+        }
+      },
+      "type": "object",
+      "x-decode-source": "internal/api/setting_impact.go:156",
+      "x-source": "internal/api/nodes.go:562"
+    },
+    "query_parameters": [],
+    "source": "internal/api/setting_impact.go:150"
+  },
   "previewPersonalTemplate": {
     "query_parameters": [],
     "source": "internal/api/personal_templates.go:182"
@@ -6450,7 +6482,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:53"
+          "x-source": "internal/api/forwards.go:54"
         },
         "config": {
           "anyOf": [
@@ -6524,7 +6556,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:58"
+          "x-source": "internal/api/forwards.go:59"
         },
         "enabled": {
           "anyOf": [
@@ -6535,15 +6567,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:57"
+          "x-source": "internal/api/forwards.go:58"
         },
         "engine": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:59"
+          "x-source": "internal/api/forwards.go:60"
         },
         "expected_impact": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:55"
+          "x-source": "internal/api/forwards.go:56"
         },
         "expected_revision": {
           "anyOf": [
@@ -6554,7 +6586,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:54"
+          "x-source": "internal/api/forwards.go:55"
         },
         "failover": {
           "anyOf": [
@@ -6577,23 +6609,217 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:62"
+          "x-source": "internal/api/forwards.go:64"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "quota_billing": {
+                  "type": "string",
+                  "x-source": "internal/domain/forward.go:45"
+                },
+                "quota_bytes": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:42"
+                },
+                "rate_down_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:49"
+                },
+                "rate_up_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:48"
+                }
+              },
+              "type": "object",
+              "x-source": "internal/domain/forward.go:39"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/forwards.go:61"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:56"
+          "x-source": "internal/api/forwards.go:57"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:52"
+          "x-source": "internal/api/forwards.go:53"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/forwards.go:70",
-      "x-source": "internal/api/forwards.go:51"
+      "x-decode-source": "internal/api/forwards.go:72",
+      "x-source": "internal/api/forwards.go:52"
     },
     "query_parameters": [],
-    "source": "internal/api/forwards.go:96"
+    "source": "internal/api/forwards.go:98"
+  },
+  "previewServerUpdate": {
+    "request_body": {
+      "additionalProperties": true,
+      "properties": {
+        "cert_mode": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:183"
+        },
+        "core_mode": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:180"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:184"
+        },
+        "ipv4_only": {
+          "type": "boolean",
+          "x-source": "internal/api/servers.go:181"
+        },
+        "is_nat": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:165"
+        },
+        "name": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:166"
+        },
+        "nat_config": {
+          "additionalProperties": true,
+          "description": "由服务端校验",
+          "x-source": "internal/api/servers.go:164"
+        },
+        "notes": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:171"
+        },
+        "public_host": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:168"
+        },
+        "public_host_ipv6": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:169"
+        },
+        "quota_billing": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:176"
+        },
+        "quota_bytes": {
+          "type": "integer",
+          "x-source": "internal/api/servers.go:172"
+        },
+        "quota_calibrated_inbound_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:178"
+        },
+        "quota_calibrated_outbound_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:179"
+        },
+        "quota_calibrated_usage_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:177"
+        },
+        "quota_reset_day": {
+          "type": "integer",
+          "x-source": "internal/api/servers.go:173"
+        },
+        "region": {
+          "type": "string",
+          "x-source": "internal/api/servers.go:167"
+        },
+        "resolve_strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:182"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-source": "internal/api/servers.go:170"
+        },
+        "traffic_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:174"
+        },
+        "tx_compensation": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:175"
+        }
+      },
+      "type": "object",
+      "x-decode-source": "internal/api/setting_impact.go:118",
+      "x-source": "internal/api/servers.go:163"
+    },
+    "query_parameters": [],
+    "source": "internal/api/setting_impact.go:108"
   },
   "previewSharePersonalTemplate": {
     "request_body": {
@@ -7075,7 +7301,7 @@
   },
   "public": {
     "query_parameters": [],
-    "source": "internal/api/api.go:247"
+    "source": "internal/api/api.go:249"
   },
   "publicShort": {
     "query_parameters": [
@@ -7241,7 +7467,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:53"
+          "x-source": "internal/api/forwards.go:54"
         },
         "config": {
           "anyOf": [
@@ -7315,7 +7541,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:58"
+          "x-source": "internal/api/forwards.go:59"
         },
         "enabled": {
           "anyOf": [
@@ -7326,15 +7552,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:57"
+          "x-source": "internal/api/forwards.go:58"
         },
         "engine": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:59"
+          "x-source": "internal/api/forwards.go:60"
         },
         "expected_impact": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:55"
+          "x-source": "internal/api/forwards.go:56"
         },
         "expected_revision": {
           "anyOf": [
@@ -7345,7 +7571,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:54"
+          "x-source": "internal/api/forwards.go:55"
         },
         "failover": {
           "anyOf": [
@@ -7368,23 +7594,54 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:62"
+          "x-source": "internal/api/forwards.go:64"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "quota_billing": {
+                  "type": "string",
+                  "x-source": "internal/domain/forward.go:45"
+                },
+                "quota_bytes": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:42"
+                },
+                "rate_down_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:49"
+                },
+                "rate_up_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:48"
+                }
+              },
+              "type": "object",
+              "x-source": "internal/domain/forward.go:39"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/forwards.go:61"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:56"
+          "x-source": "internal/api/forwards.go:57"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:52"
+          "x-source": "internal/api/forwards.go:53"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/forwards.go:70",
-      "x-source": "internal/api/forwards.go:51"
+      "x-decode-source": "internal/api/forwards.go:72",
+      "x-source": "internal/api/forwards.go:52"
     },
     "query_parameters": [],
-    "source": "internal/api/forwards.go:45"
+    "source": "internal/api/forwards.go:46"
   },
   "reconcileAgentMaintenance": {
     "query_parameters": [],
@@ -7404,7 +7661,7 @@
   },
   "regenerateNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:718"
+    "source": "internal/api/nodes.go:723"
   },
   "registerAgentOperation": {
     "query_parameters": [],
@@ -7716,7 +7973,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:53"
+          "x-source": "internal/api/forwards.go:54"
         },
         "config": {
           "anyOf": [
@@ -7790,7 +8047,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:58"
+          "x-source": "internal/api/forwards.go:59"
         },
         "enabled": {
           "anyOf": [
@@ -7801,15 +8058,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:57"
+          "x-source": "internal/api/forwards.go:58"
         },
         "engine": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:59"
+          "x-source": "internal/api/forwards.go:60"
         },
         "expected_impact": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:55"
+          "x-source": "internal/api/forwards.go:56"
         },
         "expected_revision": {
           "anyOf": [
@@ -7820,7 +8077,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:54"
+          "x-source": "internal/api/forwards.go:55"
         },
         "failover": {
           "anyOf": [
@@ -7843,20 +8100,51 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:62"
+          "x-source": "internal/api/forwards.go:64"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "quota_billing": {
+                  "type": "string",
+                  "x-source": "internal/domain/forward.go:45"
+                },
+                "quota_bytes": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:42"
+                },
+                "rate_down_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:49"
+                },
+                "rate_up_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:48"
+                }
+              },
+              "type": "object",
+              "x-source": "internal/domain/forward.go:39"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/forwards.go:61"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:56"
+          "x-source": "internal/api/forwards.go:57"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:52"
+          "x-source": "internal/api/forwards.go:53"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/forwards.go:70",
-      "x-source": "internal/api/forwards.go:51"
+      "x-decode-source": "internal/api/forwards.go:72",
+      "x-source": "internal/api/forwards.go:52"
     },
     "query_parameters": [
       {
@@ -7866,10 +8154,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/api.go:601"
+        "x-source": "internal/api/api.go:605"
       }
     ],
-    "source": "internal/api/api.go:344"
+    "source": "internal/api/api.go:346"
   },
   "sameSiteHost": {
     "query_parameters": [],
@@ -8017,7 +8305,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:53"
+          "x-source": "internal/api/forwards.go:54"
         },
         "config": {
           "anyOf": [
@@ -8091,7 +8379,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:58"
+          "x-source": "internal/api/forwards.go:59"
         },
         "enabled": {
           "anyOf": [
@@ -8102,15 +8390,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:57"
+          "x-source": "internal/api/forwards.go:58"
         },
         "engine": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:59"
+          "x-source": "internal/api/forwards.go:60"
         },
         "expected_impact": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:55"
+          "x-source": "internal/api/forwards.go:56"
         },
         "expected_revision": {
           "anyOf": [
@@ -8121,7 +8409,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:54"
+          "x-source": "internal/api/forwards.go:55"
         },
         "failover": {
           "anyOf": [
@@ -8144,23 +8432,54 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/forwards.go:62"
+          "x-source": "internal/api/forwards.go:64"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "quota_billing": {
+                  "type": "string",
+                  "x-source": "internal/domain/forward.go:45"
+                },
+                "quota_bytes": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:42"
+                },
+                "rate_down_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:49"
+                },
+                "rate_up_bytes_per_second": {
+                  "type": "integer",
+                  "x-source": "internal/domain/forward.go:48"
+                }
+              },
+              "type": "object",
+              "x-source": "internal/domain/forward.go:39"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/forwards.go:61"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:56"
+          "x-source": "internal/api/forwards.go:57"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/forwards.go:52"
+          "x-source": "internal/api/forwards.go:53"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/forwards.go:70",
-      "x-source": "internal/api/forwards.go:51"
+      "x-decode-source": "internal/api/forwards.go:72",
+      "x-source": "internal/api/forwards.go:52"
     },
     "query_parameters": [],
-    "source": "internal/api/forwards.go:111"
+    "source": "internal/api/forwards.go:113"
   },
   "saveServerNAT": {
     "request_body": {
@@ -8330,7 +8649,7 @@
   },
   "serverQuotaBillingLabel": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:387"
+    "source": "internal/api/agent.go:390"
   },
   "serverReachability": {
     "query_parameters": [],
@@ -8500,11 +8819,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:585",
+      "x-decode-source": "internal/api/nodes.go:599",
       "x-source": "internal/api/nodes.go:562"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:579"
+    "source": "internal/api/nodes.go:593"
   },
   "setShareConnlog": {
     "request_body": {
@@ -8541,6 +8860,10 @@
     },
     "query_parameters": [],
     "source": "internal/api/personal_templates.go:337"
+  },
+  "settingImpact": {
+    "query_parameters": [],
+    "source": "internal/api/setting_impact.go:32"
   },
   "setup": {
     "request_body": {
@@ -10714,7 +11037,7 @@
   },
   "userFrom": {
     "query_parameters": [],
-    "source": "internal/api/api.go:153"
+    "source": "internal/api/api.go:155"
   },
   "userPermissions": {
     "query_parameters": [],
@@ -10871,7 +11194,7 @@
   },
   "withCommon": {
     "query_parameters": [],
-    "source": "internal/api/api.go:132"
+    "source": "internal/api/api.go:134"
   },
   "withLocalReadinessAccess": {
     "query_parameters": [],

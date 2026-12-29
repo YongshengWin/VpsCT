@@ -17,11 +17,13 @@ import { cn, fmtBytes } from "@/lib/utils";
 import { trafficIO } from "@/lib/traffic-billing";
 import { useToast } from "@/components/toast";
 import { ForwardReachability } from "@/components/reachability";
+import { ForwardLimitsFields, ForwardLimitsReview, ForwardLimitTags, ForwardQuotaBlocked } from "@/components/forward-limits";
+import { forwardLimitsDraft, forwardLimitsError, forwardLimitsPayload, type ForwardLimits } from "@/lib/forward-limits";
 import { ForwardFailoverFields, ForwardFailoverLine } from "@/components/forward-failover";
 import { failoverDraft, failoverDraftProblem, failoverRequest } from "@/lib/failover";
 
 type Draft = { initial: PortForward | null; deleting?: boolean };
-type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig; engine?: ForwardEngine; failover?: { backup_host?: string; backup_port?: number } };
+type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig; engine?: ForwardEngine; limits?: ForwardLimits; failover?: { backup_host?: string; backup_port?: number } };
 const filters = { all: "全部", enabled: "已启用", disabled: "已停用" };
 
 function ForwardPath({ config }: { config: ForwardConfig }) {
@@ -41,13 +43,14 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
   const blocked = c.source_mode === "cidr" && !sources.length;
   const reserved = f.reserved_ports?.length > 1;
   const overLimit = c.max_udp_sessions > 1024;
+  const quotaBlocked = f.blocked === "quota" && !f.retired;
   const tag = "rounded-lg bg-muted px-2 py-1";
   return <article className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div className="min-w-0 flex-1 space-y-2.5">
         <RuleHeading name={f.name} protocol={c.network}
-          tone={f.retired ? "warning" : f.enabled ? "success" : "secondary"}
-          status={f.retired ? "清理中" : f.enabled ? "已启用" : "已停用"} />
+          tone={f.retired ? "warning" : quotaBlocked ? "destructive" : f.enabled ? "success" : "secondary"}
+          status={f.retired ? "清理中" : quotaBlocked ? "配额用尽 · 已阻断" : f.enabled ? "已启用" : "已停用"} />
         <ForwardPath config={c} />
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span className={cn(tag, blocked && "bg-destructive/10 text-destructive")}
@@ -64,6 +67,7 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
           <span className={tag} title={f.engine_reason || undefined}>
             {f.effective_engine === "nftables" ? "内核转发" : "sing-box"}{f.engine === "auto" ? " · 自动" : ""}
           </span>
+          <ForwardLimitTags limits={f.limits} quota={f.quota} blocked={f.blocked} className={tag} />
           <span className="px-1 text-2xs">#{f.id} · v{f.revision}</span>
         </div>
         <ForwardReachability serverID={f.server_id} forwardID={f.id} enabled={f.enabled && !f.retired} />
@@ -87,8 +91,9 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
         )}
       </div>
     </div>
-    {(reserved || overLimit || error) && <div role="alert" className="mt-3 space-y-1 rounded-lg bg-amber-500/10 px-3 py-2 text-xs leading-relaxed wrap-anywhere">
+    {(reserved || overLimit || error || quotaBlocked) && <div role="alert" className="mt-3 space-y-1 rounded-lg bg-amber-500/10 px-3 py-2 text-xs leading-relaxed wrap-anywhere">
       {reserved && <p className="text-amber-700 dark:text-amber-300">旧端口等待清理，仍保留 {f.reserved_ports.join("、")}</p>}
+      {quotaBlocked && <ForwardQuotaBlocked quota={f.quota} />}
       {overLimit && <p className="text-destructive">请将 UDP 会话上限调至 1024 以内再预览。仍可停用或删除。</p>}
       {error && <p className="text-destructive">最近诊断显示 {error}</p>}
     </div>}
@@ -311,6 +316,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   });
   const [cidrs, setCIDRs] = React.useState((config.source_cidrs ?? []).join("\n"));
   const [engine, setEngine] = React.useState<ForwardEngine>(initial?.engine ?? "auto");
+  const [limits, setLimits] = React.useState(() => forwardLimitsDraft(initial?.limits));
   const [backup, setBackup] = React.useState(() => failoverDraft(initial?.failover));
   const [review, setReview] = React.useState<{ request: ForwardWrite; result: NetworkReadiness } | null>(null);
   const action = deleting ? "delete" : initial ? "update" : "create";
@@ -325,7 +331,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   const preview = useMutation({ mutationFn: async () => {
     const body = {
       expected_revision: initial?.revision ?? 0,
-      ...(deleting ? {} : { name: name.trim(), enabled, engine, failover: failoverRequest(backup, initial?.failover), config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
+      ...(deleting ? {} : { name: name.trim(), enabled, engine, limits: forwardLimitsPayload(limits), failover: failoverRequest(backup, initial?.failover), config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
     };
     const result = await post<NetworkReadiness>(`${path}/preview`, { ...body, action });
     const request: ForwardWrite = { ...body, operation_id: networkOperationID(), expected_impact: result.impact?.token };
@@ -337,7 +343,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   const save = useMutation({ mutationFn: () => api<NetworkOperation>(path, { method: deleting ? "DELETE" : initial ? "PUT" : "POST", json: review!.request }), onSuccess: onSaved, onError: (e) => toast.fromError(e) });
   const busy = preview.isPending || save.isPending;
   const validPort = (n: number) => Number.isInteger(n) && n >= 1 && n <= 65535;
-  const valid = deleting || (name.trim() !== "" && target !== "" && !missingSources
+  const valid = deleting || (name.trim() !== "" && target !== "" && !missingSources && !forwardLimitsError(limits)
     && (autoPort || validPort(config.listen_port)) && validPort(config.target_port)
     && (config.listen_mode !== "address" || !!config.listen_address)
     && !failoverDraftProblem(backup, target, config.target_port));
@@ -389,6 +395,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
         </>}
       </div>}
       {review.request.config && review.result.engine && <ForwardEngineReview choice={review.result.engine} />}
+      {review.request.config && review.result.limits && <ForwardLimitsReview preview={review.result.limits} />}
       <NetworkChecks view={review.result} />{review.result.impact && <NetworkImpactPreview impact={review.result.impact} />}
       {initial && <p>旧监听端口在清理确认前保持占用。</p>}
       {save.isError && <p role="alert" className="text-destructive">{save.error.message}。{networkRequestUncertain(save.error) ? "请重试同一请求确认结果。" : "请返回编辑并重新预览。"}</p>}
@@ -507,6 +514,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
         {initial && initial.effective_engine === "singbox" && initial.engine === "singbox" && engine === "singbox" && <p className="text-xs text-muted-foreground">此转发固定使用 sing-box。可改为“自动”并预览，查看是否适合内核转发；不会自动迁移。</p>}
         <p className="text-xs text-muted-foreground">私网目标须先在 VPS 本机配置对应授权，再启用转发。</p>
       </div></details>
+      <ForwardLimitsFields draft={limits} onChange={setLimits} />
       <Switch checked={enabled} onChange={setEnabled} label="启用转发" />
     </fieldset>}
     {preview.isError && !review && <p role="alert" className="mt-3 text-sm text-destructive">{preview.error.message}</p>}

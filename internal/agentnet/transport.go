@@ -43,6 +43,7 @@ type request struct {
 	NetworkForwardVersion   int `json:",omitempty"`
 	ForwardUDPVersion       int `json:",omitempty"`
 	ForwardNftablesVersion  int `json:",omitempty"`
+	ForwardLimitVersion     int `json:",omitempty"`
 	ForwardFailoverVersion  int `json:",omitempty"`
 }
 type response struct {
@@ -160,6 +161,12 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 				return nil, errors.New("unsupported nftables forwarding request version")
 			}
 			in.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+		}
+		if version := r.Header.Get(networkconfig.ForwardLimitHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ForwardLimitVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
+				return nil, errors.New("unsupported forward limit request version")
+			}
+			in.ForwardLimitVersion = networkconfig.ForwardLimitVersion
 		}
 		if version := r.Header.Get(networkconfig.ForwardFailoverHeader); version != "" {
 			if version != fmt.Sprint(networkconfig.ForwardFailoverVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
@@ -362,6 +369,12 @@ func Entry(args []string) (bool, error) {
 			return true, errors.New("unsupported nftables forwarding request version")
 		}
 		r.Header.Set(networkconfig.ForwardNftablesHeader, fmt.Sprint(in.ForwardNftablesVersion))
+	}
+	if in.ForwardLimitVersion != 0 {
+		if in.ForwardLimitVersion != networkconfig.ForwardLimitVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
+			return true, errors.New("unsupported forward limit request version")
+		}
+		r.Header.Set(networkconfig.ForwardLimitHeader, fmt.Sprint(in.ForwardLimitVersion))
 	}
 	if in.ForwardFailoverVersion != 0 {
 		if in.ForwardFailoverVersion != networkconfig.ForwardFailoverVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
