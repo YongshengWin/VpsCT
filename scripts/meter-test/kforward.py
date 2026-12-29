@@ -212,6 +212,29 @@ apply("open.nft")
 expect("without the fence the host would route it", once("tcp", ALLOWED, LAN_PEER, 9000), ok(ALLOWED))
 apply("fenced.nft")
 
+# The table was replaced twice while one connection was held.
+expect("replacing the table keeps an established connection", say(first, "ping"), ok(HOST))
+# The limit counts connections opened under the current table only: the held
+# one is not counted again, so two more fit beside it. Documented, not hidden.
+fifth, e = hold(ALLOWED, HOST, 24001)
+sixth, f = hold(ALLOWED, HOST, 24001)
+expect("after a replacement the limit counts new connections only", e + "," + f, "connected,connected")
+expect("and is enforced again for them", once("tcp", ALLOWED, HOST, 24001), failed)
+for proc in (first, fifth, sixth):
+    proc.stdin.close()
+    proc.wait()
+time.sleep(0.5)
+
+# One UDP session at a time, reclaimed after two idle seconds.
+a_udp = spawn("kf-peer", CLIENT, "hold", "udp", ALLOWED, HOST, "24003", stdin=subprocess.PIPE)
+expect("udp session", a_udp.stdout.readline().strip(), "connected")
+expect("first udp session", say(a_udp, "ping"), ok(HOST))
+expect("second udp session over the limit", once("udp", ALLOWED, HOST, 24003), failed)
+time.sleep(4)
+expect("idle udp session reclaimed by its timeout", once("udp", ALLOWED, HOST, 24003), ok(HOST))
+a_udp.stdin.close()
+a_udp.wait()
+
 # Rules of other owners: a per-interface VPN fence and a ban list on input.
 foreign = """add table ip filter
 add chain ip filter FORWARD { type filter hook forward priority 0; policy accept; }

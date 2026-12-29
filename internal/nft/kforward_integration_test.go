@@ -35,6 +35,7 @@ func TestKernelForward(t *testing.T) {
 		return ForwardRules([]agentproto.ForwardMeterRule{
 			{ForwardID: 1, ListenPort: 24001, Blocked: blocked, Engine: engine},
 			{ForwardID: 2, ListenPort: 24002, Engine: engine},
+			{ForwardID: 3, ListenPort: 24003, Engine: engine},
 		})
 	}
 	plan := KernelForwardPlan{Fenced: []string{"v-wan"}, Forwards: []KernelForward{
@@ -42,6 +43,7 @@ func TestKernelForward(t *testing.T) {
 			Target: netip.MustParseAddr("192.0.2.50"), TargetPort: 8443, Sources: []netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")}, MaxTCP: 2, MaxUDP: 4, UDPIdleSeconds: 30},
 		{ForwardID: 2, Network: "tcp", ListenPort: 24002, Interface: "v-wan", Target: netip.MustParseAddr("192.0.2.50"), TargetPort: 8444,
 			SourceAddress: netip.MustParseAddr("192.0.2.3"), MaxTCP: 8},
+		{ForwardID: 3, Network: "udp", ListenPort: 24003, Interface: "v-wan", Target: netip.MustParseAddr("192.0.2.50"), TargetPort: 8443, MaxUDP: 1, UDPIdleSeconds: 2},
 	}}
 	rules, err := meters(false, "nftables")
 	write("meters.nft", rules, err)

@@ -70,6 +70,8 @@ API key 无法调用登录/初始化接口，不能获取 CSRF、修改自己或
 
 独立端口转发支持在**零节点服务器**上直接创建（无需先建占位代理节点）；当目标服务器尚未安装 `sing-box` 且当前锁定版本兼容时，预览放行首次按需安装，提交后 agent 自动安装锁定版本并启动转发（已安装不匹配旧版仍严格拒绝，不静默升级）。创建预览 `POST /api/v1/servers/{id}/forwards/preview` 支持 `config.listen_port=0` 由控制端自动挑选可用端口（NAT 机自动从已确认映射池分配）并在 `resolved_listen_port` 中返回；提交 `POST /api/v1/servers/{id}/forwards` 须原样携带该已解析端口与 `expected_impact`。出口支持宿主机默认路由、直连网卡、SOCKS5、SSH、WireGuard、SS-2022 以及代理节点（`node`）出口；202 后按返回的 `operation.id` 轮询 `GET /api/v1/network/operations/{op}` 至 `status=applied`，并可通过 `GET /api/v1/forwards/{id}` 按单条转发编号查询最新配置与版本（首次自动安装内核耗时略长，不得将 202 当作已应用）。同样，托管双端中转（`/transits`）的落地服务器与跨机接入组网的入口/中转服务器均无需预先部署代理节点。
 
+独立端口转发的请求可带 `engine`：`auto`（创建时省略即为此值）、`singbox` 或 `nftables`；更新时省略表示保持已保存的设置，删除请求不能携带。预览返回 `engine.requested`、`engine.effective`、`engine.reason`，引擎发生变化时返回 `engine.previous`，选中 nftables 时返回 `engine.differences`（与 sing-box 的行为差异，应向用户转述）。`auto` 只在目标为公网 IPv4 字面量、监听全部地址、出口为默认路由或同网卡直连出口且 agent 上报 `forward_kernel.ready=true` 时选择 nftables，否则选择 sing-box 并在 `engine.reason` 说明。显式 `nftables` 无法承载时预览 `ready=false`，`forward_engine` 检查的 `message` 给出原因；提交时若所选引擎已不可用，请求被拒绝（未就绪的预览或 409 `forward_engine_unavailable`），需重新预览。`GET /api/v1/forwards/{id}` 与列表返回 `engine`、`effective_engine`、`engine_reason`。`impact.restart_scope` 为 `kernel_forward` 时本次只改内核规则；为 `server_singbox` 时列出的受影响转发不包含内核转发。切换已有转发的引擎使用同一预览与提交流程，该转发在 `impact.forwards` 中的 `effect` 为 `engine`。已有转发保持 `singbox`，不会自动迁移；线路与托管中转创建的转发固定为 sing-box。旧 agent 在转发实际使用 nftables 时拉取期望状态得到 409 `agent_upgrade_required`，操作停留在 `waiting_agent`，需升级 agent 或把转发改回 `singbox`。完整差异见 [网络指南 5.3](network.md#53-转发引擎)。
+
 目录覆盖服务器、节点、外部订阅、订阅、模板、预设、分享、流量、网络/出口/转发/中转、连接日志、账户、设置、审计、封禁、系统状态与维护。会话专用接口会标记 `session_only=true`；发现并不授权绕过该限制。公开订阅与 VPS 专用通信接口使用各自凭据，不接收开发者 key。
 
 ## 1.4 配合 skill 使用
