@@ -82,24 +82,8 @@ func (s *Store) SetNodeResolveStrategy(ctx context.Context, id int64, strategy s
 		if err != nil {
 			return err
 		}
-		if n.Source != domain.NodeDeployed || n.ServerID == nil || n.Revoked {
-			return ErrResolveStrategyUnsupported
-		}
-		if strategy != "" {
-			if !networkconfig.ValidResolveStrategy(strategy) {
-				return ErrResolveStrategy
-			}
-			sv, err := scanServer(tx.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id=?`, *n.ServerID))
-			if err != nil {
-				return err
-			}
-			if sv.IPv4Only {
-				return ErrResolveStrategyRestricted
-			}
-			// Snell can only switch IPv6 off.
-			if n.Core == domain.CoreSnell && strategy != networkconfig.IPv4Only && strategy != networkconfig.PreferIPv4 {
-				return ErrResolveStrategyUnsupported
-			}
+		if _, err := s.checkNodeResolveStrategy(ctx, tx, n, strategy); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET resolve_strategy=?,updated_at=? WHERE id=?`, strategy, fmtTime(s.Now()), id); err != nil {
 			return err
@@ -109,6 +93,31 @@ func (s *Store) SetNodeResolveStrategy(ctx context.Context, id int64, strategy s
 		return nil
 	})
 	return out, err
+}
+
+// checkNodeResolveStrategy holds the rules for a node's override and returns
+// the server they were checked against.
+func (s *Store) checkNodeResolveStrategy(ctx context.Context, q querier, n domain.Node, strategy string) (domain.Server, error) {
+	if n.Source != domain.NodeDeployed || n.ServerID == nil || n.Revoked {
+		return domain.Server{}, ErrResolveStrategyUnsupported
+	}
+	if strategy != "" && !networkconfig.ValidResolveStrategy(strategy) {
+		return domain.Server{}, ErrResolveStrategy
+	}
+	sv, err := scanServer(q.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id=?`, *n.ServerID))
+	if err != nil {
+		return sv, err
+	}
+	if strategy != "" {
+		if sv.IPv4Only {
+			return sv, ErrResolveStrategyRestricted
+		}
+		// Snell can only switch IPv6 off.
+		if n.Core == domain.CoreSnell && strategy != networkconfig.IPv4Only && strategy != networkconfig.PreferIPv4 {
+			return sv, ErrResolveStrategyUnsupported
+		}
+	}
+	return sv, nil
 }
 
 func (s *Store) nodeArgs(n *domain.Node) []any {

@@ -39,6 +39,16 @@ func New(st *store.Store) *Builder {
 
 // Build computes the desired state for a server without persisting it.
 func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.DesiredState, error) {
+	return b.build(ctx, server, nil)
+}
+
+// BuildCandidate computes the state the given server row would produce if
+// edit were applied to its stored nodes. Nothing is persisted or published.
+func (b *Builder) BuildCandidate(ctx context.Context, server domain.Server, edit func(*domain.Node)) (*agentproto.DesiredState, error) {
+	return b.build(ctx, server, edit)
+}
+
+func (b *Builder) build(ctx context.Context, server domain.Server, edit func(*domain.Node)) (*agentproto.DesiredState, error) {
 	generation, err := b.Store.NetworkGeneration(ctx, server.ID)
 	if err != nil {
 		return nil, err
@@ -175,6 +185,9 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 	selfLog := b.Store.GetSettingBool(ctx, domain.SettingConnlogSelf, true)
 	for _, item := range nodes {
 		n := item.Node
+		if edit != nil {
+			edit(&n)
+		}
 		if n.Revoked {
 			continue
 		}
