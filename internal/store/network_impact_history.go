@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"ctlvps/internal/domain"
+	"ctlvps/internal/networkconfig"
 )
 
 type NetworkHistoricalNode struct {
@@ -112,7 +113,10 @@ func (s *Store) addImpactHistory(ctx context.Context, q querier, v *NetworkImpac
 				ForwardID int64 `json:"forward_id"`
 				Revision  int64 `json:"revision"`
 				Retired   bool  `json:"retired"`
-				Config    struct {
+				// A kernel forward never lived in the sing-box process this
+				// restart replaces, so it is not an old entry awaiting cleanup.
+				Engine string `json:"engine"`
+				Config struct {
 					ListenPort int `json:"listen_port"`
 				} `json:"config"`
 			} `json:"forwards"`
@@ -122,7 +126,7 @@ func (s *Store) addImpactHistory(ctx context.Context, q querier, v *NetworkImpac
 			continue
 		}
 		for _, f := range payload.Forwards {
-			if f.Retired {
+			if f.Retired || f.Engine == networkconfig.ForwardEngineNftables {
 				continue
 			}
 			if f.ForwardID < 1 || f.ForwardID > 0xffffff || f.Revision < 1 || f.Revision > MaxForwardRevisions || f.Config.ListenPort < 1 || f.Config.ListenPort > 65535 {
