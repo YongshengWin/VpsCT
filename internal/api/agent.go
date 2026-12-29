@@ -205,6 +205,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.reconcileAgentMaintenance(ctx, ac.Server.ID, agentReportedSHA(hb, hb.Diagnostics))
+	a.ingestForwardProbes(ctx, ac.Server.ID, hb)
 	status := hb.ApplyStatus
 	if hb.ApplyError != "" && status != "pending" {
 		status = "failed"
@@ -265,6 +266,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if ac.Server.TxCompensation {
 		resp.TxCompensationRevision = ac.Server.TxCompensationRevision
 	}
+	a.answerForwardProbes(ctx, ac.Server.ID, hb, &resp)
 	if hb.Diagnostics.NetworkBillingVersion >= agentproto.NetworkBillingVersion {
 		billing, err := a.Store.NetworkBilling(ctx, ac.Server.ID)
 		if err != nil {

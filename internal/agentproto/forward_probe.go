@@ -136,3 +136,24 @@ func (r ProbeRequest) Validate() error {
 	}
 	return nil
 }
+
+// AcceptProbeResults keeps the results a controller can use and counts the
+// rest. A heartbeat is never refused because of its probe section: an agent
+// of another version may report something this controller does not know.
+func AcceptProbeResults(results []ProbeResult) (accepted []ProbeResult, rejected int) {
+	type subject struct {
+		kind string
+		id   int64
+	}
+	seen := map[subject]bool{}
+	for _, p := range results {
+		key := subject{p.Subject(), p.ID}
+		if len(accepted) >= MaxProbeResults || p.Validate() != nil || seen[key] {
+			rejected++
+			continue
+		}
+		seen[key] = true
+		accepted = append(accepted, p)
+	}
+	return accepted, rejected
+}

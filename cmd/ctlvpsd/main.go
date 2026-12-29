@@ -256,6 +256,7 @@ func registerJobs(s *scheduler.Scheduler, st *store.Store, cl *connlog.Store, su
 		errs = append(errs, st.PruneAudit(ctx, 180*24*time.Hour))
 		errs = append(errs, st.PurgeExpiredSessions(ctx))
 		errs = append(errs, st.PruneDesiredStates(ctx, 20))
+		errs = append(errs, st.PruneForwardProbes(ctx))
 		if cl != nil {
 			raw := st.GetSettingInt(ctx, domain.SettingConnlogRetention, 7)
 			agg := st.GetSettingInt(ctx, domain.SettingAggRetention, 90)
