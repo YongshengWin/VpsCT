@@ -141,7 +141,7 @@ func TestNodeResolveStrategyOverride(t *testing.T) {
 }
 
 func TestResolveStrategyMigrationMirrorsExistingServers(t *testing.T) {
-	s, path := historicalStore(t, len(migrations)-1)
+	s, path := historicalStore(t, 55) // the schema before v56 added the strategy
 	if _, err := s.db.Exec(`INSERT INTO servers(name,public_host,quota_billing,core_mode,cert_mode,enabled,created_at,updated_at,ipv4_only) VALUES('legacy','203.0.113.11','dual','stable','self_signed',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1),('dual','203.0.113.13','dual','stable','self_signed',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',0)`); err != nil {
 		t.Fatal(err)
 	}
