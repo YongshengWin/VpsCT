@@ -16,6 +16,7 @@ import { NetworkImpactPreview } from "@/components/network-impact";
 import { cn, fmtBytes } from "@/lib/utils";
 import { trafficIO } from "@/lib/traffic-billing";
 import { useToast } from "@/components/toast";
+import { ForwardReachability } from "@/components/reachability";
 
 type Draft = { initial: PortForward | null; deleting?: boolean };
 type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig };
@@ -60,6 +61,7 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
           </span>}
           <span className="px-1 text-2xs">#{f.id} · v{f.revision}</span>
         </div>
+        <ForwardReachability serverID={f.server_id} forwardID={f.id} enabled={f.enabled && !f.retired} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end">
         <div className="min-w-0 flex-1 space-y-0.5 text-xs text-muted-foreground md:flex-none md:text-right">

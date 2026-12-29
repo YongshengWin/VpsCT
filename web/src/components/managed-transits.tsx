@@ -9,6 +9,7 @@ import { PathFields, DNSFields, FamilyField } from "@/components/egress-editor";
 import { NetworkImpactPreview } from "@/components/network-impact";
 import { TrafficIO } from "@/components/traffic-ways";
 import { useToast } from "@/components/toast";
+import { TransitReachability } from "@/components/reachability";
 type Transit={id:string;protocol:"wireguard"|"ss2022";updated_at:string;entry_server_id:number;landing_server_id:number;entry_node_id:number;landing_node_id:number;profile_id:number;stage:string;hidden:boolean;entry_status:string;landing_status:string;entry_checks?:{code:string;ready:boolean;message:string}[]};
 type Draft={protocol:"wireguard"|"ss2022";family:DirectEgress["family"];operation_id:string;entry_node_id:number;expected_revision:number;landing_server_id:number;landing_address:string;landing_port:number;outer:DirectEgress;dns:DirectEgress["dns"];expected_impact?:string};
 type Preview={ready:boolean;token:string;entry:NetworkImpact;landing:NetworkImpact;checks?:{code:string;ready:boolean;message:string}[]};
@@ -237,6 +238,7 @@ export function ManagedTransits({server,inventory}:{server:Server;inventory?:Net
       <div><p className="font-medium">{entry} → {landing}</p><p className="mt-1 text-xs text-muted-foreground">{t.stage==="retired"?"入口已阻断，落地服务与计量已清理。":t.stage==="applied"?"两端配置已应用；仍需实际访问确认线路可用。":"配置中，完成前入口不会开放。"}</p></div>
       <div className="flex gap-2"><Badge>{stages[t.stage]??t.stage}</Badge>{t.hidden&&<Badge variant="secondary">已移除</Badge>}</div>
      </div>
+     {t.stage!=="retired"&&<div className="mt-2"><TransitReachability serverID={t.entry_server_id} transitID={t.id}/></div>}
      {t.entry_checks?.length?<div role="status" className="mt-3 text-sm"><p>落地已就绪，入口仍被阻断：</p>{t.entry_checks.map(c=><p key={c.code}>{c.message}</p>)}</div>:null}
      {[t.entry_status,t.landing_status].some(s=>s==="apply_failed"||s==="publish_failed")&&!["retired","applied"].includes(t.stage)&&<Button className="mt-3" size="sm" disabled={retry.isPending} onClick={()=>retry.mutate(t)}>重试配置</Button>}
      <div className="mt-3 flex flex-wrap items-center gap-3">
