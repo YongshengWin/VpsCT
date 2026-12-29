@@ -142,11 +142,11 @@ func TestStandaloneCoresFollowServerAndNodeStrategy(t *testing.T) {
 		override         string
 		xray, mita, ipv6 string
 	}{
-		{"", false, "", "UseIP", "PREFER_IPv4", "true"},
+		{"", false, "", "UseIPv4v6", "PREFER_IPv4", "true"},
 		{networkconfig.PreferIPv6, false, "", "UseIPv6v4", "PREFER_IPv6", "true"},
 		{networkconfig.IPv6Only, false, "", "ForceIPv6", "ONLY_IPv6", "true"},
 		{"", false, networkconfig.IPv4Only, "ForceIPv4", "ONLY_IPv4", "false"},
-		{networkconfig.IPv6Only, false, networkconfig.PreferIPv4, "UseIP", "PREFER_IPv4", "true"},
+		{networkconfig.IPv6Only, false, networkconfig.PreferIPv4, "UseIPv4v6", "PREFER_IPv4", "true"},
 		{networkconfig.PreferIPv6, true, networkconfig.IPv6Only, "ForceIPv4", "ONLY_IPv4", "false"},
 	} {
 		ds.IPv4Only, ds.ResolveStrategy = tc.ipv4Only, tc.server
@@ -156,6 +156,10 @@ func TestStandaloneCoresFollowServerAndNodeStrategy(t *testing.T) {
 		listen := `"listen":"::"`
 		if tc.ipv4Only {
 			listen = `"listen":"0.0.0.0"`
+		}
+		// Official Xray 25.12.8 picks a random family for plain UseIP.
+		if bytes.Contains(raw, []byte(`"domainStrategy":"UseIP"`)) {
+			t.Fatal("xray preference must name an address family order")
 		}
 		if err != nil || !bytes.Contains(raw, []byte(`"domainStrategy":"`+tc.xray+`"`)) || !bytes.Contains(raw, []byte(listen)) {
 			t.Fatalf("xray server %q override %q: %v", tc.server, tc.override, err)
