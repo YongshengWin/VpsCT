@@ -122,8 +122,8 @@ func TestDeclarationsMatchTheStructsCarryingThem(t *testing.T) {
 			t.Fatal("no executable capability field for", c.Name)
 		}
 		// Platform-dependent capabilities are added by the `capabilities`
-		// command; mita has never been declared there.
-		if conditional := c.Available != nil || c == agentcap.Mita; *declared != c.Version && !(conditional && *declared == 0) {
+		// command.
+		if conditional := c.Available != nil; *declared != c.Version && !(conditional && *declared == 0) {
 			t.Fatal("executable declares another version of", c.Name)
 		}
 	}

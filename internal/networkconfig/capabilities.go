@@ -40,5 +40,5 @@ type ExecutableCapabilities struct {
 }
 
 func CurrentCapabilities() ExecutableCapabilities {
-	return ExecutableCapabilities{OpenRCMieru: 1, OpenRCMaintenance: 1, OpenRC: 1, NAT: NATVersion, Schema: 1, NetworkBinding: BindingVersion, NetworkIngress: IngressVersion, IPv6Ingress: IPv6IngressVersion, ResolveStrategy: ResolveStrategyVersion, NetworkEgress: EgressVersion, NetworkSSH: SSHVersion, NetworkWireGuard: WireGuardVersion, NetworkForward: ForwardVersion, NetworkBilling: BillingVersion, ListenBinding: 1, ForwardDNS: 1, ForwardPrivate: 1, ForwardTransport: 1, ForwardUDP: 1, ForwardUDPIsolation: 1}
+	return ExecutableCapabilities{OpenRCMieru: 1, OpenRCMaintenance: 1, OpenRC: 1, NAT: NATVersion, Schema: 1, Mita: MitaVersion, NetworkBinding: BindingVersion, NetworkIngress: IngressVersion, IPv6Ingress: IPv6IngressVersion, ResolveStrategy: ResolveStrategyVersion, NetworkEgress: EgressVersion, NetworkSSH: SSHVersion, NetworkWireGuard: WireGuardVersion, NetworkForward: ForwardVersion, NetworkBilling: BillingVersion, ListenBinding: 1, ForwardDNS: 1, ForwardPrivate: 1, ForwardTransport: 1, ForwardUDP: 1, ForwardUDPIsolation: 1}
 }

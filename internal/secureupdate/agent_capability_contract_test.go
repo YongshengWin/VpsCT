@@ -117,3 +117,20 @@ func TestAgentCompatibilityRefusalsKeepContract(t *testing.T) {
 		}
 	}
 }
+
+// A host that ever ran a mieru node persists mita_version. The executable's
+// own declaration, without test overrides, must satisfy it or every update
+// is refused.
+func TestCurrentExecutableSatisfiesMitaRequirement(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(state, []byte(`{"mita_version":1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := readAgentRequirements(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.check(networkconfig.CurrentCapabilities()); err != nil {
+		t.Fatal("current executable refused:", err)
+	}
+}
