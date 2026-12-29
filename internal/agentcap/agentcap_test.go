@@ -46,6 +46,7 @@ func TestDeclarationsKeepWireContract(t *testing.T) {
 		"forward_dns":           {1, "", "forward_dns_version", "forward_dns_version", "forward_dns", "", false, false, false, false},
 		"forward_private":       {1, "", "forward_private_version", "forward_private_version", "forward_private", "", false, false, false, false},
 		"forward_transport":     {1, "", "forward_transport_version", "forward_transport_version", "forward_transport", "", false, false, false, false},
+		"forward_probe":         {1, "", "forward_probe_version", "", "", "", false, false, false, false},
 		"network_billing":       {1, "", "network_billing_version", "", "network_billing", "", false, false, false, false},
 		"network_proxy_inbound": {1, "", "network_proxy_inbound_version", "", "", "", false, false, false, false},
 		"network_transport":     {1, "", "network_transport_version", "", "", "", false, false, false, false},
@@ -87,7 +88,7 @@ func TestDeclarationsKeepWireContract(t *testing.T) {
 		agentcap.TLSTransport: agentproto.TLSTransportVersion, agentcap.Xray: agentproto.XrayVersion, agentcap.NetworkBinding: agentproto.NetworkBindingVersion,
 		agentcap.NetworkIngress: agentproto.NetworkIngressVersion, agentcap.NetworkEgress: agentproto.NetworkEgressVersion, agentcap.NetworkWireGuard: agentproto.NetworkWireGuardVersion,
 		agentcap.NetworkSSH: agentproto.NetworkSSHVersion, agentcap.NetworkForward: agentproto.NetworkForwardVersion, agentcap.NetworkBilling: agentproto.NetworkBillingVersion,
-		agentcap.NetworkProxyInbound: agentproto.NetworkProxyInboundVersion, agentcap.NetworkTransport: agentproto.NetworkTransportVersion,
+		agentcap.NetworkProxyInbound: agentproto.NetworkProxyInboundVersion, agentcap.ForwardProbe: agentproto.ForwardProbeVersion, agentcap.NetworkTransport: agentproto.NetworkTransportVersion,
 	} {
 		if c.Version != version {
 			t.Fatal("version differs from its protocol constant", c.Name)
@@ -190,9 +191,9 @@ func TestDiagnosticsByPlatform(t *testing.T) {
 		platform agentcap.Platform
 		want     string
 	}{
-		{linuxAMD64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"xray_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"listen_binding_version":1,"network_billing_version":1`},
-		{alpineAMD4, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"listen_binding_version":1,"network_billing_version":1`},
-		{linuxARM64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{linuxAMD64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"xray_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{alpineAMD4, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"tls_transport_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
+		{linuxARM64, `{"network_proxy_inbound_version":1,"forward_udp_version":2,"network_transport_version":1,"network_ssh_version":1,"network_wireguard_version":1,"mita_version":1,"network_egress_version":1,"network_forward_version":1,"ipv6_ingress_version":1,"resolve_strategy_version":1,"network_binding_version":1,"forward_dns_version":1,"forward_private_version":1,"forward_transport_version":1,"forward_probe_version":1,"listen_binding_version":1,"network_billing_version":1`},
 		{darwin, `{`},
 	} {
 		got := versions(tc.platform)

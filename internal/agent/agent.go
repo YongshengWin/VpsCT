@@ -79,6 +79,7 @@ type Agent struct {
 	natStatus     *agentproto.NATStatus // observed authority, guarded by mu
 	natAppliedKey string                // exact selected configuration verified by this process
 	natController *natconfig.Config     // latest authorized remote NAT intent, guarded by mu
+	probes        *prober               // reachability probing, see probe.go
 }
 
 // New wires the agent for a state directory.
@@ -94,6 +95,7 @@ func New(stateDir string, st *State, logger *slog.Logger, version string) *Agent
 		bootID:  BootID(),
 	}
 	a.retirementHost = retirementHost{a}
+	a.probes = newProber(defaultProbeConfig())
 	a.network = netinventory.New(stateDir, a.bootID)
 	a.billingPendingSaved = st.NetworkBillingPending != nil
 	a.Drivers = map[string]core.Driver{
@@ -239,6 +241,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.Tail.Run(ctx)
 	go a.PrivateTail.Run(ctx)
 	go a.connlogLoop(ctx)
+	go a.probeLoop(ctx)
 
 	// always apply once on start so a self-update can rewrite units
 	if a.maintenanceAction() != "uninstall" {
@@ -279,6 +282,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+		case <-a.probeWake():
 		}
 	}
 }
@@ -572,6 +576,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		hb.Diagnostics.MeteringError = meterErr.Error()
 	}
 
+	a.probeHeartbeat(&hb)
 	sent := time.Now()
 	resp, err := a.Client.Heartbeat(ctx, hb)
 	if err != nil {
@@ -580,6 +585,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		a.networkVersion = 0
 		return err
 	}
+	a.probeResponse(hb.ForwardProbes, resp)
 	a.finalMeters = resp.FinalMeterVersion >= 1
 	a.networkVersion = resp.NetworkVersion
 	a.txCompensationRevision = resp.TxCompensationRevision

@@ -104,6 +104,15 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 			step("按 operation_id 退避轮询，首次启用可能需要等待自动安装锁定版 sing-box", "GET", "/api/v1/network/operations/{op}"),
 			step("按 resource_id 核对 server_id、revision 和监听端口", "GET", "/api/v1/forwards/{id}"),
 		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision，UDP 还需实际业务验证。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。"},
+		{ID: "forward_reachability", Title: "转发与线路连通性探测", Steps: []agentWorkflowStep{
+			step("一次读取服务器全部转发的 state、reason、latency_ms、最近序列，以及所在专线和中转的线路状态；agent_supported=false 表示需要先升级 agent", "GET", "/api/v1/servers/{id}/reachability"),
+			step("按转发编号读取当前状态、连续失败次数与 failing_since", "GET", "/api/v1/forwards/{id}/reachability"),
+			step("用 hours（1–48，默认 24）读取 10 分钟一档的成功/失败次数与握手延迟", "GET", "/api/v1/forwards/{id}/reachability/history"),
+			step("需要立即复测时提交固定 operation_id；202 只表示已排队", "POST", "/api/v1/forwards/{id}/reachability/probe"),
+			step("按返回的 id 退避轮询到 status=done 或 expired，读取 result 与 reachability", "GET", "/api/v1/forward-probes/{probe}"),
+			step("读取专线各段状态与 deciding_hop（决定线路状态的那一段）", "GET", "/api/v1/access-routes/{op}/reachability"),
+			step("读取中转入口到落地一段的状态；WireGuard 为 unsupported", "GET", "/api/v1/transits/{op}/reachability"),
+		}, Completion: "state=reachable 表示转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手连续成功，latency_ms 为握手耗时。它与 status=applied 是两件事：applied 只说明配置已下发生效。探测不发送业务数据，不验证协议、UDP、入口监听端口或客户端到入口的链路。unsupported（仅 UDP、经隧道或代理出口、WireGuard 中转）与 unknown（agent 过旧或离线、尚无结果、结果超过 15 分钟）都不是可达；线路只有每一段均为 reachable 才是 reachable。连续 3 次失败才判为 unreachable，恢复需连续 2 次成功。", Recovery: "立即复测的 202 不是结果：超时后用同一 operation_id 重放或直接按 id 查询，同一转发在等待期间不会重复排队。agent 下一次心跳（约 10 秒）领取请求，约 11 分钟未返回即 expired，表示没有测得数据，可重新提交。409 agent_upgrade_required 时先走 agent_maintenance 升级；409 probe_unavailable 表示转发已停用；429 probe_busy 表示该服务器排队已满（16 个），稍后再试。探测结果不会改变任何配置或 revision，也不会触发自动切换。"},
 		{ID: "nat_mapping", Title: "NAT 端口映射", Steps: []agentWorkflowStep{
 			step("读取当前 revision 与商家映射", "GET", "/api/v1/servers/{id}/nat"), step("提交 expected_revision 与明确配置", "PUT", "/api/v1/servers/{id}/nat"), step("核对当前映射及 agent 确认", "GET", "/api/v1/servers/{id}/nat"),
 		}, Completion: "映射已被 agent 确认；面板不会代替商家建立公网转发。", Recovery: "版本冲突重新读取；本机 root 文件优先时遵守只读约束。"},

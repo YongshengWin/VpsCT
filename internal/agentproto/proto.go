@@ -138,6 +138,7 @@ type Diagnostics struct {
 	ForwardDNSVersion          int                            `json:"forward_dns_version,omitempty"`
 	ForwardPrivateVersion      int                            `json:"forward_private_version,omitempty"`
 	ForwardTransportVersion    int                            `json:"forward_transport_version,omitempty"`
+	ForwardProbeVersion        int                            `json:"forward_probe_version,omitempty"`
 	ForwardGrants              []networkconfig.ForwardGrant   `json:"forward_grants,omitempty"`
 	ListenBindingVersion       int                            `json:"listen_binding_version,omitempty"`
 	NetworkGuardError          string                         `json:"network_guard_error,omitempty"`
@@ -183,6 +184,7 @@ type Heartbeat struct {
 	Ports                   []PortCounter          `json:"ports"`
 	ForwardCounters         []ForwardCounter       `json:"forward_counters,omitempty"`
 	ForwardReceipt          *ForwardReceipt        `json:"forward_receipt,omitempty"`
+	ForwardProbes           []ProbeResult          `json:"forward_probes,omitempty"`
 	AppliedRevision         int64                  `json:"applied_revision"`
 	AppliedHash             string                 `json:"applied_hash"`
 	ApplyStatus             string                 `json:"apply_status"` // applied|failed|pending
@@ -198,6 +200,8 @@ type Heartbeat struct {
 // HeartbeatResponse tells the agent what to do next.
 type HeartbeatResponse struct {
 	ForwardReceiptAck       string                `json:"forward_receipt_ack,omitempty"`
+	ForwardProbeVersion     int                   `json:"forward_probe_version,omitempty"`
+	ForwardProbeRequests    []ProbeRequest        `json:"forward_probe_requests,omitempty"`
 	NetworkBillingVersion   int                   `json:"network_billing_version,omitempty"`
 	NetworkBillingCurrent   *NetworkBillingPolicy `json:"network_billing_current,omitempty"`
 	NetworkBillingRequested *NetworkBillingPolicy `json:"network_billing_requested,omitempty"`

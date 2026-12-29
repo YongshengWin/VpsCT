@@ -11,6 +11,7 @@ import { NetworkChecks } from "@/components/network-operations";
 import { NetworkImpactPreview } from "@/components/network-impact";
 import { useToast } from "@/components/toast";
 import { cn, copyText } from "@/lib/utils";
+import { RouteReachability } from "@/components/reachability";
 
 export type AccessRouteRequest = {
   operation_id: string; name: string; entry_server_id: number; ix_server_id: number; landing_node_id: number;
@@ -125,6 +126,7 @@ export function RouteCard({ route: r, serverName, onEdit, onStop, onRetry, retry
       {raw ? <span className="font-mono">{networkEndpoint(q.landing_host, q.landing_port)}</span>
         : <span>{r.landing_server_name || "落地服务器"}（{r.landing_node_name || `节点 #${q.landing_node_id}`}）</span>}
     </div>
+    {!retired && <RouteReachability serverID={q.entry_server_id} routeID={r.id} />}
     <details className="group text-xs text-muted-foreground">
       <summary className="flex cursor-pointer items-center justify-between gap-2">
         <span className={cn("truncate group-open:wrap-anywhere group-open:whitespace-normal", failed && "text-destructive")}>{message || "等待服务器回执"}</span>
