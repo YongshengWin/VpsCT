@@ -29,7 +29,11 @@ func (a *Agent) prepareForwardMeters(ctx context.Context, ds *agentproto.Desired
 			continue
 		}
 		known[f.ForwardID] = true
-		wanted = append(wanted, agentproto.ForwardMeterRule{ForwardID: f.ForwardID, ListenPort: f.Config.ListenPort, Blocked: f.Blocked, Retired: f.Retired})
+		engine, err := a.forwardEngine(f)
+		if err != nil {
+			return err
+		}
+		wanted = append(wanted, engine.Meter(f))
 	}
 	for _, meter := range a.State.ForwardMeters {
 		if !known[meter.ForwardID] {

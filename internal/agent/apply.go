@@ -124,6 +124,12 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 		return details, fmt.Errorf("node accounting: %w", err)
 	}
 
+	// Every forward is delivered by one engine; an unknown engine is refused
+	// before any meter, fence or process is changed for it.
+	forwardPlan, err := a.planForwards(ds)
+	if err != nil {
+		return details, err
+	}
 	if err := a.prepareForwardMeters(ctx, ds); err != nil {
 		return details, err
 	}
@@ -176,11 +182,17 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 	}
 	// Quota/retirement and root egress policy have already been enforced.
 	// A missing interface must not short-circuit those restrictions.
+	if err := a.stageForwards(ctx, forwardPlan); err != nil {
+		return details, err
+	}
+	// The shared process fences its forwards together with its nodes.
+	shared := *ds
+	shared.Forwards = forwardPlan.sharedForwards(ds)
 	coreNodes := ds.Nodes
 	var coreForwards []agentproto.ForwardSpec
 	var bindingTx *bindingApply
 	if a.bindings != nil {
-		bindingTx, err = a.bindings.prepare(ctx, ds, groups)
+		bindingTx, err = a.bindings.prepare(ctx, &shared, groups)
 		if err != nil {
 			bindingsAdmissionFailed = true
 			for name := range a.bindingAffectedCores(ds) {
@@ -227,9 +239,10 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 			xrayHandled = true
 		}
 		nodes := byCore[name]
-		forwards := coreForwards
-		if name != "singbox" {
-			forwards = nil
+		// Only the core named by an engine carries forwards.
+		var forwards []agentproto.ForwardSpec
+		if forwardPlan.carries(name) {
+			forwards = coreForwards
 		}
 		live := 0
 		for _, n := range nodes {
@@ -237,9 +250,7 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 				live++
 			}
 		}
-		if name == "singbox" {
-			live += len(coreForwards)
-		}
+		live += len(forwards)
 		if name == "xray" && live > 0 { // Verify both named nft counters BEFORE permitting a process to start.
 			counters, e := a.NFT.ReadNodes(ctx)
 			choice, natErr := a.selectedNAT(ds)
@@ -288,9 +299,9 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 		var changed bool
 		var err error
 		attemptedCores[name] = true
-		if managed, ok := drv.(core.ResourceDriver); ok && name == "singbox" {
-			changed, err = managed.ApplyResources(ctx, ds, nodes, coreForwards)
-		} else if name == "singbox" && len(coreForwards) > 0 {
+		if managed, ok := drv.(core.ResourceDriver); ok && forwardPlan.carries(name) {
+			changed, err = managed.ApplyResources(ctx, ds, nodes, forwards)
+		} else if len(forwards) > 0 {
 			err = errors.New("shared core lacks forwarding driver")
 		} else {
 			changed, err = drv.Apply(ctx, ds, nodes)
@@ -388,6 +399,13 @@ func (a *Agent) apply(ctx context.Context, ds *agentproto.DesiredState) (details
 		}
 	}
 
+	// Engines release what left them only after the new delivery is confirmed
+	// and before the final reading of a retired forward is frozen.
+	if len(errs) == 0 {
+		if err := a.commitForwards(ctx, forwardPlan); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if len(errs) == 0 {
 		if err := a.freezeForwardReceipt(ctx, ds); err != nil {
 			errs = append(errs, err)

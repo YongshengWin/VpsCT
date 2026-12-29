@@ -50,7 +50,8 @@ type Agent struct {
 	billingError           string
 	network                *netinventory.Collector
 	bindings               *bindingRuntime
-	networkCache           *networkDesiredCache // latest accepted remote intent; guarded by stateMu
+	forwardEngines         map[string]forwardEngine // by name; see engines()
+	networkCache           *networkDesiredCache     // latest accepted remote intent; guarded by stateMu
 	networkRetryAt         time.Time
 	HoldUpdates            bool // locally pin a canary; pauses binary synchronization and web maintenance
 

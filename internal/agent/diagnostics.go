@@ -44,7 +44,7 @@ func (a *Agent) diagnostics(ctx context.Context) agentproto.Diagnostics {
 	}
 	d.NetworkBillingError = a.billingError
 	d.NetworkBindingErrors, d.NetworkGuardError = a.bindings.status()
-	d.NetworkForwardErrors = a.bindings.forwardStatus()
+	d.NetworkForwardErrors = a.forwardStatus()
 	a.mu.Lock()
 	udp := a.udpSessions
 	a.mu.Unlock()
@@ -80,8 +80,8 @@ func (a *Agent) diagnostics(ctx context.Context) agentproto.Diagnostics {
 	}
 	if ds != nil {
 		for _, f := range ds.Forwards {
-			if !f.Blocked && !f.Retired {
-				wanted["singbox"] = true
+			if engine, err := a.forwardEngine(f); err == nil && engine.Core() != "" && !f.Blocked && !f.Retired {
+				wanted[engine.Core()] = true
 			}
 		}
 	}
