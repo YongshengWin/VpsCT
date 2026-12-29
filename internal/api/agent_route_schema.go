@@ -162,7 +162,7 @@ func agentRouteResponseSchema(handler string) map[string]any {
 		shape["description"] = "预览不保存模板；body 包含节点连接信息。nodes 的 source 表示地区来源，groups 表示实际生成的成员。"
 	case "listTemplateVersions", "listPersonalTemplateVersions":
 		shape = agentJSONTypeSchema(reflect.TypeFor[[]store.TemplateVersion](), map[reflect.Type]bool{}, 0)
-	case "setNodeExitRegion", "getNode":
+	case "setNodeExitRegion", "setNodeResolveStrategy", "getNode":
 		shape = agentJSONTypeSchema(reflect.TypeFor[NodeView](), map[reflect.Type]bool{}, 0)
 		shape["properties"].(map[string]any)["ipv6_ingress_ready"] = map[string]any{"type": "boolean", "description": "仅 IPv6 节点可见。为 true 时，当前配置已收到 IPv6 监听回执并通过地址检查，可导出客户端配置。"}
 	case "previewIPv6Node":

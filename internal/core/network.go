@@ -103,6 +103,34 @@ func validateNodeNetwork(n agentproto.NodeSpec, ds *agentproto.DesiredState) err
 	return p.Validate()
 }
 
+// nodeStrategy is the resolve strategy of one node's business path.
+func nodeStrategy(ds *agentproto.DesiredState, n agentproto.NodeSpec) string {
+	return networkconfig.EffectiveStrategy(ds.IPv4Only, ds.ResolveStrategy, n.ResolveStrategy)
+}
+
+// applyDualStrategy applies a node's resolve strategy to an unrestricted
+// dual-stack business path, which compiles as prefer_ipv4. Paths pinned to one
+// family by an explicit egress are restrictions and stay untouched; tunnel
+// bootstrap resolvers are never passed in.
+func applyDualStrategy(strategy string, targets ...map[string]any) {
+	if strategy == networkconfig.PreferIPv4 || !networkconfig.ValidResolveStrategy(strategy) {
+		return
+	}
+	for _, target := range targets {
+		if target == nil {
+			continue
+		}
+		if target["strategy"] == networkconfig.PreferIPv4 {
+			target["strategy"] = strategy
+		}
+		if resolver, ok := target["domain_resolver"].(map[string]any); ok && resolver["strategy"] == networkconfig.PreferIPv4 {
+			copy := copyFields(resolver)
+			copy["strategy"] = strategy
+			target["domain_resolver"] = copy
+		}
+	}
+}
+
 func CompileDirect(nodeID int64, direct networkconfig.ResolvedDirect) (DirectCompilation, error) {
 	return CompileResourceDirect(agentproto.ResourceIdentity{Kind: "node", ID: nodeID}, direct)
 }

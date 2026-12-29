@@ -30,12 +30,15 @@
   "quota_billing": "dual",
   "core_mode": "stable",
   "ipv4_only": false,
+  "resolve_strategy": "prefer_ipv4",
   "cert_mode": "self_signed",
   "enabled": true
 }
 ```
 
 `quota_bytes=0` 表示不限量。计费方式 `dual`=入+出、`up`=入站、`down`=出站、`max`=整期两方向较大值。校准读数可使用 `quota_calibrated_inbound_bytes` 和 `quota_calibrated_outbound_bytes`，必须同时填写非负数且已配置重置日；请按用户实际服务商读数设置，不能推测。
+
+`resolve_strategy` 取 `prefer_ipv4`、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`，决定域名目标使用哪种地址；`ipv4_only` 等同 `ipv4_only=true`（两个字段始终一致，只需提交本字段），是覆盖全部节点的硬限制。`prefer_ipv6` 和 `ipv6_only` 需要支持该设置的 agent。单个受管部署节点可用 `PUT /api/v1/nodes/{id}/resolve-strategy` 提交 `{"resolve_strategy": "ipv6_only"}` 覆盖，空字符串表示继承，节点的 `effective_resolve_strategy` 为生效值。保存后读取服务器详情，以 `desired.in_sync=true` 判定已应用。
 
 已有记录通过 `PUT /api/v1/servers/{id}` 更新，先读再保留全份配置；遗漏普通字段可能将其重置。不要将详情中的派生信息、agent token 或 metrics 作为更新 body。
 

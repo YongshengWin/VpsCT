@@ -48,16 +48,17 @@ type Agent struct {
 	Tail        *conntail.Tailer
 	PrivateTail *conntail.Tailer
 
-	retirementHost      RetirementHost
-	finalMeters         bool
-	networkVersion      int
-	billingPendingSaved bool
-	billingError        string
-	network             *netinventory.Collector
-	bindings            *bindingRuntime
-	networkCache        *networkDesiredCache // latest accepted remote intent; guarded by stateMu
-	networkRetryAt      time.Time
-	HoldUpdates         bool // locally pin a canary; pauses binary synchronization and web maintenance
+	retirementHost         RetirementHost
+	finalMeters            bool
+	networkVersion         int
+	txCompensationRevision int64
+	billingPendingSaved    bool
+	billingError           string
+	network                *netinventory.Collector
+	bindings               *bindingRuntime
+	networkCache           *networkDesiredCache // latest accepted remote intent; guarded by stateMu
+	networkRetryAt         time.Time
+	HoldUpdates            bool // locally pin a canary; pauses binary synchronization and web maintenance
 
 	stateMu       sync.Mutex // serializes the main loop and connlog state persistence
 	mu            sync.Mutex
@@ -502,6 +503,9 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	if a.networkVersion >= agentproto.NetworkVersion && a.network != nil {
 		a.billingPreferences()
 		hb.Metrics.Network = a.network.Collect()
+		if a.txCompensationRevision > 0 && a.State.NetworkBillingPending == nil {
+			hb.TxCompensation = &agentproto.TxQueueReport{Revision: a.txCompensationRevision, Queues: netinventory.TxQueues(hb.Metrics.Network)}
+		}
 	}
 	hb.PublicIPv4, hb.PublicIPv6 = diag.PublicIPs()
 	var meterErr error
@@ -577,6 +581,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	}
 	a.finalMeters = resp.FinalMeterVersion >= 1
 	a.networkVersion = resp.NetworkVersion
+	a.txCompensationRevision = resp.TxCompensationRevision
 	if !resp.ServerTime.IsZero() {
 		rtt := time.Since(sent)
 		a.mu.Lock()
@@ -686,6 +691,7 @@ func (a *Agent) diagnostics(ctx context.Context) agentproto.Diagnostics {
 	if runtime.GOOS == "linux" {
 		d.NetworkBillingVersion = agentproto.NetworkBillingVersion
 		d.IPv6IngressVersion = networkconfig.IPv6IngressVersion
+		d.ResolveStrategyVersion = networkconfig.ResolveStrategyVersion
 		d.NetworkBindingVersion = agentproto.NetworkBindingVersion
 		d.ListenBindingVersion = 1
 		d.ForwardDNSVersion = 1

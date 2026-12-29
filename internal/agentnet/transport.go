@@ -35,6 +35,7 @@ type request struct {
 	NetworkBindingVersion   int `json:",omitempty"`
 	NetworkIngressVersion   int `json:",omitempty"`
 	IPv6IngressVersion      int `json:",omitempty"`
+	ResolveStrategyVersion  int `json:",omitempty"`
 	NetworkEgressVersion    int `json:",omitempty"`
 	MitaVersion             int `json:",omitempty"`
 	NetworkSSHVersion       int `json:",omitempty"`
@@ -109,6 +110,12 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 				return nil, errors.New("unsupported IPv6 ingress request version")
 			}
 			in.IPv6IngressVersion = networkconfig.IPv6IngressVersion
+		}
+		if version := r.Header.Get(networkconfig.ResolveStrategyHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ResolveStrategyVersion) {
+				return nil, errors.New("unsupported resolve preference request version")
+			}
+			in.ResolveStrategyVersion = networkconfig.ResolveStrategyVersion
 		}
 		if version := r.Header.Get(networkconfig.EgressHeader); version != "" {
 			if version != fmt.Sprint(networkconfig.EgressVersion) || in.NetworkBindingVersion != networkconfig.BindingVersion {
@@ -283,6 +290,12 @@ func Entry(args []string) (bool, error) {
 		if !in.Public && in.Method == http.MethodGet && u.Path == "/api/agent/v1/desired" {
 			r.Header.Set(networkconfig.IPv6IngressHeader, fmt.Sprint(in.IPv6IngressVersion))
 		}
+	}
+	if in.ResolveStrategyVersion != 0 {
+		if in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" || in.ResolveStrategyVersion != networkconfig.ResolveStrategyVersion {
+			return true, errors.New("unsupported resolve preference request version")
+		}
+		r.Header.Set(networkconfig.ResolveStrategyHeader, fmt.Sprint(in.ResolveStrategyVersion))
 	}
 	if in.NetworkEgressVersion != 0 {
 		if in.NetworkEgressVersion != networkconfig.EgressVersion || in.NetworkBindingVersion != networkconfig.BindingVersion {

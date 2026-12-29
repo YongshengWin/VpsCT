@@ -130,6 +130,7 @@ type Diagnostics struct {
 	NetworkEgressVersion       int                            `json:"network_egress_version,omitempty"`
 	NetworkForwardVersion      int                            `json:"network_forward_version,omitempty"`
 	IPv6IngressVersion         int                            `json:"ipv6_ingress_version,omitempty"`
+	ResolveStrategyVersion     int                            `json:"resolve_strategy_version,omitempty"`
 	NetworkBindingVersion      int                            `json:"network_binding_version,omitempty"`
 	NetworkConfigureAllowed    bool                           `json:"network_configure_allowed,omitempty"`
 	NetworkBindingErrors       map[int64]string               `json:"network_binding_errors,omitempty"`
@@ -166,6 +167,7 @@ type Diagnostics struct {
 
 // Heartbeat is sent every poll interval.
 type Heartbeat struct {
+	TxCompensation          *TxQueueReport         `json:"tx_compensation,omitempty"`
 	NetworkBillingHeld      bool                   `json:"network_billing_held,omitempty"`
 	NetworkBillingRevision  int64                  `json:"network_billing_revision,omitempty"`
 	NetworkBillingLegacy    *LegacyNetworkCounters `json:"network_billing_legacy,omitempty"`
@@ -200,6 +202,7 @@ type HeartbeatResponse struct {
 	NetworkBillingCurrent   *NetworkBillingPolicy `json:"network_billing_current,omitempty"`
 	NetworkBillingRequested *NetworkBillingPolicy `json:"network_billing_requested,omitempty"`
 	NetworkBillingAck       string                `json:"network_billing_ack,omitempty"`
+	TxCompensationRevision  int64                 `json:"tx_compensation_revision,omitempty"`
 	NetworkVersion          int                   `json:"network_version,omitempty"`
 	FinalMeterVersion       int                   `json:"final_meter_version,omitempty"`
 	FinalMeterAck           string                `json:"final_meter_ack,omitempty"`
@@ -254,7 +257,9 @@ type NodeSpec struct {
 	Blocked         bool                           `json:"blocked"`
 	ConnlogEnabled  bool                           `json:"connlog_enabled"`
 	Params          map[string]any                 `json:"params"` // server-side protocol params
-	Cert            *CertSpec                      `json:"cert,omitempty"`
+	// Optional override of the server's resolve strategy for this node.
+	ResolveStrategy string    `json:"resolve_strategy,omitempty"`
+	Cert            *CertSpec `json:"cert,omitempty"`
 }
 
 // CoreVersion pins a downloadable core binary.
@@ -271,31 +276,34 @@ type DesiredState struct {
 	NAT               *natconfig.Config `json:"nat,omitempty"`
 	// PublicationGeneration is a controller-local database barrier. Ordinary
 	// nodes keep their existing wire contract without opting into networking.
-	PublicationGeneration   int64                  `json:"-"`
-	NetworkBindingVersion   int                    `json:"network_binding_version,omitempty"`
-	IPv6IngressVersion      int                    `json:"ipv6_ingress_version,omitempty"`
-	NetworkIngressVersion   int                    `json:"network_ingress_version,omitempty"`
-	NetworkSSHVersion       int                    `json:"network_ssh_version,omitempty"`
-	NetworkWireGuardVersion int                    `json:"network_wireguard_version,omitempty"`
-	TLSTransportVersion     int                    `json:"tls_transport_version,omitempty"`
-	XrayVersion             int                    `json:"xray_version,omitempty"`
-	MitaVersion             int                    `json:"mita_version,omitempty"`
-	NetworkEgressVersion    int                    `json:"network_egress_version,omitempty"`
-	NetworkForwardVersion   int                    `json:"network_forward_version,omitempty"`
-	NetworkGeneration       int64                  `json:"network_generation,omitempty"`
-	Revision                int64                  `json:"revision"`
-	Hash                    string                 `json:"hash"`
-	ServerID                int64                  `json:"server_id"`
-	ServerName              string                 `json:"server_name"`
-	PublicHost              string                 `json:"public_host"`
-	CoreMode                string                 `json:"core_mode"`
-	IPv4Only                bool                   `json:"ipv4_only"`
-	Nodes                   []NodeSpec             `json:"nodes"`
-	Forwards                []ForwardSpec          `json:"forwards,omitempty"`
-	Versions                map[string]CoreVersion `json:"versions"`
-	Connlog                 ConnlogSpec            `json:"connlog"`
-	Tuning                  Tuning                 `json:"tuning"`
-	GeneratedAt             time.Time              `json:"generated_at"`
+	PublicationGeneration   int64  `json:"-"`
+	NetworkBindingVersion   int    `json:"network_binding_version,omitempty"`
+	IPv6IngressVersion      int    `json:"ipv6_ingress_version,omitempty"`
+	NetworkIngressVersion   int    `json:"network_ingress_version,omitempty"`
+	NetworkSSHVersion       int    `json:"network_ssh_version,omitempty"`
+	NetworkWireGuardVersion int    `json:"network_wireguard_version,omitempty"`
+	TLSTransportVersion     int    `json:"tls_transport_version,omitempty"`
+	XrayVersion             int    `json:"xray_version,omitempty"`
+	MitaVersion             int    `json:"mita_version,omitempty"`
+	NetworkEgressVersion    int    `json:"network_egress_version,omitempty"`
+	NetworkForwardVersion   int    `json:"network_forward_version,omitempty"`
+	NetworkGeneration       int64  `json:"network_generation,omitempty"`
+	Revision                int64  `json:"revision"`
+	Hash                    string `json:"hash"`
+	ServerID                int64  `json:"server_id"`
+	ServerName              string `json:"server_name"`
+	PublicHost              string `json:"public_host"`
+	CoreMode                string `json:"core_mode"`
+	IPv4Only                bool   `json:"ipv4_only"`
+	// Empty for the default and for ipv4_only (the flag above), keeping the
+	// payloads and hashes of existing servers unchanged.
+	ResolveStrategy string                 `json:"resolve_strategy,omitempty"`
+	Nodes           []NodeSpec             `json:"nodes"`
+	Forwards        []ForwardSpec          `json:"forwards,omitempty"`
+	Versions        map[string]CoreVersion `json:"versions"`
+	Connlog         ConnlogSpec            `json:"connlog"`
+	Tuning          Tuning                 `json:"tuning"`
+	GeneratedAt     time.Time              `json:"generated_at"`
 }
 
 // ConnlogSpec controls connection log collection.

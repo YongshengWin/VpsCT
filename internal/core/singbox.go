@@ -193,6 +193,13 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 		outbound := map[string]any{"type": "direct", "tag": outTag, "routing_mark": mark}
 		dial := map[string]any{"routing_mark": mark}
 		listen := "::"
+		if n.RuntimeNetwork == nil || n.RuntimeNetwork.Direct == nil && !n.Network.HasTransport() {
+			// A node without its own egress uses the route default; only an
+			// override needs an explicit resolver on its direct outbound.
+			if own := nodeStrategy(ds, n); own != networkconfig.EffectiveStrategy(ds.IPv4Only, ds.ResolveStrategy, "") {
+				outbound["domain_resolver"] = map[string]any{"server": "local", "strategy": own}
+			}
+		}
 		if n.RuntimeNetwork != nil {
 			listen = n.RuntimeNetwork.ListenAddress
 			if n.Network.HasTransport() {
@@ -235,6 +242,9 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 				if compiled.FamilyReject != nil {
 					rules = append(rules, compiled.FamilyReject)
 				}
+				// Only the business resolution follows the resolve strategy;
+				// the tunnel endpoint keeps its own bootstrap strategy.
+				applyDualStrategy(nodeStrategy(ds, n), compiled.ResolveRule)
 				rules = append(rules, compiled.ResolveRule)
 				if !n.AllowPrivate {
 					rules = append(rules, map[string]any{"inbound": []string{InboundTag(n.NodeID)}, "ip_is_private": true, "action": "reject"})
@@ -244,6 +254,7 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 				if err != nil {
 					return nil, err
 				}
+				applyDualStrategy(nodeStrategy(ds, n), compiled.ResolveRule, compiled.Dial, compiled.Outbound)
 				outbound, dial = compiled.Outbound, compiled.Dial
 				dnsServers = append(dnsServers, compiled.DNS)
 				rules = append(rules, compiled.ResolveRule)
@@ -398,10 +409,7 @@ func (d *SingBox) BuildConfig(ds *agentproto.DesiredState, nodes []agentproto.No
 		}
 		inbounds = append(inbounds, in)
 	}
-	strategy := "prefer_ipv4"
-	if ds.IPv4Only {
-		strategy = "ipv4_only"
-	}
+	strategy := networkconfig.EffectiveStrategy(ds.IPv4Only, ds.ResolveStrategy, "")
 	cfg := map[string]any{
 		"log":       map[string]any{"level": logLevel, "timestamp": true, "output": d.logPath()},
 		"dns":       map[string]any{"servers": dnsServers},

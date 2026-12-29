@@ -125,6 +125,9 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if len(hb.ForwardCounters) > 0 && (hb.FinalMeters != nil || hb.NetworkBillingSwitch != nil) {
 		return httpx.BadRequest("转发计数不能混入节点结算或网卡计费切换")
 	}
+	if err := hb.TxCompensation.Validate(); err != nil {
+		return httpx.BadRequest(err.Error())
+	}
 	if err := agentproto.ValidateNetwork(hb.Metrics.Network); err != nil {
 		return httpx.BadRequest(err.Error())
 	}
@@ -259,6 +262,9 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	a.checkDiagnostics(ctx, ac.Server, hb.Diagnostics)
 
 	resp := agentproto.HeartbeatResponse{NetworkVersion: agentproto.NetworkVersion, FinalMeterVersion: 1, MeteringVersion: 1, ServerTime: a.Store.Now(), PollIntervalSec: agentproto.DefaultPollIntervalSec}
+	if ac.Server.TxCompensation {
+		resp.TxCompensationRevision = ac.Server.TxCompensationRevision
+	}
 	if hb.Diagnostics.NetworkBillingVersion >= agentproto.NetworkBillingVersion {
 		billing, err := a.Store.NetworkBilling(ctx, ac.Server.ID)
 		if err != nil {
@@ -361,7 +367,7 @@ func (a *API) checkServerQuota(ctx context.Context, s domain.Server) {
 		if u.OverQuota {
 			key += ":over"
 		}
-		a.Notify.SendDedup(ctx, key, 24*time.Hour, fmt.Sprintf("⚠️ %s 本期%s流量已用 %.1f%% (%s / %s)", s.Name, serverQuotaBillingLabel(s.QuotaBilling), u.Percent, humanBytes(u.Billed), humanBytes(u.Quota)))
+		a.Notify.SendDedup(ctx, key, 24*time.Hour, fmt.Sprintf("⚠️ %s 本期%s流量已用 %.1f%% (%s / %s)", s.Name, serverQuotaBillingLabel(s.QuotaBilling), u.Percent, humanBytes(u.Billed, s.TrafficUnit), humanBytes(u.Quota, s.TrafficUnit)))
 	}
 	action := a.Store.GetSetting(ctx, "quota.action", "alert")
 	if u.OverQuota && (action == "disable" || action == "stop") && s.Enabled {
@@ -414,8 +420,11 @@ func (a *API) checkDiagnostics(ctx context.Context, s domain.Server, d agentprot
 	}
 }
 
-func humanBytes(b int64) string {
-	const unit = 1024
+func humanBytes(b int64, trafficUnit string) string {
+	unit, suffix := int64(1024), "iB"
+	if trafficUnit == "GB" {
+		unit, suffix = 1000, "B"
+	}
 	if b < unit {
 		return fmt.Sprintf("%d B", b)
 	}
@@ -424,7 +433,7 @@ func humanBytes(b int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.2f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+	return fmt.Sprintf("%.2f %c%s", float64(b)/float64(div), "KMGTPE"[exp], suffix)
 }
 
 func (a *API) agentDesired(w http.ResponseWriter, r *http.Request) error {
@@ -516,6 +525,9 @@ func (a *API) agentDesired(w http.ResponseWriter, r *http.Request) error {
 	}
 	if version > 0 && r.Header.Get(agentproto.NetworkBindingHeader) != fmt.Sprint(version) {
 		return httpx.E(409, "agent_upgrade_required", "此服务器已启用网络绑定，需要支持该配置版本的 agent；请先升级")
+	}
+	if ds.UsesResolveStrategy() && r.Header.Get(networkconfig.ResolveStrategyHeader) != fmt.Sprint(networkconfig.ResolveStrategyVersion) {
+		return httpx.E(409, "agent_upgrade_required", "此服务器或其节点已设置出口解析策略，需要支持该设置的 agent；请先升级")
 	}
 	if ds.IPv6IngressVersion > 0 && r.Header.Get(networkconfig.IPv6IngressHeader) != fmt.Sprint(ds.IPv6IngressVersion) {
 		return httpx.E(409, "agent_upgrade_required", "仅 IPv6 节点需要支持该入口策略的 agent")

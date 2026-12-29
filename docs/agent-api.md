@@ -203,6 +203,36 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 分享可用 `targets[].entries[]` 保存稳定入口 `id`、无凭据组合 `snapshot` 和独立 `quota_bytes`。读取时的 `node_id` 由服务端分配。修改已有组合的分享要带 `entry_version: 1` 和完整目标列表，保留仍要使用的入口 ID。旧分享仍可使用 `protocols` 入口。
 
+### 1.6.2 服务器流量单位与出站分段补偿
+
+管理员使用 `server_traffic_settings` 工作流。先以 read 范围读取 `GET /api/v1/servers/{id}`，再以 write 范围向 `PUT /api/v1/servers/{id}` 提交完整可编辑字段。创建时也可在 `POST /api/v1/servers` 指定两项设置。更新时省略这两个字段保留原值。保留其他可编辑字段，不要原样提交只读响应或重新提交旧校准。
+
+- `traffic_unit` 取 `GiB`（默认，2³⁰ 字节）或 `GB`（10⁹ 字节）。API 配额、校准和累计量始终使用整数 bytes，单独切换单位保持 `quota_bytes` 不变。
+- `tx_compensation` 为布尔值，默认 false。每次开关变更会递增 `tx_compensation_revision`。保存后或请求超时，先按同一服务器编号 GET 并核对开关和版本。重复保存相同开关不会丢弃当前基线。
+- 核对在线状态、`usage.tx_compensation_sampled_at` 与 `usage.tx_compensation_status`。关闭为 `off`，开启后从 `pending` 等待心跳、`waiting` 等待支持队列报告的 agent、`baseline` 建立基线，到 `active` 才确认有连续采样。`unavailable` 或 `inconsistent` 表示本次无可用队列或计数异常，仍按网卡计量。检查 agent 版本、计费接口与根队列，采样恢复后自动重建基线。可关闭开关停止新补偿。
+- `usage.tx_compensation_bytes` 表示本期累计估算量。已经记录的补偿在关闭后保留到移出账期。`usage.billed` 已考虑补偿、方向公式和校准，不可再加一次。原始 RX/TX、图表和分享不变。详见[流量计算与对账](traffic-accounting.md)。
+
+### 1.6.3 出口解析策略
+
+管理员用 `server_resolve_strategy` 工作流设置整台服务器的默认值，用 `node_resolve_strategy` 工作流为单个受管部署节点覆盖。
+
+服务器：先以 read 范围读取 `GET /api/v1/servers/{id}`，再以 write 范围向 `PUT /api/v1/servers/{id}` 提交完整可编辑字段。创建时也可在 `POST /api/v1/servers` 指定。
+
+- `resolve_strategy` 取 `prefer_ipv4`（默认）、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`。更新时省略该字段保留原值，其他取值返回 400 `resolve_strategy_invalid`。
+- `ipv4_only` 与旧布尔字段 `ipv4_only=true` 是同一设置，响应中两者始终一致。只需提交 `resolve_strategy`；`ipv4_only=true` 与其他取值同时提交返回 400 `resolve_strategy_conflict`。只提交布尔字段的旧客户端仍可开关该限制。
+- 首次改为 `prefer_ipv6` 或 `ipv6_only` 时，已上报诊断的 agent 必须支持该设置，否则返回 409 `agent_upgrade_required` 且不保存。从未上报的 agent 可以保存，由取配置时的同一约束兜底。
+
+节点：`PUT /api/v1/nodes/{id}/resolve-strategy`，body 为 `{"resolve_strategy": "ipv6_only"}`，空字符串表示继承服务器。响应和 `GET /api/v1/nodes/{id}` 中的 `resolve_strategy` 是保存的覆盖值，`effective_resolve_strategy` 是继承和限制后的生效值。
+
+- 仅受管部署节点可设置。Snell 节点只接受空、`prefer_ipv4` 或 `ipv4_only`；其余情况返回 400 `resolve_strategy_unsupported`。
+- 服务器为 `ipv4_only` 时新增或修改覆盖返回 409 `resolve_strategy_restricted`，清空仍可提交。已保存的覆盖保留但不生效，解除限制后恢复。
+- 任何非空覆盖都要求 agent 支持该设置，条件与服务器相同。
+
+两处的共同语义：
+
+- PUT 200 只表示已保存并发布。读取节点所在服务器的详情，等 `desired.in_sync=true` 且 `desired.error` 为空才算内核配置已应用。超时先 GET 核对，重复提交相同值是幂等的。
+- 只有服务器的 `ipv4_only` 是硬限制。其余取值和节点覆盖只决定域名目标使用哪些解析结果：`ipv6_only` 下没有 AAAA 记录的域名无法访问，客户端直接发送的 IP 字面量不受影响。显式 `ipv4`/`ipv6` 的节点出口、隧道端点解析和固定转发目标不受影响。范围和内核映射见[网络与中转指南](network.md#36-出口解析策略)。
+
 ## 1.7 本地验证与后续扩展
 
 新增功能的 agent 友好要求已写入 `AGENTS.md`：业务 API、权限、请求合约、状态/完成判定、恢复方式与 Skill 示例同步交付；关键新写流程需测试无 Cookie 的 Bearer 调用。

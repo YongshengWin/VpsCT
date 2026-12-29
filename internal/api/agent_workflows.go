@@ -107,6 +107,22 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		{ID: "nat_mapping", Title: "NAT 端口映射", Steps: []agentWorkflowStep{
 			step("读取当前 revision 与商家映射", "GET", "/api/v1/servers/{id}/nat"), step("提交 expected_revision 与明确配置", "PUT", "/api/v1/servers/{id}/nat"), step("核对当前映射及 agent 确认", "GET", "/api/v1/servers/{id}/nat"),
 		}, Completion: "映射已被 agent 确认；面板不会代替商家建立公网转发。", Recovery: "版本冲突重新读取；本机 root 文件优先时遵守只读约束。"},
+		{ID: "server_traffic_settings", Title: "服务器流量单位与出站分段补偿", Steps: []agentWorkflowStep{
+			step("读取当前服务器配置与原始配额字节数", "GET", "/api/v1/servers/{id}"),
+			step("保留完整可编辑配置，设置 traffic_unit 和 tx_compensation", "PUT", "/api/v1/servers/{id}"),
+			step("核对单位、补偿版本、最近采样状态与本期补偿字节数", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "核对返回的 tx_compensation_revision 和设置。启用后等待在线 agent 的 usage.tx_compensation_status=active，关闭为 off。", Recovery: "超时先查询同一编号。pending、waiting 或 baseline 时等待采样并检查 agent 版本，unavailable 或 inconsistent 时检查计费网卡和根队列。关闭后保留本期已记补偿。"},
+		{ID: "server_resolve_strategy", Title: "服务器出口解析策略（IPv4 / IPv6 优先或仅用一种）", Steps: []agentWorkflowStep{
+			step("读取当前 resolve_strategy 与 desired.revision", "GET", "/api/v1/servers/{id}"),
+			step("保留完整可编辑配置，设置 resolve_strategy 为 prefer_ipv4、prefer_ipv6、ipv4_only 或 ipv6_only；不要同时提交与之矛盾的 ipv4_only", "PUT", "/api/v1/servers/{id}"),
+			step("退避轮询，核对 resolve_strategy 已保存、desired.revision 已前进且 desired.in_sync=true", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "PUT 200 只表示已保存并发布新配置。等待在线 agent 使 desired.in_sync=true 且 desired.error 为空，才算内核配置已应用。prefer_* 只调整域名解析的先后；ipv6_only 只使用 AAAA 记录，无 IPv6 记录的域名将无法访问，客户端发送 IPv4 字面量时仍走 IPv4；ipv4_only 是硬限制并覆盖全部节点。Snell 节点只能关闭 IPv6。", Recovery: "400 resolve_strategy_conflict 时去掉 ipv4_only 字段只提交 resolve_strategy。409 agent_upgrade_required 时设置未保存，先升级该服务器 agent 再重试同一请求。超时先读取服务器详情，重复提交相同值是幂等的；desired.error 非空或 ipv6_only 导致站点不可达时改回 prefer_ipv6 或 prefer_ipv4。"},
+		{ID: "node_resolve_strategy", Title: "单个节点覆盖出口解析策略", Steps: []agentWorkflowStep{
+			step("读取节点的 server_id、resolve_strategy 与 effective_resolve_strategy", "GET", "/api/v1/nodes/{id}"),
+			step("设置覆盖值，空字符串表示继承服务器", "PUT", "/api/v1/nodes/{id}/resolve-strategy"),
+			step("核对 resolve_strategy 与 effective_resolve_strategy", "GET", "/api/v1/nodes/{id}"),
+			step("退避轮询节点所在服务器，直到 desired.in_sync=true", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "PUT 200 只表示已保存并发布。节点 effective_resolve_strategy 与预期一致，且所在服务器 desired.in_sync=true、desired.error 为空，才算已应用。节点级取值只影响该节点域名目标的解析；不需要客户端更新订阅。", Recovery: "409 resolve_strategy_restricted 时服务器为 ipv4_only，先按 server_resolve_strategy 修改服务器或放弃覆盖。400 resolve_strategy_unsupported 表示节点不是受管部署节点或 Snell 不支持该取值。409 agent_upgrade_required 时未保存，升级 agent 后重试。超时先读取节点，重复提交相同值是幂等的；要撤销提交空字符串。"},
 		{ID: "network_billing", Title: "网卡流量计费来源", Steps: []agentWorkflowStep{
 			step("读取现有计费来源与 revision", "GET", "/api/v1/servers/{id}/network/billing"), step("按用户要求修改来源", "PUT", "/api/v1/servers/{id}/network/billing"), step("核对配置与实际应用状态", "GET", "/api/v1/servers/{id}/network/billing"),
 		}, Completion: "来源配置已被 agent 确认；计费来源不等于业务出口。", Recovery: "按整个账期方向聚合后计费；不要用节点计量要求网卡计量数值相同。"},

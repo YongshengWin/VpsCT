@@ -478,6 +478,7 @@ func (a *API) routes() {
 	a.handle("PUT /api/v1/nodes/{id}/network", adminAccess, a.updateNodeNetwork)
 	a.handle("PUT /api/v1/nodes/{id}", adminAccess, a.updateNode)
 	a.handle("PUT /api/v1/nodes/{id}/exit-region", adminAccess, a.setNodeExitRegion)
+	a.handle("PUT /api/v1/nodes/{id}/resolve-strategy", adminAccess, a.setNodeResolveStrategy)
 	a.handle("DELETE /api/v1/nodes/{id}", adminAccess, a.deleteNode)
 	a.handle("GET /api/v1/nodes/{id}/uri", adminAccess, a.nodeURI)
 	a.handle("GET /api/v1/nodes/{id}/traffic", adminAccess, a.nodeTraffic)

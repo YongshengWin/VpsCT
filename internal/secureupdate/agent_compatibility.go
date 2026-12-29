@@ -29,6 +29,7 @@ type agentRequirements struct {
 	WireGuard        int             `json:"network_wireguard_version"`
 	SSH              int             `json:"network_ssh_version"`
 	IPv6Ingress      int             `json:"ipv6_ingress_version"`
+	ResolveStrat     int             `json:"resolve_strategy_version"`
 	Binding          int             `json:"network_binding_version"`
 	Egress           int             `json:"network_egress_version"`
 	Forward          int             `json:"network_forward_version"`
@@ -69,6 +70,9 @@ func readAgentRequirements(path string) (agentRequirements, error) {
 	}
 	if r.IPv6Ingress < 0 || r.IPv6Ingress > networkconfig.IPv6IngressVersion {
 		return r, errors.New("agent 仅 IPv6 接入状态无效")
+	}
+	if r.ResolveStrat < 0 || r.ResolveStrat > networkconfig.ResolveStrategyVersion {
+		return r, errors.New("agent 解析优先级状态无效")
 	}
 	if r.OpenRCMieru < 0 || r.OpenRCMieru > 1 || r.OpenRC < 0 || r.OpenRC > 1 {
 		return r, errors.New("agent OpenRC 特性状态无效")
@@ -126,6 +130,9 @@ func (r agentRequirements) check(c networkconfig.ExecutableCapabilities) error {
 	if r.OpenRC > 0 && r.OpenRC != c.OpenRC {
 		return errors.New("候选 agent 不支持本机 OpenRC 服务管理，拒绝降级；原程序保持不变")
 	}
+	if r.ResolveStrat > 0 && c.ResolveStrategy != r.ResolveStrat {
+		return errors.New("候选 agent 不支持本机已启用的 IPv6 优先解析，拒绝降级")
+	}
 	if r.NAT > 0 && c.NAT < r.NAT {
 		return errors.New("候选 agent 不支持已启用的 NAT 端口适配，拒绝降级")
 	}
@@ -155,7 +162,7 @@ func CheckAgentCompatibility(ctx context.Context, binary, statePath string) erro
 	if err != nil {
 		return err
 	}
-	if r.TLSTransport == 0 && r.Xray == 0 && r.OpenRC == 0 && r.NAT == 0 && r.Mita == 0 && r.Binding == 0 && r.Egress == 0 && r.Forward == 0 && r.ForwardUDP == 0 && !r.billingRequired() {
+	if r.ResolveStrat == 0 && r.TLSTransport == 0 && r.Xray == 0 && r.OpenRC == 0 && r.NAT == 0 && r.Mita == 0 && r.Binding == 0 && r.Egress == 0 && r.Forward == 0 && r.ForwardUDP == 0 && !r.billingRequired() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

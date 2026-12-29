@@ -82,21 +82,42 @@ export function trafficUsage(usage?: UsageInput, mode?: string | null, fallback:
 
 export const GiB = 1024 ** 3;
 
-export function validGiB(value: string, allowEmpty = false): boolean {
+export type TrafficUnit = "GiB" | "GB";
+export const GB = 1_000_000_000;
+
+// Keep decimal GB exact even near the JS safe-integer limit. Binary GiB
+// conversion is a power-of-two scale and round-trips an integer exactly.
+function inputBytes(value: string | number, unit: TrafficUnit): number {
+  const text = String(value).trim();
+  if (unit === "GB" && /^\d{1,9}(?:\.\d{0,9})?$/.test(text)) {
+    const [whole, fraction = ""] = text.split(".");
+    return Number(whole + fraction.padEnd(9, "0"));
+  }
+  return Number(text) * (unit === "GB" ? GB : GiB);
+}
+
+export function validGiB(value: string, allowEmpty = false, unit: TrafficUnit = "GiB"): boolean {
   if (value.trim() === "") return allowEmpty;
-  const amount = Number(value) * GiB;
+  const amount = inputBytes(value, unit);
   return Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(Math.round(amount));
 }
 
-export function gbToBytes(value: number | string): number {
-  const amount = Number(value);
-  const converted = amount * GiB;
+export function gbToBytes(value: number | string, unit: TrafficUnit = "GiB"): number {
+  const converted = inputBytes(value, unit);
   return Number.isFinite(converted) && converted > 0 && converted <= Number.MAX_SAFE_INTEGER ? Math.round(converted) : 0;
 }
 
-/** A saved quota must round-trip without changing bytes during an edit. */
-export function bytesToGb(value: number): string {
-  return Number.isFinite(value) && value > 0 ? String(value / GiB) : "";
+export function bytesToGb(value: number, unit: TrafficUnit = "GiB"): string {
+  if (!Number.isFinite(value) || value <= 0) return "";
+  if (unit === "GiB") return String(value / GiB);
+  const whole = Math.floor(value / GB);
+  const fraction = String(value % GB).padStart(9, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+export function convertTrafficInput(value: string, from: TrafficUnit, to: TrafficUnit): string {
+  if (from === to || !value.trim() || !validGiB(value, false, from)) return value;
+  return bytesToGb(gbToBytes(value, from), to) || "0";
 }
 
 export interface QuotaCalibrationDraft {
@@ -106,23 +127,23 @@ export interface QuotaCalibrationDraft {
   outbound: string;
 }
 
-export function validCalibration(draft: QuotaCalibrationDraft, optional = false): boolean {
+export function validCalibration(draft: QuotaCalibrationDraft, optional = false, unit: TrafficUnit = "GiB"): boolean {
   const fields = draft.kind === "directions" ? [draft.inbound, draft.outbound] : [draft.total];
-  return (optional && fields.every((v) => v.trim() === "")) || fields.every((v) => validGiB(v));
+  return (optional && fields.every((v) => v.trim() === "")) || fields.every((v) => validGiB(v, false, unit));
 }
 
 /** Never send a half pair, or resubmit stale calibration in an ordinary edit. */
-export function calibrationPayload(draft: QuotaCalibrationDraft, optional = false): {
+export function calibrationPayload(draft: QuotaCalibrationDraft, optional = false, unit: TrafficUnit = "GiB"): {
   quota_calibrated_usage_bytes?: number;
   quota_calibrated_inbound_bytes?: number;
   quota_calibrated_outbound_bytes?: number;
 } {
-  if (!validCalibration(draft, optional)) throw new Error("校准量需填写有效的非负 GiB 数值；入站、出站必须同时填写");
+  if (!validCalibration(draft, optional, unit)) throw new Error(`校准量需填写有效的非负 ${unit} 数值，入站、出站必须同时填写`);
   const fields = draft.kind === "directions" ? [draft.inbound, draft.outbound] : [draft.total];
   if (optional && fields.every((v) => v.trim() === "")) return {};
   return draft.kind === "directions"
-    ? { quota_calibrated_inbound_bytes: gbToBytes(draft.inbound), quota_calibrated_outbound_bytes: gbToBytes(draft.outbound) }
-    : { quota_calibrated_usage_bytes: gbToBytes(draft.total) };
+    ? { quota_calibrated_inbound_bytes: gbToBytes(draft.inbound, unit), quota_calibrated_outbound_bytes: gbToBytes(draft.outbound, unit) }
+    : { quota_calibrated_usage_bytes: gbToBytes(draft.total, unit) };
 }
 
 export function trafficPeriodDate(value?: string | null): string {

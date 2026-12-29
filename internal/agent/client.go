@@ -80,6 +80,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, gz bo
 	}
 	if path == agentproto.PathDesired && runtime.GOOS == "linux" {
 		req.Header.Set(networkconfig.IPv6IngressHeader, fmt.Sprint(networkconfig.IPv6IngressVersion))
+		req.Header.Set(networkconfig.ResolveStrategyHeader, fmt.Sprint(networkconfig.ResolveStrategyVersion))
 		req.Header.Set(agentproto.NetworkBindingHeader, fmt.Sprint(agentproto.NetworkBindingVersion))
 		req.Header.Set(agentproto.NetworkWireGuardHeader, fmt.Sprint(agentproto.NetworkWireGuardVersion))
 		if core.XrayPlatform() {

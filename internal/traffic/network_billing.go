@@ -16,7 +16,7 @@ import (
 	"ctlvps/internal/store"
 )
 
-func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverID int64, hb agentproto.Heartbeat, ts time.Time, result *Result, legacy func() (bool, error), add func(string, int64, int64, int64) error, sample func(any, int64, int64) error) error {
+func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverID int64, compensate bool, hb agentproto.Heartbeat, ts time.Time, result *Result, legacy func() (bool, error), add func(string, int64, int64, int64) error, sample func(any, int64, int64) error) error {
 	var current, requested, totalRx, totalTx int64
 	var source string
 	var previousStatus, previousError string
@@ -127,6 +127,7 @@ func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverI
 		}
 	}
 	status, detail := "active", ""
+	observed := false
 	if policy.Mode == "legacy" {
 		accepted, err := legacy()
 		if err != nil {
@@ -148,6 +149,7 @@ func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverI
 			totalTx += result.ServerDown
 		}
 		if accepted {
+			observed = true
 			if err = sample(nil, totalRx, totalTx); err != nil {
 				return err
 			}
@@ -172,6 +174,7 @@ func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverI
 			return err
 		}
 		result.ServerUp, result.ServerDown = rx, out
+		observed = true
 		if missing > 0 {
 			status = "incomplete"
 			if detail == "" {
@@ -190,6 +193,11 @@ func (i *Ingestor) ingestNetworkBilling(ctx context.Context, tx *sql.Tx, serverI
 			if err = sample(nil, totalRx, totalTx); err != nil {
 				return err
 			}
+		}
+	}
+	if compensate && (observed || hb.NetworkBillingSwitch != nil) {
+		if err = settleTx(ctx, tx, serverID, policy, hb, ts, result.ServerDown, status == "incomplete" || hb.NetworkBillingSwitch != nil); err != nil {
+			return err
 		}
 	}
 	if sw := hb.NetworkBillingSwitch; sw != nil {

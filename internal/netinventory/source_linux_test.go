@@ -150,3 +150,30 @@ func TestNetworkNamespaceLifecycle(t *testing.T) {
 		t.Fatal("reused ifindex resurrected old interface")
 	}
 }
+
+func TestParseRootQueue(t *testing.T) {
+	data := make([]byte, 20)
+	native.PutUint32(data[4:], 2)
+	native.PutUint32(data[8:], 0x10000)
+	native.PutUint32(data[12:], 0xffffffff)
+	basic := make([]byte, 12)
+	native.PutUint64(basic, 1<<44)
+	native.PutUint32(basic[8:], 11)
+	packets := make([]byte, 8)
+	native.PutUint64(packets, 1<<32+11)
+	data = append(data, attribute(unix.TCA_KIND, []byte("fq\x00"))...)
+	data = append(data, attribute(unix.TCA_STATS2, append(attribute(1, basic), attribute(8, packets)...))...)
+	index, q, ok := parseRootQueue(data)
+	if !ok || index != 2 || q.Handle != 0x10000 || q.Kind != "fq" || q.Bytes != 1<<44 || q.Packets != 1<<32+11 {
+		t.Fatal(index, q, ok)
+	}
+	for _, broken := range [][]byte{data[:19], data[:len(data)-1], append(data, attribute(unix.TCA_STAB, []byte{1})...)} {
+		if _, _, ok := parseRootQueue(broken); ok {
+			t.Fatal("accepted malformed queue or custom size table")
+		}
+	}
+	native.PutUint32(data[12:], 0x10001)
+	if _, _, ok := parseRootQueue(data); ok {
+		t.Fatal("counted child and parent")
+	}
+}

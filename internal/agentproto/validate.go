@@ -15,6 +15,20 @@ import (
 )
 
 // ValidateDesired is repeated at the final privileged execution boundary.
+// UsesResolveStrategy reports whether the state carries a resolve strategy an
+// agent without that capability would silently ignore.
+func (d *DesiredState) UsesResolveStrategy() bool {
+	if d.ResolveStrategy != "" {
+		return true
+	}
+	for _, n := range d.Nodes {
+		if n.ResolveStrategy != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash string) error {
 	if d == nil || d.ServerID != serverID || d.Revision < 1 || d.Revision < lastRevision || (d.Revision == lastRevision && lastHash != "" && d.Hash != lastHash) {
 		return errors.New("配置身份或代次无效")
@@ -50,6 +64,13 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 	}
 	if d.NetworkBindingVersion != 0 && d.NetworkBindingVersion != NetworkBindingVersion {
 		return errors.New("不支持的网络绑定配置版本")
+	}
+	overrides := make([]string, 0, len(d.Nodes))
+	for _, n := range d.Nodes {
+		overrides = append(overrides, n.ResolveStrategy)
+	}
+	if !networkconfig.ValidWireStrategy(d.ResolveStrategy, d.IPv4Only, overrides...) {
+		return errors.New("解析策略无效或与仅 IPv4 冲突")
 	}
 	if d.IPv6IngressVersion != 0 && (d.IPv6IngressVersion != networkconfig.IPv6IngressVersion || d.NetworkBindingVersion != NetworkBindingVersion) {
 		return errors.New("仅 IPv6 接入能力版本无效")

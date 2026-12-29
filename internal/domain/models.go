@@ -84,23 +84,27 @@ const (
 
 // Server is a VPS managed (or at least observed) by ctlvps.
 type Server struct {
-	IsNAT          bool      `json:"is_nat"`
-	ID             int64     `json:"id"`
-	Name           string    `json:"name"`
-	Region         string    `json:"region"` // two-letter country/region code
-	PublicHost     string    `json:"public_host"`
-	PublicHostIPv6 string    `json:"public_host_ipv6,omitempty"`
-	Tags           []string  `json:"tags"`
-	Notes          string    `json:"notes"`
-	QuotaBytes     int64     `json:"quota_bytes"`     // 0 = unlimited
-	QuotaResetDay  int       `json:"quota_reset_day"` // 1..28, or 31 = last day (29/30/31 normalize to 31)
-	QuotaBilling   string    `json:"quota_billing"`   // dual, up (inbound), down (outbound), or max
-	CoreMode       CoreMode  `json:"core_mode"`
-	IPv4Only       bool      `json:"ipv4_only"`
-	CertMode       string    `json:"cert_mode"` // self_signed|acme|external
-	Enabled        bool      `json:"enabled"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	IsNAT                  bool      `json:"is_nat"`
+	ID                     int64     `json:"id"`
+	Name                   string    `json:"name"`
+	Region                 string    `json:"region"` // two-letter country/region code
+	PublicHost             string    `json:"public_host"`
+	PublicHostIPv6         string    `json:"public_host_ipv6,omitempty"`
+	Tags                   []string  `json:"tags"`
+	Notes                  string    `json:"notes"`
+	QuotaBytes             int64     `json:"quota_bytes"`     // 0 = unlimited
+	QuotaResetDay          int       `json:"quota_reset_day"` // 1..28, or 31 = last day (29/30/31 normalize to 31)
+	TrafficUnit            string    `json:"traffic_unit"`    // GiB (default) or GB. All API counters remain bytes.
+	TxCompensation         bool      `json:"tx_compensation"`
+	TxCompensationRevision int64     `json:"tx_compensation_revision"`
+	QuotaBilling           string    `json:"quota_billing"` // dual, up (inbound), down (outbound), or max
+	CoreMode               CoreMode  `json:"core_mode"`
+	IPv4Only               bool      `json:"ipv4_only"`
+	ResolveStrategy        string    `json:"resolve_strategy"` // prefer_ipv4 (default), prefer_ipv6, ipv4_only or ipv6_only; ipv4_only mirrors IPv4Only
+	CertMode               string    `json:"cert_mode"`        // self_signed|acme|external
+	Enabled                bool      `json:"enabled"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 // AgentStatus is derived from the last heartbeat.
@@ -162,6 +166,7 @@ const (
 // subscriptions.
 type Node struct {
 	ExitRegion       string              `json:"exit_region,omitempty"`
+	ResolveStrategy  string              `json:"resolve_strategy,omitempty"` // deployed nodes: override of the server strategy, empty inherits
 	Network          *networkconfig.Node `json:"network,omitempty"`
 	NetworkRevision  int64               `json:"network_revision,omitempty"`
 	ID               int64               `json:"id"`

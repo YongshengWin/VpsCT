@@ -38,6 +38,7 @@ type State struct {
 	ForwardAckRevision      int64                            `json:"forward_ack_revision,omitempty"`
 	NetworkBindingVersion   int                              `json:"network_binding_version,omitempty"`
 	IPv6IngressVersion      int                              `json:"ipv6_ingress_version,omitempty"`
+	ResolveStrategyVersion  int                              `json:"resolve_strategy_version,omitempty"`
 	NetworkIngressVersion   int                              `json:"network_ingress_version,omitempty"`
 	NetworkSSHVersion       int                              `json:"network_ssh_version,omitempty"`
 	NetworkWireGuardVersion int                              `json:"network_wireguard_version,omitempty"`
@@ -118,6 +119,9 @@ func LoadState(dir string) (*State, error) {
 	}
 	if s.IPv6IngressVersion != 0 && (s.IPv6IngressVersion != networkconfig.IPv6IngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("本机仅 IPv6 接入协议版本不兼容")
+	}
+	if s.ResolveStrategyVersion < 0 || s.ResolveStrategyVersion > networkconfig.ResolveStrategyVersion {
+		return nil, errors.New("unsupported persisted resolve preference version")
 	}
 	if s.NetworkIngressVersion != 0 && (s.NetworkIngressVersion != agentproto.NetworkIngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("unsupported persisted network ingress version")

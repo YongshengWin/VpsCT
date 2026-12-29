@@ -30,7 +30,7 @@ func TestNetworkContractContainer(t *testing.T) {
 		if r.Header.Get("X-Unrelated-Header") != "" {
 			t.Error("arbitrary header escaped the isolated transport allowlist")
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"xray": r.Header.Get(nodecombo.XrayHeader), "tls": r.Header.Get(nodecombo.TLSTransportHeader), "version": r.Header.Get(networkconfig.BindingHeader), "egress": r.Header.Get(networkconfig.EgressHeader), "ssh": r.Header.Get(networkconfig.SSHHeader), "forward": r.Header.Get(networkconfig.ForwardHeader), "udp": r.Header.Get(networkconfig.ForwardUDPHeader), "ipv6": r.Header.Get(networkconfig.IPv6IngressHeader)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"xray": r.Header.Get(nodecombo.XrayHeader), "tls": r.Header.Get(nodecombo.TLSTransportHeader), "version": r.Header.Get(networkconfig.BindingHeader), "egress": r.Header.Get(networkconfig.EgressHeader), "ssh": r.Header.Get(networkconfig.SSHHeader), "forward": r.Header.Get(networkconfig.ForwardHeader), "udp": r.Header.Get(networkconfig.ForwardUDPHeader), "ipv6": r.Header.Get(networkconfig.IPv6IngressHeader), "prefer": r.Header.Get(networkconfig.ResolveStrategyHeader)})
 	}))
 	srv.Listener.Close()
 	listener, err := net.Listen("tcp6", "[::1]:0")
@@ -65,6 +65,7 @@ func TestNetworkContractContainer(t *testing.T) {
 		req.Header.Set(networkconfig.EgressHeader, tc.egress)
 		req.Header.Set(networkconfig.IngressHeader, tc.version)
 		req.Header.Set(networkconfig.IPv6IngressHeader, tc.ipv6)
+		req.Header.Set(networkconfig.ResolveStrategyHeader, tc.version)
 		req.Header.Set(networkconfig.SSHHeader, tc.egress)
 		req.Header.Set(networkconfig.ForwardHeader, tc.version)
 		if tc.version == "1" {
@@ -82,7 +83,7 @@ func TestNetworkContractContainer(t *testing.T) {
 		if tc.path == "/api/agent/v1/desired" || tc.path == "/api/agent/v1/apply-report" {
 			wantTLS = tc.version
 		}
-		if err != nil || got["xray"] != tc.want || got["tls"] != wantTLS || got["version"] != tc.want || got["egress"] != tc.wantEgress || got["ssh"] != tc.wantEgress || got["forward"] != tc.want || got["udp"] != strings.ReplaceAll(tc.want, "1", "2") || got["ipv6"] != tc.wantIPv6 {
+		if err != nil || got["xray"] != tc.want || got["tls"] != wantTLS || got["version"] != tc.want || got["egress"] != tc.wantEgress || got["ssh"] != tc.wantEgress || got["forward"] != tc.want || got["udp"] != strings.ReplaceAll(tc.want, "1", "2") || got["ipv6"] != tc.wantIPv6 || got["prefer"] != tc.want {
 			t.Fatal("isolated worker lost or invented parent capability", got, tc, err)
 		}
 	}

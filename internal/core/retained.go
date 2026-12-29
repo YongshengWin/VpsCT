@@ -25,6 +25,12 @@ func coreRetainedFingerprint(ds *agentproto.DesiredState, nodes []agentproto.Nod
 	sort.Slice(ns, func(i, j int) bool { return ns[i].NodeID < ns[j].NodeID })
 	sort.Slice(fs, func(i, j int) bool { return fs[i].ForwardID < fs[j].ForwardID })
 	state := []any{ds.PublicHost, ds.IPv4Only, corePolicyFingerprint(ns, fs)}
+	if ds.ResolveStrategy != "" {
+		// Appended only when set: fingerprints of default configurations
+		// recorded by earlier agents must stay comparable. Node overrides
+		// are part of each node spec below.
+		state = append(state, []any{"resolve_strategy", ds.ResolveStrategy})
+	}
 	for _, n := range ns {
 		n.Name = ""
 		state = append(state, []any{n, retainedRuntime(n.RuntimeNetwork)})

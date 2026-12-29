@@ -54,7 +54,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       }
     ],
     "source": "internal/api/misc.go:351"
@@ -80,19 +80,19 @@
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:334"
+          "x-source": "internal/agentproto/proto.go:342"
         },
         "error": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:333"
+          "x-source": "internal/agentproto/proto.go:341"
         },
         "hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:331"
+          "x-source": "internal/agentproto/proto.go:339"
         },
         "node_application_sequence": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:328"
+          "x-source": "internal/agentproto/proto.go:336"
         },
         "node_applications": {
           "items": {
@@ -127,7 +127,7 @@
             "x-source": "internal/agentproto/node_application.go:11"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:327"
+          "x-source": "internal/agentproto/proto.go:335"
         },
         "port_conflicts": {
           "items": {
@@ -135,34 +135,34 @@
             "properties": {
               "port": {
                 "type": "integer",
-                "x-source": "internal/agentproto/proto.go:321"
+                "x-source": "internal/agentproto/proto.go:329"
               },
               "transport": {
                 "type": "string",
-                "x-source": "internal/agentproto/proto.go:322"
+                "x-source": "internal/agentproto/proto.go:330"
               }
             },
             "type": "object",
-            "x-source": "internal/agentproto/proto.go:320"
+            "x-source": "internal/agentproto/proto.go:328"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:329"
+          "x-source": "internal/agentproto/proto.go:337"
         },
         "revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:330"
+          "x-source": "internal/agentproto/proto.go:338"
         },
         "status": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:332"
+          "x-source": "internal/agentproto/proto.go:340"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/agent.go:554",
-      "x-source": "internal/agentproto/proto.go:326"
+      "x-decode-source": "internal/api/agent.go:566",
+      "x-source": "internal/agentproto/proto.go:334"
     },
     "query_parameters": [],
-    "source": "internal/api/agent.go:551"
+    "source": "internal/api/agent.go:563"
   },
   "agentBinaryCandidates": {
     "query_parameters": [],
@@ -182,11 +182,11 @@
   },
   "agentConnlog": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:606"
+    "source": "internal/api/agent.go:618"
   },
   "agentDescribeRequestBody": {
     "query_parameters": [],
-    "source": "internal/api/agent_egress_schema.go:44"
+    "source": "internal/api/agent_egress_schema.go:45"
   },
   "agentDesired": {
     "query_parameters": [
@@ -197,14 +197,14 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/agent.go:541"
+        "x-source": "internal/api/agent.go:553"
       }
     ],
-    "source": "internal/api/agent.go:430"
+    "source": "internal/api/agent.go:439"
   },
   "agentEgressConfigSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_egress_schema.go:26"
+    "source": "internal/api/agent_egress_schema.go:27"
   },
   "agentEnroll": {
     "request_body": {
@@ -260,34 +260,34 @@
       "properties": {
         "applied_hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:185"
+          "x-source": "internal/agentproto/proto.go:187"
         },
         "applied_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:184"
+          "x-source": "internal/agentproto/proto.go:186"
         },
         "apply_error": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:187"
+          "x-source": "internal/agentproto/proto.go:189"
         },
         "apply_status": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:186"
+          "x-source": "internal/agentproto/proto.go:188"
         },
         "binary_sha256": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:175"
+          "x-source": "internal/agentproto/proto.go:177"
         },
         "diagnostics": {
           "additionalProperties": true,
           "properties": {
             "bbr": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:153"
+              "x-source": "internal/agentproto/proto.go:154"
             },
             "binary_sha256": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:164"
+              "x-source": "internal/agentproto/proto.go:165"
             },
             "certs": {
               "items": {
@@ -315,19 +315,19 @@
                 "x-source": "internal/agentproto/proto.go:98"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:151"
+              "x-source": "internal/agentproto/proto.go:152"
             },
             "clock_skew_ms": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:152"
+              "x-source": "internal/agentproto/proto.go:153"
             },
             "congestion_ctl": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:154"
+              "x-source": "internal/agentproto/proto.go:155"
             },
             "connlog_lag": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:163"
+              "x-source": "internal/agentproto/proto.go:164"
             },
             "cores": {
               "items": {
@@ -383,11 +383,11 @@
                 "x-source": "internal/agentproto/proto.go:83"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:150"
+              "x-source": "internal/agentproto/proto.go:151"
             },
             "forward_dns_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:137"
+              "x-source": "internal/agentproto/proto.go:138"
             },
             "forward_grants": {
               "items": {
@@ -414,15 +414,15 @@
                 "x-source": "internal/networkconfig/forward_grant.go:11"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:140"
+              "x-source": "internal/agentproto/proto.go:141"
             },
             "forward_private_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:138"
+              "x-source": "internal/agentproto/proto.go:139"
             },
             "forward_transport_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:139"
+              "x-source": "internal/agentproto/proto.go:140"
             },
             "forward_udp": {
               "anyOf": [
@@ -478,7 +478,7 @@
             },
             "ipv4_reachable": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:156"
+              "x-source": "internal/agentproto/proto.go:157"
             },
             "ipv6_ingress_version": {
               "type": "integer",
@@ -486,15 +486,15 @@
             },
             "ipv6_reachable": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:155"
+              "x-source": "internal/agentproto/proto.go:156"
             },
             "listen_binding_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:141"
+              "x-source": "internal/agentproto/proto.go:142"
             },
             "maintenance": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:149"
+              "x-source": "internal/agentproto/proto.go:150"
             },
             "meter_inventory_version": {
               "type": "integer",
@@ -502,7 +502,7 @@
             },
             "metering_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:148"
+              "x-source": "internal/agentproto/proto.go:149"
             },
             "mita_version": {
               "type": "integer",
@@ -599,26 +599,26 @@
             },
             "network_billing_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:144"
+              "x-source": "internal/agentproto/proto.go:145"
             },
             "network_billing_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:143"
+              "x-source": "internal/agentproto/proto.go:144"
             },
             "network_binding_errors": {
               "additionalProperties": {
                 "type": "string"
               },
               "type": "object",
-              "x-source": "internal/agentproto/proto.go:135"
+              "x-source": "internal/agentproto/proto.go:136"
             },
             "network_binding_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:133"
+              "x-source": "internal/agentproto/proto.go:134"
             },
             "network_configure_allowed": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:134"
+              "x-source": "internal/agentproto/proto.go:135"
             },
             "network_egress_version": {
               "type": "integer",
@@ -629,7 +629,7 @@
                 "type": "string"
               },
               "type": "object",
-              "x-source": "internal/agentproto/proto.go:136"
+              "x-source": "internal/agentproto/proto.go:137"
             },
             "network_forward_version": {
               "type": "integer",
@@ -637,7 +637,7 @@
             },
             "network_guard_error": {
               "type": "string",
-              "x-source": "internal/agentproto/proto.go:142"
+              "x-source": "internal/agentproto/proto.go:143"
             },
             "network_proxy_inbound_version": {
               "type": "integer",
@@ -657,18 +657,22 @@
             },
             "nftables": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:158"
+              "x-source": "internal/agentproto/proto.go:159"
             },
             "oom_events": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:157"
+              "x-source": "internal/agentproto/proto.go:158"
             },
             "recent_errors": {
               "items": {
                 "type": "string"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:162"
+              "x-source": "internal/agentproto/proto.go:163"
+            },
+            "resolve_strategy_version": {
+              "type": "integer",
+              "x-source": "internal/agentproto/proto.go:133"
             },
             "retained_node_meters": {
               "items": {
@@ -679,23 +683,23 @@
             },
             "security_paused": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:147"
+              "x-source": "internal/agentproto/proto.go:148"
             },
             "security_policy": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:146"
+              "x-source": "internal/agentproto/proto.go:147"
             },
             "security_version": {
               "type": "integer",
-              "x-source": "internal/agentproto/proto.go:145"
+              "x-source": "internal/agentproto/proto.go:146"
             },
             "systemd": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:159"
+              "x-source": "internal/agentproto/proto.go:160"
             },
             "time_sync": {
               "type": "boolean",
-              "x-source": "internal/agentproto/proto.go:160"
+              "x-source": "internal/agentproto/proto.go:161"
             },
             "tls_transport_version": {
               "type": "integer",
@@ -745,7 +749,7 @@
                 "type": "string"
               },
               "type": "array",
-              "x-source": "internal/agentproto/proto.go:161"
+              "x-source": "internal/agentproto/proto.go:162"
             },
             "xray_version": {
               "type": "integer",
@@ -753,11 +757,11 @@
             }
           },
           "type": "object",
-          "x-source": "internal/agentproto/proto.go:193"
+          "x-source": "internal/agentproto/proto.go:195"
         },
         "epoch": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:176"
+          "x-source": "internal/agentproto/proto.go:178"
         },
         "final_meters": {
           "anyOf": [
@@ -828,7 +832,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:173"
+          "x-source": "internal/agentproto/proto.go:175"
         },
         "forward_counters": {
           "items": {
@@ -863,7 +867,7 @@
             "x-source": "internal/agentproto/forward_meter.go:13"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:182"
+          "x-source": "internal/agentproto/proto.go:184"
         },
         "forward_receipt": {
           "anyOf": [
@@ -930,7 +934,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:183"
+          "x-source": "internal/agentproto/proto.go:185"
         },
         "metrics": {
           "additionalProperties": true,
@@ -1173,11 +1177,11 @@
             }
           },
           "type": "object",
-          "x-source": "internal/agentproto/proto.go:180"
+          "x-source": "internal/agentproto/proto.go:182"
         },
         "network_billing_held": {
           "type": "boolean",
-          "x-source": "internal/agentproto/proto.go:169"
+          "x-source": "internal/agentproto/proto.go:171"
         },
         "network_billing_legacy": {
           "anyOf": [
@@ -1186,29 +1190,29 @@
               "properties": {
                 "epoch": {
                   "type": "string",
-                  "x-source": "internal/agentproto/network_billing.go:45"
+                  "x-source": "internal/agentproto/network_billing.go:53"
                 },
                 "rx": {
                   "type": "integer",
-                  "x-source": "internal/agentproto/network_billing.go:46"
+                  "x-source": "internal/agentproto/network_billing.go:54"
                 },
                 "tx": {
                   "type": "integer",
-                  "x-source": "internal/agentproto/network_billing.go:47"
+                  "x-source": "internal/agentproto/network_billing.go:55"
                 }
               },
               "type": "object",
-              "x-source": "internal/agentproto/network_billing.go:44"
+              "x-source": "internal/agentproto/network_billing.go:52"
             },
             {
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:171"
+          "x-source": "internal/agentproto/proto.go:173"
         },
         "network_billing_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:170"
+          "x-source": "internal/agentproto/proto.go:172"
         },
         "network_billing_switch": {
           "anyOf": [
@@ -1217,26 +1221,26 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "x-source": "internal/agentproto/network_billing.go:60"
+                  "x-source": "internal/agentproto/network_billing.go:68"
                 },
                 "legacy": {
                   "additionalProperties": true,
                   "properties": {
                     "epoch": {
                       "type": "string",
-                      "x-source": "internal/agentproto/network_billing.go:45"
+                      "x-source": "internal/agentproto/network_billing.go:53"
                     },
                     "rx": {
                       "type": "integer",
-                      "x-source": "internal/agentproto/network_billing.go:46"
+                      "x-source": "internal/agentproto/network_billing.go:54"
                     },
                     "tx": {
                       "type": "integer",
-                      "x-source": "internal/agentproto/network_billing.go:47"
+                      "x-source": "internal/agentproto/network_billing.go:55"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/agentproto/network_billing.go:64"
+                  "x-source": "internal/agentproto/network_billing.go:72"
                 },
                 "next": {
                   "additionalProperties": true,
@@ -1246,23 +1250,23 @@
                         "type": "string"
                       },
                       "type": "array",
-                      "x-source": "internal/agentproto/network_billing.go:16"
+                      "x-source": "internal/agentproto/network_billing.go:18"
                     },
                     "mode": {
                       "type": "string",
-                      "x-source": "internal/agentproto/network_billing.go:15"
+                      "x-source": "internal/agentproto/network_billing.go:17"
                     },
                     "revision": {
                       "type": "integer",
-                      "x-source": "internal/agentproto/network_billing.go:14"
+                      "x-source": "internal/agentproto/network_billing.go:16"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/agentproto/network_billing.go:62"
+                  "x-source": "internal/agentproto/network_billing.go:70"
                 },
                 "previous_revision": {
                   "type": "integer",
-                  "x-source": "internal/agentproto/network_billing.go:61"
+                  "x-source": "internal/agentproto/network_billing.go:69"
                 },
                 "snapshot": {
                   "anyOf": [
@@ -1414,34 +1418,34 @@
                       "type": "null"
                     }
                   ],
-                  "x-source": "internal/agentproto/network_billing.go:65"
+                  "x-source": "internal/agentproto/network_billing.go:73"
                 },
                 "ts": {
                   "format": "date-time",
                   "type": "string",
-                  "x-source": "internal/agentproto/network_billing.go:63"
+                  "x-source": "internal/agentproto/network_billing.go:71"
                 }
               },
               "type": "object",
-              "x-source": "internal/agentproto/network_billing.go:59"
+              "x-source": "internal/agentproto/network_billing.go:67"
             },
             {
               "type": "null"
             }
           ],
-          "x-source": "internal/agentproto/proto.go:172"
+          "x-source": "internal/agentproto/proto.go:174"
         },
         "node_application_hash": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:190"
+          "x-source": "internal/agentproto/proto.go:192"
         },
         "node_application_revision": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:189"
+          "x-source": "internal/agentproto/proto.go:191"
         },
         "node_application_sequence": {
           "type": "integer",
-          "x-source": "internal/agentproto/proto.go:191"
+          "x-source": "internal/agentproto/proto.go:193"
         },
         "node_applications": {
           "items": {
@@ -1476,7 +1480,7 @@
             "x-source": "internal/agentproto/node_application.go:11"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:192"
+          "x-source": "internal/agentproto/proto.go:194"
         },
         "port_conflicts": {
           "items": {
@@ -1484,18 +1488,18 @@
             "properties": {
               "port": {
                 "type": "integer",
-                "x-source": "internal/agentproto/proto.go:321"
+                "x-source": "internal/agentproto/proto.go:329"
               },
               "transport": {
                 "type": "string",
-                "x-source": "internal/agentproto/proto.go:322"
+                "x-source": "internal/agentproto/proto.go:330"
               }
             },
             "type": "object",
-            "x-source": "internal/agentproto/proto.go:320"
+            "x-source": "internal/agentproto/proto.go:328"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:188"
+          "x-source": "internal/agentproto/proto.go:190"
         },
         "ports": {
           "items": {
@@ -1542,29 +1546,87 @@
             "x-source": "internal/agentproto/proto.go:70"
           },
           "type": "array",
-          "x-source": "internal/agentproto/proto.go:181"
+          "x-source": "internal/agentproto/proto.go:183"
         },
         "public_ipv4": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:178"
+          "x-source": "internal/agentproto/proto.go:180"
         },
         "public_ipv6": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:179"
+          "x-source": "internal/agentproto/proto.go:181"
         },
         "ts": {
           "format": "date-time",
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:177"
+          "x-source": "internal/agentproto/proto.go:179"
+        },
+        "tx_compensation": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "queues": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "bytes": {
+                        "type": "integer",
+                        "x-source": "internal/agentproto/tx_queue.go:20"
+                      },
+                      "handle": {
+                        "type": "integer",
+                        "x-source": "internal/agentproto/tx_queue.go:19"
+                      },
+                      "interface_id": {
+                        "type": "string",
+                        "x-source": "internal/agentproto/tx_queue.go:17"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "x-source": "internal/agentproto/tx_queue.go:18"
+                      },
+                      "nic_bytes": {
+                        "type": "integer",
+                        "x-source": "internal/agentproto/tx_queue.go:22"
+                      },
+                      "nic_packets": {
+                        "type": "integer",
+                        "x-source": "internal/agentproto/tx_queue.go:23"
+                      },
+                      "packets": {
+                        "type": "integer",
+                        "x-source": "internal/agentproto/tx_queue.go:21"
+                      }
+                    },
+                    "type": "object",
+                    "x-source": "internal/agentproto/tx_queue.go:16"
+                  },
+                  "type": "array",
+                  "x-source": "internal/agentproto/tx_queue.go:13"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-source": "internal/agentproto/tx_queue.go:12"
+                }
+              },
+              "type": "object",
+              "x-source": "internal/agentproto/tx_queue.go:11"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/agentproto/proto.go:170"
         },
         "version": {
           "type": "string",
-          "x-source": "internal/agentproto/proto.go:174"
+          "x-source": "internal/agentproto/proto.go:176"
         }
       },
       "type": "object",
       "x-decode-source": "internal/api/agent.go:108",
-      "x-source": "internal/agentproto/proto.go:168"
+      "x-source": "internal/agentproto/proto.go:169"
     },
     "query_parameters": [],
     "source": "internal/api/agent.go:105"
@@ -1575,7 +1637,7 @@
   },
   "agentJSONTypeSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_egress_schema.go:173"
+    "source": "internal/api/agent_egress_schema.go:193"
   },
   "agentMaintenanceNeedsRetry": {
     "query_parameters": [],
@@ -1611,7 +1673,7 @@
   },
   "agentSchemaProperties": {
     "query_parameters": [],
-    "source": "internal/api/agent_egress_schema.go:269"
+    "source": "internal/api/agent_egress_schema.go:289"
   },
   "agentSettingsContract": {
     "query_parameters": [],
@@ -1639,11 +1701,11 @@
   },
   "agentStatus": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:59"
+    "source": "internal/api/servers.go:60"
   },
   "agentStatusMustHave": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:632"
+    "source": "internal/api/servers.go:679"
   },
   "agentTLSChoices": {
     "query_parameters": [],
@@ -1655,11 +1717,11 @@
   },
   "agentUnresolvedJSONSchema": {
     "query_parameters": [],
-    "source": "internal/api/agent_egress_schema.go:169"
+    "source": "internal/api/agent_egress_schema.go:189"
   },
   "agentUpdateInfo": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:120"
+    "source": "internal/api/servers.go:121"
   },
   "agentUpdateSpec": {
     "query_parameters": [],
@@ -1745,15 +1807,15 @@
             "type": "integer"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:324"
+          "x-source": "internal/api/nodes.go:332"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:326",
-      "x-source": "internal/api/nodes.go:323"
+      "x-decode-source": "internal/api/nodes.go:334",
+      "x-source": "internal/api/nodes.go:331"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:322"
+    "source": "internal/api/nodes.go:330"
   },
   "bulkRegenerateNodes": {
     "request_body": {
@@ -1859,7 +1921,7 @@
   },
   "checkDiagnostics": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:392"
+    "source": "internal/api/agent.go:398"
   },
   "checkIPv6Deployment": {
     "query_parameters": [],
@@ -1887,7 +1949,7 @@
   },
   "checkServerQuota": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:305"
+    "source": "internal/api/agent.go:311"
   },
   "claimMaintenance": {
     "query_parameters": [],
@@ -1938,7 +2000,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "offset",
@@ -1957,7 +2019,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -2030,7 +2092,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "offset",
@@ -2049,7 +2111,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -2451,15 +2513,15 @@
           "properties": {
             "address": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:67"
+              "x-source": "internal/networkconfig/config.go:126"
             },
             "port": {
               "type": "integer",
-              "x-source": "internal/networkconfig/config.go:68"
+              "x-source": "internal/networkconfig/config.go:127"
             },
             "transport": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:66"
+              "x-source": "internal/networkconfig/config.go:125"
             }
           },
           "type": "object",
@@ -2505,27 +2567,27 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:67"
+                  "x-source": "internal/networkconfig/config.go:126"
                 },
                 "port": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:68"
+                  "x-source": "internal/networkconfig/config.go:127"
                 },
                 "transport": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:66"
+                  "x-source": "internal/networkconfig/config.go:125"
                 }
               },
               "type": "object",
-              "x-source": "internal/networkconfig/config.go:76"
+              "x-source": "internal/networkconfig/config.go:135"
             },
             "family": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:75"
+              "x-source": "internal/networkconfig/config.go:134"
             },
             "interface_id": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:72"
+              "x-source": "internal/networkconfig/config.go:131"
             },
             "source_ipv4": {
               "anyOf": [
@@ -2534,21 +2596,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:73"
+              "x-source": "internal/networkconfig/config.go:132"
             },
             "source_ipv6": {
               "anyOf": [
@@ -2557,21 +2619,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:74"
+              "x-source": "internal/networkconfig/config.go:133"
             }
           },
           "type": "object",
@@ -2602,7 +2664,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:177"
+          "x-source": "internal/api/nodes.go:185"
         },
         "enabled": {
           "anyOf": [
@@ -2613,47 +2675,47 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:175"
+          "x-source": "internal/api/nodes.go:183"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:169"
+          "x-source": "internal/api/nodes.go:177"
         },
         "params": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/nodes.go:173"
+          "x-source": "internal/api/nodes.go:181"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:172"
+          "x-source": "internal/api/nodes.go:180"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:170"
+          "x-source": "internal/api/nodes.go:178"
         },
         "server": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:171"
+          "x-source": "internal/api/nodes.go:179"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:174"
+          "x-source": "internal/api/nodes.go:182"
         },
         "uri": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:176"
+          "x-source": "internal/api/nodes.go:184"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:249",
-      "x-source": "internal/api/nodes.go:168"
+      "x-decode-source": "internal/api/nodes.go:257",
+      "x-source": "internal/api/nodes.go:176"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:247"
+    "source": "internal/api/nodes.go:255"
   },
   "createPersonalTemplate": {
     "request_body": {
@@ -2698,89 +2760,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:601"
@@ -2810,11 +2872,11 @@
       "properties": {
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:179"
+          "x-source": "internal/api/servers.go:183"
         },
         "core_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:177"
+          "x-source": "internal/api/servers.go:180"
         },
         "enabled": {
           "anyOf": [
@@ -2825,11 +2887,11 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:180"
+          "x-source": "internal/api/servers.go:184"
         },
         "ipv4_only": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:178"
+          "x-source": "internal/api/servers.go:181"
         },
         "is_nat": {
           "anyOf": [
@@ -2840,24 +2902,24 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:164"
+          "x-source": "internal/api/servers.go:165"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:165"
+          "x-source": "internal/api/servers.go:166"
         },
         "nat_config": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/servers.go:163"
+          "x-source": "internal/api/servers.go:164"
         },
         "notes": {
           "type": "string",
-          "x-source": "internal/api/servers.go:170"
+          "x-source": "internal/api/servers.go:171"
         },
         "public_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:167"
+          "x-source": "internal/api/servers.go:168"
         },
         "public_host_ipv6": {
           "anyOf": [
@@ -2868,15 +2930,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:168"
+          "x-source": "internal/api/servers.go:169"
         },
         "quota_billing": {
           "type": "string",
-          "x-source": "internal/api/servers.go:173"
+          "x-source": "internal/api/servers.go:176"
         },
         "quota_bytes": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:171"
+          "x-source": "internal/api/servers.go:172"
         },
         "quota_calibrated_inbound_bytes": {
           "anyOf": [
@@ -2887,7 +2949,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:175"
+          "x-source": "internal/api/servers.go:178"
         },
         "quota_calibrated_outbound_bytes": {
           "anyOf": [
@@ -2898,7 +2960,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:176"
+          "x-source": "internal/api/servers.go:179"
         },
         "quota_calibrated_usage_bytes": {
           "anyOf": [
@@ -2909,30 +2971,63 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:174"
+          "x-source": "internal/api/servers.go:177"
         },
         "quota_reset_day": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:172"
+          "x-source": "internal/api/servers.go:173"
         },
         "region": {
           "type": "string",
-          "x-source": "internal/api/servers.go:166"
+          "x-source": "internal/api/servers.go:167"
+        },
+        "resolve_strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:182"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:169"
+          "x-source": "internal/api/servers.go:170"
+        },
+        "traffic_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:174"
+        },
+        "tx_compensation": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:175"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/servers.go:280",
-      "x-source": "internal/api/servers.go:162"
+      "x-decode-source": "internal/api/servers.go:306",
+      "x-source": "internal/api/servers.go:163"
     },
     "query_parameters": [],
-    "source": "internal/api/servers.go:278"
+    "source": "internal/api/servers.go:304"
   },
   "createShare": {
     "request_body": {
@@ -3214,7 +3309,7 @@
                   "x-source": "internal/domain/share_entry.go:14"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:350"
+                "x-source": "internal/domain/models.go:355"
               },
               "network": {
                 "anyOf": [
@@ -3223,15 +3318,15 @@
                     "properties": {
                       "advertise_mode": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:35"
+                        "x-source": "internal/networkconfig/config.go:94"
                       },
                       "egress_profile_id": {
                         "type": "integer",
-                        "x-source": "internal/networkconfig/config.go:36"
+                        "x-source": "internal/networkconfig/config.go:95"
                       },
                       "egress_revision": {
                         "type": "integer",
-                        "x-source": "internal/networkconfig/config.go:37"
+                        "x-source": "internal/networkconfig/config.go:96"
                       },
                       "ingress": {
                         "anyOf": [
@@ -3243,102 +3338,102 @@
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:49"
+                                "x-source": "internal/networkconfig/config.go:108"
                               },
                               "geo_ipv4_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:50"
+                                "x-source": "internal/networkconfig/config.go:109"
                               },
                               "geo_ipv6_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:51"
+                                "x-source": "internal/networkconfig/config.go:110"
                               },
                               "geo_provider": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:52"
+                                "x-source": "internal/networkconfig/config.go:111"
                               },
                               "geo_version": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:53"
+                                "x-source": "internal/networkconfig/config.go:112"
                               },
                               "mode": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:47"
+                                "x-source": "internal/networkconfig/config.go:106"
                               },
                               "source_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:48"
+                                "x-source": "internal/networkconfig/config.go:107"
                               }
                             },
                             "type": "object",
-                            "x-source": "internal/networkconfig/config.go:46"
+                            "x-source": "internal/networkconfig/config.go:105"
                           },
                           {
                             "type": "null"
                           }
                         ],
-                        "x-source": "internal/networkconfig/config.go:39"
+                        "x-source": "internal/networkconfig/config.go:98"
                       },
                       "ingress_family": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:31"
+                        "x-source": "internal/networkconfig/config.go:90"
                       },
                       "listen_address": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:33"
+                        "x-source": "internal/networkconfig/config.go:92"
                       },
                       "listen_interface_id": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:34"
+                        "x-source": "internal/networkconfig/config.go:93"
                       },
                       "listen_mode": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:32"
+                        "x-source": "internal/networkconfig/config.go:91"
                       },
                       "on_unavailable": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:38"
+                        "x-source": "internal/networkconfig/config.go:97"
                       }
                     },
                     "type": "object",
-                    "x-source": "internal/networkconfig/config.go:30"
+                    "x-source": "internal/networkconfig/config.go:89"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "x-source": "internal/domain/models.go:347"
+                "x-source": "internal/domain/models.go:352"
               },
               "protocols": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:349"
+                "x-source": "internal/domain/models.go:354"
               },
               "quota_bytes": {
                 "additionalProperties": {
                   "type": "integer"
                 },
                 "type": "object",
-                "x-source": "internal/domain/models.go:351"
+                "x-source": "internal/domain/models.go:356"
               },
               "server_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:348"
+                "x-source": "internal/domain/models.go:353"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:346"
+            "x-source": "internal/domain/models.go:351"
           },
           "type": "array",
           "x-source": "internal/api/shares.go:106"
@@ -3390,19 +3485,19 @@
             "properties": {
               "front_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:263"
+                "x-source": "internal/domain/models.go:268"
               },
               "landing_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:264"
+                "x-source": "internal/domain/models.go:269"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:262"
+                "x-source": "internal/domain/models.go:267"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:261"
+            "x-source": "internal/domain/models.go:266"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:125"
@@ -3449,47 +3544,47 @@
               "properties": {
                 "exclude_filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:275"
+                  "x-source": "internal/domain/models.go:280"
                 },
                 "external_sub_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:272"
+                  "x-source": "internal/domain/models.go:277"
                 },
                 "filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:274"
+                  "x-source": "internal/domain/models.go:279"
                 },
                 "include_all": {
                   "type": "boolean",
-                  "x-source": "internal/domain/models.go:270"
+                  "x-source": "internal/domain/models.go:275"
                 },
                 "node_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:271"
+                  "x-source": "internal/domain/models.go:276"
                 },
                 "route_ids": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:269"
+                  "x-source": "internal/domain/models.go:274"
                 },
                 "tags": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:273"
+                  "x-source": "internal/domain/models.go:278"
                 }
               },
               "type": "object",
-              "x-source": "internal/domain/models.go:268"
+              "x-source": "internal/domain/models.go:273"
             },
             {
               "type": "null"
@@ -3503,89 +3598,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:124"
@@ -3881,7 +3976,7 @@
   },
   "deleteNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:553"
+    "source": "internal/api/nodes.go:620"
   },
   "deletePersonalTemplate": {
     "query_parameters": [],
@@ -3893,7 +3988,7 @@
   },
   "deleteServer": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:405"
+    "source": "internal/api/servers.go:452"
   },
   "deleteShare": {
     "query_parameters": [],
@@ -3929,35 +4024,35 @@
       "properties": {
         "advertise_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:664"
+          "x-source": "internal/api/servers.go:711"
         },
         "cert_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:677"
+          "x-source": "internal/api/servers.go:724"
         },
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:678"
+          "x-source": "internal/api/servers.go:725"
         },
         "domain": {
           "type": "string",
-          "x-source": "internal/api/servers.go:671"
+          "x-source": "internal/api/servers.go:718"
         },
         "expected_ipv6": {
           "type": "string",
-          "x-source": "internal/api/servers.go:666"
+          "x-source": "internal/api/servers.go:713"
         },
         "ingress_family": {
           "type": "string",
-          "x-source": "internal/api/servers.go:662"
+          "x-source": "internal/api/servers.go:709"
         },
         "mieru_transport": {
           "type": "string",
-          "x-source": "internal/api/servers.go:676"
+          "x-source": "internal/api/servers.go:723"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:668"
+          "x-source": "internal/api/servers.go:715"
         },
         "network": {
           "anyOf": [
@@ -3966,15 +4061,15 @@
               "properties": {
                 "advertise_mode": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:35"
+                  "x-source": "internal/networkconfig/config.go:94"
                 },
                 "egress_profile_id": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:36"
+                  "x-source": "internal/networkconfig/config.go:95"
                 },
                 "egress_revision": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:37"
+                  "x-source": "internal/networkconfig/config.go:96"
                 },
                 "ingress": {
                   "anyOf": [
@@ -3986,119 +4081,119 @@
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:49"
+                          "x-source": "internal/networkconfig/config.go:108"
                         },
                         "geo_ipv4_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:50"
+                          "x-source": "internal/networkconfig/config.go:109"
                         },
                         "geo_ipv6_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:51"
+                          "x-source": "internal/networkconfig/config.go:110"
                         },
                         "geo_provider": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:52"
+                          "x-source": "internal/networkconfig/config.go:111"
                         },
                         "geo_version": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:53"
+                          "x-source": "internal/networkconfig/config.go:112"
                         },
                         "mode": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:47"
+                          "x-source": "internal/networkconfig/config.go:106"
                         },
                         "source_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:48"
+                          "x-source": "internal/networkconfig/config.go:107"
                         }
                       },
                       "type": "object",
-                      "x-source": "internal/networkconfig/config.go:46"
+                      "x-source": "internal/networkconfig/config.go:105"
                     },
                     {
                       "type": "null"
                     }
                   ],
-                  "x-source": "internal/networkconfig/config.go:39"
+                  "x-source": "internal/networkconfig/config.go:98"
                 },
                 "ingress_family": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:31"
+                  "x-source": "internal/networkconfig/config.go:90"
                 },
                 "listen_address": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:33"
+                  "x-source": "internal/networkconfig/config.go:92"
                 },
                 "listen_interface_id": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:34"
+                  "x-source": "internal/networkconfig/config.go:93"
                 },
                 "listen_mode": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:32"
+                  "x-source": "internal/networkconfig/config.go:91"
                 },
                 "on_unavailable": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:38"
+                  "x-source": "internal/networkconfig/config.go:97"
                 }
               },
               "type": "object",
-              "x-source": "internal/networkconfig/config.go:30"
+              "x-source": "internal/networkconfig/config.go:89"
             },
             {
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:663"
+          "x-source": "internal/api/servers.go:710"
         },
         "obfs": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:672"
+          "x-source": "internal/api/servers.go:719"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:665"
+          "x-source": "internal/api/servers.go:712"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:669"
+          "x-source": "internal/api/servers.go:716"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/servers.go:667"
+          "x-source": "internal/api/servers.go:714"
         },
         "snell_version": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:673"
+          "x-source": "internal/api/servers.go:720"
         },
         "sni": {
           "type": "string",
-          "x-source": "internal/api/servers.go:670"
+          "x-source": "internal/api/servers.go:717"
         },
         "ss_method": {
           "type": "string",
-          "x-source": "internal/api/servers.go:674"
+          "x-source": "internal/api/servers.go:721"
         },
         "ss_network": {
           "type": "string",
-          "x-source": "internal/api/servers.go:675"
+          "x-source": "internal/api/servers.go:722"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:679"
+          "x-source": "internal/api/servers.go:726"
         },
         "trojan": {
           "anyOf": [
@@ -4163,7 +4258,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:660"
+          "x-source": "internal/api/servers.go:707"
         },
         "vless": {
           "anyOf": [
@@ -4259,15 +4354,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:661"
+          "x-source": "internal/api/servers.go:708"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/servers.go:715",
-      "x-source": "internal/api/servers.go:659"
+      "x-decode-source": "internal/api/servers.go:762",
+      "x-source": "internal/api/servers.go:706"
     },
     "query_parameters": [],
-    "source": "internal/api/servers.go:705"
+    "source": "internal/api/servers.go:752"
   },
   "dirSize": {
     "query_parameters": [],
@@ -4287,13 +4382,17 @@
     ],
     "source": "internal/api/misc.go:509"
   },
+  "effectiveNodeStrategy": {
+    "query_parameters": [],
+    "source": "internal/api/nodes.go:567"
+  },
   "encodeFilename": {
     "query_parameters": [],
     "source": "internal/api/public.go:219"
   },
   "enrollToken": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:425"
+    "source": "internal/api/servers.go:472"
   },
   "ensureSingleUserShare": {
     "query_parameters": [],
@@ -4340,7 +4439,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "offset",
@@ -4359,7 +4458,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -4424,7 +4523,7 @@
   },
   "firstNonEmpty": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:140"
+    "source": "internal/api/servers.go:141"
   },
   "geoipCountries": {
     "query_parameters": [],
@@ -4469,7 +4568,7 @@
   },
   "getNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:464"
+    "source": "internal/api/nodes.go:472"
   },
   "getPersonalTemplate": {
     "query_parameters": [],
@@ -4481,7 +4580,7 @@
   },
   "getServer": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:326"
+    "source": "internal/api/servers.go:352"
   },
   "getServerIPv6Endpoint": {
     "query_parameters": [
@@ -4531,7 +4630,7 @@
   },
   "humanBytes": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:417"
+    "source": "internal/api/agent.go:423"
   },
   "hydrateNodeEgress": {
     "request_body": {
@@ -4546,15 +4645,15 @@
           "properties": {
             "address": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:67"
+              "x-source": "internal/networkconfig/config.go:126"
             },
             "port": {
               "type": "integer",
-              "x-source": "internal/networkconfig/config.go:68"
+              "x-source": "internal/networkconfig/config.go:127"
             },
             "transport": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:66"
+              "x-source": "internal/networkconfig/config.go:125"
             }
           },
           "type": "object",
@@ -4576,27 +4675,27 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:67"
+                  "x-source": "internal/networkconfig/config.go:126"
                 },
                 "port": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:68"
+                  "x-source": "internal/networkconfig/config.go:127"
                 },
                 "transport": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:66"
+                  "x-source": "internal/networkconfig/config.go:125"
                 }
               },
               "type": "object",
-              "x-source": "internal/networkconfig/config.go:76"
+              "x-source": "internal/networkconfig/config.go:135"
             },
             "family": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:75"
+              "x-source": "internal/networkconfig/config.go:134"
             },
             "interface_id": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:72"
+              "x-source": "internal/networkconfig/config.go:131"
             },
             "source_ipv4": {
               "anyOf": [
@@ -4605,21 +4704,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:73"
+              "x-source": "internal/networkconfig/config.go:132"
             },
             "source_ipv6": {
               "anyOf": [
@@ -4628,21 +4727,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:74"
+              "x-source": "internal/networkconfig/config.go:133"
             }
           },
           "type": "object",
@@ -4701,19 +4800,19 @@
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:283"
+          "x-source": "internal/api/nodes.go:291"
         },
         "text": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:282"
+          "x-source": "internal/api/nodes.go:290"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:285",
-      "x-source": "internal/api/nodes.go:281"
+      "x-decode-source": "internal/api/nodes.go:293",
+      "x-source": "internal/api/nodes.go:289"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:280"
+    "source": "internal/api/nodes.go:288"
   },
   "inspectServerIPv6Endpoint": {
     "query_parameters": [],
@@ -4869,7 +4968,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "include_revoked",
@@ -4878,7 +4977,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:149"
+        "x-source": "internal/api/nodes.go:157"
       },
       {
         "name": "q",
@@ -4887,7 +4986,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:155"
+        "x-source": "internal/api/nodes.go:163"
       },
       {
         "name": "server_id",
@@ -4896,7 +4995,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -4905,7 +5004,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "source",
@@ -4914,10 +5013,10 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:145"
+        "x-source": "internal/api/nodes.go:153"
       }
     ],
-    "source": "internal/api/nodes.go:143"
+    "source": "internal/api/nodes.go:151"
   },
   "listPersonalTemplateVersions": {
     "query_parameters": [],
@@ -4937,7 +5036,7 @@
   },
   "listServers": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:149"
+    "source": "internal/api/servers.go:150"
   },
   "listSharePersonalTemplates": {
     "query_parameters": [],
@@ -5151,18 +5250,18 @@
           "default": 30,
           "type": "integer"
         },
-        "x-source": "internal/api/nodes.go:642"
+        "x-source": "internal/api/nodes.go:709"
       }
     ],
-    "source": "internal/api/nodes.go:637"
+    "source": "internal/api/nodes.go:704"
   },
   "nodeURI": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:576"
+    "source": "internal/api/nodes.go:643"
   },
   "nodeViews": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:43"
+    "source": "internal/api/nodes.go:47"
   },
   "normalizeAgentArch": {
     "query_parameters": [],
@@ -5174,11 +5273,11 @@
   },
   "normalizeChainFront": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:240"
+    "source": "internal/api/nodes.go:248"
   },
   "officialAgentCommand": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:774"
+    "source": "internal/api/servers.go:821"
   },
   "operationScope": {
     "query_parameters": [],
@@ -5194,15 +5293,15 @@
       "properties": {
         "text": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:266"
+          "x-source": "internal/api/nodes.go:274"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:268",
-      "x-source": "internal/api/nodes.go:265"
+      "x-decode-source": "internal/api/nodes.go:276",
+      "x-source": "internal/api/nodes.go:273"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:264"
+    "source": "internal/api/nodes.go:272"
   },
   "parseTimeParam": {
     "query_parameters": [],
@@ -5627,35 +5726,35 @@
       "properties": {
         "advertise_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:664"
+          "x-source": "internal/api/servers.go:711"
         },
         "cert_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:677"
+          "x-source": "internal/api/servers.go:724"
         },
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:678"
+          "x-source": "internal/api/servers.go:725"
         },
         "domain": {
           "type": "string",
-          "x-source": "internal/api/servers.go:671"
+          "x-source": "internal/api/servers.go:718"
         },
         "expected_ipv6": {
           "type": "string",
-          "x-source": "internal/api/servers.go:666"
+          "x-source": "internal/api/servers.go:713"
         },
         "ingress_family": {
           "type": "string",
-          "x-source": "internal/api/servers.go:662"
+          "x-source": "internal/api/servers.go:709"
         },
         "mieru_transport": {
           "type": "string",
-          "x-source": "internal/api/servers.go:676"
+          "x-source": "internal/api/servers.go:723"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:668"
+          "x-source": "internal/api/servers.go:715"
         },
         "network": {
           "anyOf": [
@@ -5664,15 +5763,15 @@
               "properties": {
                 "advertise_mode": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:35"
+                  "x-source": "internal/networkconfig/config.go:94"
                 },
                 "egress_profile_id": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:36"
+                  "x-source": "internal/networkconfig/config.go:95"
                 },
                 "egress_revision": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:37"
+                  "x-source": "internal/networkconfig/config.go:96"
                 },
                 "ingress": {
                   "anyOf": [
@@ -5684,119 +5783,119 @@
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:49"
+                          "x-source": "internal/networkconfig/config.go:108"
                         },
                         "geo_ipv4_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:50"
+                          "x-source": "internal/networkconfig/config.go:109"
                         },
                         "geo_ipv6_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:51"
+                          "x-source": "internal/networkconfig/config.go:110"
                         },
                         "geo_provider": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:52"
+                          "x-source": "internal/networkconfig/config.go:111"
                         },
                         "geo_version": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:53"
+                          "x-source": "internal/networkconfig/config.go:112"
                         },
                         "mode": {
                           "type": "string",
-                          "x-source": "internal/networkconfig/config.go:47"
+                          "x-source": "internal/networkconfig/config.go:106"
                         },
                         "source_cidrs": {
                           "items": {
                             "type": "string"
                           },
                           "type": "array",
-                          "x-source": "internal/networkconfig/config.go:48"
+                          "x-source": "internal/networkconfig/config.go:107"
                         }
                       },
                       "type": "object",
-                      "x-source": "internal/networkconfig/config.go:46"
+                      "x-source": "internal/networkconfig/config.go:105"
                     },
                     {
                       "type": "null"
                     }
                   ],
-                  "x-source": "internal/networkconfig/config.go:39"
+                  "x-source": "internal/networkconfig/config.go:98"
                 },
                 "ingress_family": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:31"
+                  "x-source": "internal/networkconfig/config.go:90"
                 },
                 "listen_address": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:33"
+                  "x-source": "internal/networkconfig/config.go:92"
                 },
                 "listen_interface_id": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:34"
+                  "x-source": "internal/networkconfig/config.go:93"
                 },
                 "listen_mode": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:32"
+                  "x-source": "internal/networkconfig/config.go:91"
                 },
                 "on_unavailable": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:38"
+                  "x-source": "internal/networkconfig/config.go:97"
                 }
               },
               "type": "object",
-              "x-source": "internal/networkconfig/config.go:30"
+              "x-source": "internal/networkconfig/config.go:89"
             },
             {
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:663"
+          "x-source": "internal/api/servers.go:710"
         },
         "obfs": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:672"
+          "x-source": "internal/api/servers.go:719"
         },
         "operation_id": {
           "type": "string",
-          "x-source": "internal/api/servers.go:665"
+          "x-source": "internal/api/servers.go:712"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:669"
+          "x-source": "internal/api/servers.go:716"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/servers.go:667"
+          "x-source": "internal/api/servers.go:714"
         },
         "snell_version": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:673"
+          "x-source": "internal/api/servers.go:720"
         },
         "sni": {
           "type": "string",
-          "x-source": "internal/api/servers.go:670"
+          "x-source": "internal/api/servers.go:717"
         },
         "ss_method": {
           "type": "string",
-          "x-source": "internal/api/servers.go:674"
+          "x-source": "internal/api/servers.go:721"
         },
         "ss_network": {
           "type": "string",
-          "x-source": "internal/api/servers.go:675"
+          "x-source": "internal/api/servers.go:722"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:679"
+          "x-source": "internal/api/servers.go:726"
         },
         "trojan": {
           "anyOf": [
@@ -5861,7 +5960,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:660"
+          "x-source": "internal/api/servers.go:707"
         },
         "vless": {
           "anyOf": [
@@ -5957,12 +6056,12 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:661"
+          "x-source": "internal/api/servers.go:708"
         }
       },
       "type": "object",
       "x-decode-source": "internal/api/ipv6_ingress.go:150",
-      "x-source": "internal/api/servers.go:659"
+      "x-source": "internal/api/servers.go:706"
     },
     "query_parameters": [],
     "source": "internal/api/ipv6_ingress.go:140"
@@ -5976,15 +6075,15 @@
           "properties": {
             "address": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:67"
+              "x-source": "internal/networkconfig/config.go:126"
             },
             "port": {
               "type": "integer",
-              "x-source": "internal/networkconfig/config.go:68"
+              "x-source": "internal/networkconfig/config.go:127"
             },
             "transport": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:66"
+              "x-source": "internal/networkconfig/config.go:125"
             }
           },
           "type": "object",
@@ -6030,27 +6129,27 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:67"
+                  "x-source": "internal/networkconfig/config.go:126"
                 },
                 "port": {
                   "type": "integer",
-                  "x-source": "internal/networkconfig/config.go:68"
+                  "x-source": "internal/networkconfig/config.go:127"
                 },
                 "transport": {
                   "type": "string",
-                  "x-source": "internal/networkconfig/config.go:66"
+                  "x-source": "internal/networkconfig/config.go:125"
                 }
               },
               "type": "object",
-              "x-source": "internal/networkconfig/config.go:76"
+              "x-source": "internal/networkconfig/config.go:135"
             },
             "family": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:75"
+              "x-source": "internal/networkconfig/config.go:134"
             },
             "interface_id": {
               "type": "string",
-              "x-source": "internal/networkconfig/config.go:72"
+              "x-source": "internal/networkconfig/config.go:131"
             },
             "source_ipv4": {
               "anyOf": [
@@ -6059,21 +6158,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:73"
+              "x-source": "internal/networkconfig/config.go:132"
             },
             "source_ipv6": {
               "anyOf": [
@@ -6082,21 +6181,21 @@
                   "properties": {
                     "address": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:60"
+                      "x-source": "internal/networkconfig/config.go:119"
                     },
                     "interface_id": {
                       "type": "string",
-                      "x-source": "internal/networkconfig/config.go:59"
+                      "x-source": "internal/networkconfig/config.go:118"
                     }
                   },
                   "type": "object",
-                  "x-source": "internal/networkconfig/config.go:58"
+                  "x-source": "internal/networkconfig/config.go:117"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "x-source": "internal/networkconfig/config.go:74"
+              "x-source": "internal/networkconfig/config.go:133"
             }
           },
           "type": "object",
@@ -6334,19 +6433,19 @@
             "properties": {
               "front_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:263"
+                "x-source": "internal/domain/models.go:268"
               },
               "landing_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:264"
+                "x-source": "internal/domain/models.go:269"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:262"
+                "x-source": "internal/domain/models.go:267"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:261"
+            "x-source": "internal/domain/models.go:266"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:125"
@@ -6397,47 +6496,47 @@
               "properties": {
                 "exclude_filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:275"
+                  "x-source": "internal/domain/models.go:280"
                 },
                 "external_sub_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:272"
+                  "x-source": "internal/domain/models.go:277"
                 },
                 "filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:274"
+                  "x-source": "internal/domain/models.go:279"
                 },
                 "include_all": {
                   "type": "boolean",
-                  "x-source": "internal/domain/models.go:270"
+                  "x-source": "internal/domain/models.go:275"
                 },
                 "node_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:271"
+                  "x-source": "internal/domain/models.go:276"
                 },
                 "route_ids": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:269"
+                  "x-source": "internal/domain/models.go:274"
                 },
                 "tags": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:273"
+                  "x-source": "internal/domain/models.go:278"
                 }
               },
               "type": "object",
-              "x-source": "internal/domain/models.go:268"
+              "x-source": "internal/domain/models.go:273"
             },
             {
               "type": "null"
@@ -6455,89 +6554,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:124"
@@ -6854,7 +6953,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "offset",
@@ -6873,7 +6972,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -6907,7 +7006,7 @@
   },
   "queryInt64Ptr": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:19"
+    "source": "internal/api/nodes.go:20"
   },
   "queueAutomaticAgentUpdate": {
     "query_parameters": [],
@@ -7047,7 +7146,7 @@
   },
   "redact": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:557"
+    "source": "internal/api/servers.go:604"
   },
   "refreshGeoIP": {
     "query_parameters": [],
@@ -7059,7 +7158,7 @@
   },
   "regenerateNode": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:650"
+    "source": "internal/api/nodes.go:717"
   },
   "registerAgentOperation": {
     "query_parameters": [],
@@ -7101,15 +7200,15 @@
             "type": "integer"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:310"
+          "x-source": "internal/api/nodes.go:318"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:312",
-      "x-source": "internal/api/nodes.go:309"
+      "x-decode-source": "internal/api/nodes.go:320",
+      "x-source": "internal/api/nodes.go:317"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:308"
+    "source": "internal/api/nodes.go:316"
   },
   "replacePermissionGrants": {
     "request_body": {
@@ -7230,13 +7329,17 @@
     "query_parameters": [],
     "source": "internal/api/maintenance.go:425"
   },
+  "requireResolveStrategyAgent": {
+    "query_parameters": [],
+    "source": "internal/api/servers.go:440"
+  },
   "requireSystemTemplateForDelegatedManager": {
     "query_parameters": [],
     "source": "internal/api/subscriptions.go:574"
   },
   "resetAgentToken": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:449"
+    "source": "internal/api/servers.go:496"
   },
   "resolveIPv6Endpoint": {
     "query_parameters": [],
@@ -7470,7 +7573,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/api.go:587"
+        "x-source": "internal/api/api.go:588"
       }
     ],
     "source": "internal/api/api.go:342"
@@ -7841,14 +7944,14 @@
           "default": 10,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:532"
+        "x-source": "internal/api/servers.go:579"
       }
     ],
-    "source": "internal/api/servers.go:527"
+    "source": "internal/api/servers.go:574"
   },
   "serverHosts": {
     "query_parameters": [],
-    "source": "internal/api/nodes.go:120"
+    "source": "internal/api/nodes.go:128"
   },
   "serverMaintenance": {
     "query_parameters": [],
@@ -7907,11 +8010,11 @@
   },
   "serverQuotaBillingLabel": {
     "query_parameters": [],
-    "source": "internal/api/agent.go:379"
+    "source": "internal/api/agent.go:385"
   },
   "serverRepublish": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:640"
+    "source": "internal/api/servers.go:687"
   },
   "serverSamples": {
     "query_parameters": [
@@ -7923,10 +8026,10 @@
           "default": 24,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:499"
+        "x-source": "internal/api/servers.go:546"
       }
     ],
-    "source": "internal/api/servers.go:494"
+    "source": "internal/api/servers.go:541"
   },
   "serverTraffic": {
     "query_parameters": [
@@ -7938,7 +8041,7 @@
           "default": 30,
           "type": "integer"
         },
-        "x-source": "internal/api/servers.go:483"
+        "x-source": "internal/api/servers.go:530"
       },
       {
         "name": "period",
@@ -7947,14 +8050,14 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/servers.go:470"
+        "x-source": "internal/api/servers.go:517"
       }
     ],
-    "source": "internal/api/servers.go:465"
+    "source": "internal/api/servers.go:512"
   },
   "serverView": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:73"
+    "source": "internal/api/servers.go:74"
   },
   "sessionName": {
     "query_parameters": [],
@@ -8029,23 +8132,23 @@
       "properties": {
         "front_id": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:357"
+          "x-source": "internal/api/nodes.go:365"
         },
         "landing_id": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:358"
+          "x-source": "internal/api/nodes.go:366"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:356"
+          "x-source": "internal/api/nodes.go:364"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:360",
-      "x-source": "internal/api/nodes.go:355"
+      "x-decode-source": "internal/api/nodes.go:368",
+      "x-source": "internal/api/nodes.go:363"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:354"
+    "source": "internal/api/nodes.go:362"
   },
   "setNodeExitRegion": {
     "request_body": {
@@ -8053,15 +8156,31 @@
       "properties": {
         "exit_region": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:522"
+          "x-source": "internal/api/nodes.go:530"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:531",
-      "x-source": "internal/api/nodes.go:521"
+      "x-decode-source": "internal/api/nodes.go:539",
+      "x-source": "internal/api/nodes.go:529"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:525"
+    "source": "internal/api/nodes.go:533"
+  },
+  "setNodeResolveStrategy": {
+    "request_body": {
+      "additionalProperties": true,
+      "properties": {
+        "resolve_strategy": {
+          "type": "string",
+          "x-source": "internal/api/nodes.go:562"
+        }
+      },
+      "type": "object",
+      "x-decode-source": "internal/api/nodes.go:584",
+      "x-source": "internal/api/nodes.go:561"
+    },
+    "query_parameters": [],
+    "source": "internal/api/nodes.go:578"
   },
   "setShareConnlog": {
     "request_body": {
@@ -8401,7 +8520,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "offset",
@@ -8420,7 +8539,7 @@
         "schema": {
           "type": "string"
         },
-        "x-source": "internal/api/nodes.go:20"
+        "x-source": "internal/api/nodes.go:21"
       },
       {
         "name": "share_id",
@@ -8728,11 +8847,11 @@
   },
   "updateAgent": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:570"
+    "source": "internal/api/servers.go:617"
   },
   "updateAllAgents": {
     "query_parameters": [],
-    "source": "internal/api/servers.go:603"
+    "source": "internal/api/servers.go:650"
   },
   "updateBan": {
     "request_body": {
@@ -8962,7 +9081,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:177"
+          "x-source": "internal/api/nodes.go:185"
         },
         "enabled": {
           "anyOf": [
@@ -8973,47 +9092,47 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/nodes.go:175"
+          "x-source": "internal/api/nodes.go:183"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:169"
+          "x-source": "internal/api/nodes.go:177"
         },
         "params": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/nodes.go:173"
+          "x-source": "internal/api/nodes.go:181"
         },
         "port": {
           "type": "integer",
-          "x-source": "internal/api/nodes.go:172"
+          "x-source": "internal/api/nodes.go:180"
         },
         "protocol": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:170"
+          "x-source": "internal/api/nodes.go:178"
         },
         "server": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:171"
+          "x-source": "internal/api/nodes.go:179"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/nodes.go:174"
+          "x-source": "internal/api/nodes.go:182"
         },
         "uri": {
           "type": "string",
-          "x-source": "internal/api/nodes.go:176"
+          "x-source": "internal/api/nodes.go:184"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/nodes.go:487",
-      "x-source": "internal/api/nodes.go:168"
+      "x-decode-source": "internal/api/nodes.go:495",
+      "x-source": "internal/api/nodes.go:176"
     },
     "query_parameters": [],
-    "source": "internal/api/nodes.go:477"
+    "source": "internal/api/nodes.go:485"
   },
   "updateNodeNetwork": {
     "request_body": {
@@ -9116,89 +9235,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:601"
@@ -9228,11 +9347,11 @@
       "properties": {
         "cert_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:179"
+          "x-source": "internal/api/servers.go:183"
         },
         "core_mode": {
           "type": "string",
-          "x-source": "internal/api/servers.go:177"
+          "x-source": "internal/api/servers.go:180"
         },
         "enabled": {
           "anyOf": [
@@ -9243,11 +9362,11 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:180"
+          "x-source": "internal/api/servers.go:184"
         },
         "ipv4_only": {
           "type": "boolean",
-          "x-source": "internal/api/servers.go:178"
+          "x-source": "internal/api/servers.go:181"
         },
         "is_nat": {
           "anyOf": [
@@ -9258,24 +9377,24 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:164"
+          "x-source": "internal/api/servers.go:165"
         },
         "name": {
           "type": "string",
-          "x-source": "internal/api/servers.go:165"
+          "x-source": "internal/api/servers.go:166"
         },
         "nat_config": {
           "additionalProperties": true,
           "description": "由服务端校验",
-          "x-source": "internal/api/servers.go:163"
+          "x-source": "internal/api/servers.go:164"
         },
         "notes": {
           "type": "string",
-          "x-source": "internal/api/servers.go:170"
+          "x-source": "internal/api/servers.go:171"
         },
         "public_host": {
           "type": "string",
-          "x-source": "internal/api/servers.go:167"
+          "x-source": "internal/api/servers.go:168"
         },
         "public_host_ipv6": {
           "anyOf": [
@@ -9286,15 +9405,15 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:168"
+          "x-source": "internal/api/servers.go:169"
         },
         "quota_billing": {
           "type": "string",
-          "x-source": "internal/api/servers.go:173"
+          "x-source": "internal/api/servers.go:176"
         },
         "quota_bytes": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:171"
+          "x-source": "internal/api/servers.go:172"
         },
         "quota_calibrated_inbound_bytes": {
           "anyOf": [
@@ -9305,7 +9424,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:175"
+          "x-source": "internal/api/servers.go:178"
         },
         "quota_calibrated_outbound_bytes": {
           "anyOf": [
@@ -9316,7 +9435,7 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:176"
+          "x-source": "internal/api/servers.go:179"
         },
         "quota_calibrated_usage_bytes": {
           "anyOf": [
@@ -9327,30 +9446,63 @@
               "type": "null"
             }
           ],
-          "x-source": "internal/api/servers.go:174"
+          "x-source": "internal/api/servers.go:177"
         },
         "quota_reset_day": {
           "type": "integer",
-          "x-source": "internal/api/servers.go:172"
+          "x-source": "internal/api/servers.go:173"
         },
         "region": {
           "type": "string",
-          "x-source": "internal/api/servers.go:166"
+          "x-source": "internal/api/servers.go:167"
+        },
+        "resolve_strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:182"
         },
         "tags": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "x-source": "internal/api/servers.go:169"
+          "x-source": "internal/api/servers.go:170"
+        },
+        "traffic_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:174"
+        },
+        "tx_compensation": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-source": "internal/api/servers.go:175"
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/servers.go:349",
-      "x-source": "internal/api/servers.go:162"
+      "x-decode-source": "internal/api/servers.go:375",
+      "x-source": "internal/api/servers.go:163"
     },
     "query_parameters": [],
-    "source": "internal/api/servers.go:339"
+    "source": "internal/api/servers.go:365"
   },
   "updateShare": {
     "request_body": {
@@ -9632,7 +9784,7 @@
                   "x-source": "internal/domain/share_entry.go:14"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:350"
+                "x-source": "internal/domain/models.go:355"
               },
               "network": {
                 "anyOf": [
@@ -9641,15 +9793,15 @@
                     "properties": {
                       "advertise_mode": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:35"
+                        "x-source": "internal/networkconfig/config.go:94"
                       },
                       "egress_profile_id": {
                         "type": "integer",
-                        "x-source": "internal/networkconfig/config.go:36"
+                        "x-source": "internal/networkconfig/config.go:95"
                       },
                       "egress_revision": {
                         "type": "integer",
-                        "x-source": "internal/networkconfig/config.go:37"
+                        "x-source": "internal/networkconfig/config.go:96"
                       },
                       "ingress": {
                         "anyOf": [
@@ -9661,102 +9813,102 @@
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:49"
+                                "x-source": "internal/networkconfig/config.go:108"
                               },
                               "geo_ipv4_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:50"
+                                "x-source": "internal/networkconfig/config.go:109"
                               },
                               "geo_ipv6_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:51"
+                                "x-source": "internal/networkconfig/config.go:110"
                               },
                               "geo_provider": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:52"
+                                "x-source": "internal/networkconfig/config.go:111"
                               },
                               "geo_version": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:53"
+                                "x-source": "internal/networkconfig/config.go:112"
                               },
                               "mode": {
                                 "type": "string",
-                                "x-source": "internal/networkconfig/config.go:47"
+                                "x-source": "internal/networkconfig/config.go:106"
                               },
                               "source_cidrs": {
                                 "items": {
                                   "type": "string"
                                 },
                                 "type": "array",
-                                "x-source": "internal/networkconfig/config.go:48"
+                                "x-source": "internal/networkconfig/config.go:107"
                               }
                             },
                             "type": "object",
-                            "x-source": "internal/networkconfig/config.go:46"
+                            "x-source": "internal/networkconfig/config.go:105"
                           },
                           {
                             "type": "null"
                           }
                         ],
-                        "x-source": "internal/networkconfig/config.go:39"
+                        "x-source": "internal/networkconfig/config.go:98"
                       },
                       "ingress_family": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:31"
+                        "x-source": "internal/networkconfig/config.go:90"
                       },
                       "listen_address": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:33"
+                        "x-source": "internal/networkconfig/config.go:92"
                       },
                       "listen_interface_id": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:34"
+                        "x-source": "internal/networkconfig/config.go:93"
                       },
                       "listen_mode": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:32"
+                        "x-source": "internal/networkconfig/config.go:91"
                       },
                       "on_unavailable": {
                         "type": "string",
-                        "x-source": "internal/networkconfig/config.go:38"
+                        "x-source": "internal/networkconfig/config.go:97"
                       }
                     },
                     "type": "object",
-                    "x-source": "internal/networkconfig/config.go:30"
+                    "x-source": "internal/networkconfig/config.go:89"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "x-source": "internal/domain/models.go:347"
+                "x-source": "internal/domain/models.go:352"
               },
               "protocols": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:349"
+                "x-source": "internal/domain/models.go:354"
               },
               "quota_bytes": {
                 "additionalProperties": {
                   "type": "integer"
                 },
                 "type": "object",
-                "x-source": "internal/domain/models.go:351"
+                "x-source": "internal/domain/models.go:356"
               },
               "server_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:348"
+                "x-source": "internal/domain/models.go:353"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:346"
+            "x-source": "internal/domain/models.go:351"
           },
           "type": "array",
           "x-source": "internal/api/shares.go:106"
@@ -9808,19 +9960,19 @@
             "properties": {
               "front_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:263"
+                "x-source": "internal/domain/models.go:268"
               },
               "landing_node_id": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:264"
+                "x-source": "internal/domain/models.go:269"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:262"
+                "x-source": "internal/domain/models.go:267"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:261"
+            "x-source": "internal/domain/models.go:266"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:125"
@@ -9867,47 +10019,47 @@
               "properties": {
                 "exclude_filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:275"
+                  "x-source": "internal/domain/models.go:280"
                 },
                 "external_sub_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:272"
+                  "x-source": "internal/domain/models.go:277"
                 },
                 "filter": {
                   "type": "string",
-                  "x-source": "internal/domain/models.go:274"
+                  "x-source": "internal/domain/models.go:279"
                 },
                 "include_all": {
                   "type": "boolean",
-                  "x-source": "internal/domain/models.go:270"
+                  "x-source": "internal/domain/models.go:275"
                 },
                 "node_ids": {
                   "items": {
                     "type": "integer"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:271"
+                  "x-source": "internal/domain/models.go:276"
                 },
                 "route_ids": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:269"
+                  "x-source": "internal/domain/models.go:274"
                 },
                 "tags": {
                   "items": {
                     "type": "string"
                   },
                   "type": "array",
-                  "x-source": "internal/domain/models.go:273"
+                  "x-source": "internal/domain/models.go:278"
                 }
               },
               "type": "object",
-              "x-source": "internal/domain/models.go:268"
+              "x-source": "internal/domain/models.go:273"
             },
             {
               "type": "null"
@@ -9921,89 +10073,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:124"
@@ -10242,89 +10394,89 @@
             "properties": {
               "dialer_proxy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:240"
+                "x-source": "internal/domain/models.go:245"
               },
               "disable_udp": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:243"
+                "x-source": "internal/domain/models.go:248"
               },
               "exclude_filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:241"
+                "x-source": "internal/domain/models.go:246"
               },
               "expected_status": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:246"
+                "x-source": "internal/domain/models.go:251"
               },
               "filter": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:233"
+                "x-source": "internal/domain/models.go:238"
               },
               "hidden": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:239"
+                "x-source": "internal/domain/models.go:244"
               },
               "icon": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:238"
+                "x-source": "internal/domain/models.go:243"
               },
               "include_all": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:232"
+                "x-source": "internal/domain/models.go:237"
               },
               "interface_name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:244"
+                "x-source": "internal/domain/models.go:249"
               },
               "interval": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:235"
+                "x-source": "internal/domain/models.go:240"
               },
               "lazy": {
                 "type": "boolean",
-                "x-source": "internal/domain/models.go:237"
+                "x-source": "internal/domain/models.go:242"
               },
               "name": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:228"
+                "x-source": "internal/domain/models.go:233"
               },
               "node_ids": {
                 "items": {
                   "type": "integer"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:231"
+                "x-source": "internal/domain/models.go:236"
               },
               "proxies": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array",
-                "x-source": "internal/domain/models.go:230"
+                "x-source": "internal/domain/models.go:235"
               },
               "routing_mark": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:245"
+                "x-source": "internal/domain/models.go:250"
               },
               "strategy": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:242"
+                "x-source": "internal/domain/models.go:247"
               },
               "tolerance": {
                 "type": "integer",
-                "x-source": "internal/domain/models.go:236"
+                "x-source": "internal/domain/models.go:241"
               },
               "type": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:229"
+                "x-source": "internal/domain/models.go:234"
               },
               "url": {
                 "type": "string",
-                "x-source": "internal/domain/models.go:234"
+                "x-source": "internal/domain/models.go:239"
               }
             },
             "type": "object",
-            "x-source": "internal/domain/models.go:227"
+            "x-source": "internal/domain/models.go:232"
           },
           "type": "array",
           "x-source": "internal/api/subscriptions.go:446"

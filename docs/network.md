@@ -112,6 +112,34 @@
 
 保存、预览、agent 应用和客户端可达是四个阶段。请在节点详情查看网络版本和应用回执；`applied` 表示 agent 已确认规则，不能据此证明云安全组或客户端网络一定可达。地区数据使用 DB-IP Country Lite 时需保留其 [CC BY 4.0 归属要求](https://db-ip.com/db/download/ip-to-country-lite)，使用 MaxMind 时需按其 GeoLite2 协议执行；页面和产品说明会标记数据源。
 
+### 3.6 出口解析策略
+
+双栈 VPS 的 IPv4 与 IPv6 出口可能被目标网站判定为不同地区。出口解析策略决定节点访问域名目标时使用哪种地址。在「编辑服务器 → 出口解析策略」设置整台服务器的默认值，节点默认跟随，也可在节点详情的「出口解析策略」单独设置。
+
+| 选项 | API 取值 | 行为 |
+| --- | --- | --- |
+| 双栈，IPv4 优先（默认） | `prefer_ipv4` | 域名目标先连 IPv4，不通再用 IPv6 |
+| 双栈，IPv6 优先 | `prefer_ipv6` | 域名目标先连 IPv6，不通再用 IPv4 |
+| 仅 IPv4 | `ipv4_only` | 域名目标只用 IPv4 地址；设在服务器上时还是硬限制，见下文 |
+| 仅 IPv6 | `ipv6_only` | 域名目标只用 IPv6 地址，没有 IPv6 记录的域名无法访问 |
+
+服务器字段为 `resolve_strategy`，节点通过 `PUT /api/v1/nodes/{id}/resolve-strategy` 覆盖，空值表示跟随服务器。节点详情的 `effective_resolve_strategy` 是继承和限制后的生效值。
+
+1. 服务器的 `ipv4_only` 与旧字段 `ipv4_only=true` 是同一设置，两个字段始终一致。它是限制：监听和节点出口的双栈绑定都收紧为 IPv4，并覆盖这台服务器的全部节点；此时不能新增节点覆盖，已保存的覆盖保留但不生效，解除限制后恢复。
+2. 其余取值，以及节点上设置的 `ipv4_only`，只决定域名解析使用哪些结果。客户端本地解析后直接发来 IP 字面量时，服务端不会更换或拒绝地址族；需要让客户端把域名交给节点解析。需要连 IP 字面量一起限制时，使用节点出口的 `ipv4`/`ipv6`。
+3. 节点出口显式选择 `ipv4` 或 `ipv6` 时以节点出口为准；只有 `dual` 路径跟随本设置。
+4. 隧道端点（SOCKS5、SSH、WireGuard、SS-2022、代理节点出口的外层连接）、Reality 握手目标和固定端口转发的目标解析不随此设置变化。
+5. 内核映射见下表。Snell 只能开关 IPv6：服务器设为 IPv6 优先或仅 IPv6 时 Snell 节点保持原行为，节点覆盖只接受空、`prefer_ipv4` 或 `ipv4_only`。
+
+| 取值 | sing-box | Xray | mieru | Snell |
+| --- | --- | --- | --- | --- |
+| `prefer_ipv4` | `prefer_ipv4` | `UseIP` | `PREFER_IPv4` | `ipv6 = true` |
+| `prefer_ipv6` | `prefer_ipv6` | `UseIPv6v4` | `PREFER_IPv6` | 不支持 |
+| `ipv4_only` | `ipv4_only` | `ForceIPv4` | `ONLY_IPv4` | `ipv6 = false` |
+| `ipv6_only` | `ipv6_only` | `ForceIPv6` | `ONLY_IPv6` | 不支持 |
+
+`prefer_ipv6`、`ipv6_only` 和任何节点覆盖都需要支持该设置的 agent。agent 过旧时保存返回 `agent_upgrade_required`，设置不会保存；升级 agent 后重试。保存后同一 VPS 的 sing-box 节点会一起重载，等服务器「配置状态」显示已应用再从客户端验证实际出口地址。服务器的默认值和 `ipv4_only` 不需要新版 agent。
+
 ## 4. 托管双端中转
 
 1. 在入口服务器打开「节点线路 → 接落地」，点击「用自己服务器落地」（或在对应节点行点击「接落地」），选择入口节点和落地 VPS。落地 VPS 无需预先部署代理节点；尚未安装 `sing-box` 时，只要当前锁定版本兼容，提交后会自动首次安装锁定版本（已安装不匹配旧版仍须先在设置页显式升级）。

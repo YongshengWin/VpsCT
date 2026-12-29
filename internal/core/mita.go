@@ -13,6 +13,7 @@ import (
 
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/mieruconfig"
+	"ctlvps/internal/networkconfig"
 	"encoding/json"
 )
 
@@ -59,14 +60,15 @@ func (d *Mita) EnsureInstalled(ctx context.Context, v agentproto.CoreVersion) (b
 }
 
 // Config renders mita.conf for one node.
-func MitaConfig(n agentproto.NodeSpec, ipv4Only bool) string {
+// The strategy is the node's effective resolve strategy.
+func MitaConfig(n agentproto.NodeSpec, strategy string) string {
 	cfg := map[string]any{"portBindings": []any{map[string]any{"port": n.ListenPort, "protocol": str(n.Params, "transport")}}, "users": []any{map[string]any{"name": str(n.Params, "username"), "password": str(n.Params, "password"), "allowPrivateIP": n.AllowPrivate, "allowLoopbackIP": false}}, "loggingLevel": "ERROR", "mtu": 1400}
 	if n.RuntimeNetwork != nil {
 		cfg["listenIPAddress"] = n.RuntimeNetwork.ListenAddress
 	}
-	policy := "PREFER_IPv4"
-	if ipv4Only {
-		policy = "ONLY_IPv4"
+	policy := map[string]string{networkconfig.PreferIPv6: "PREFER_IPv6", networkconfig.IPv4Only: "ONLY_IPv4", networkconfig.IPv6Only: "ONLY_IPv6"}[strategy]
+	if policy == "" {
+		policy = "PREFER_IPv4"
 	}
 	cfg["dns"] = map[string]any{"dualStack": policy}
 	raw, _ := json.Marshal(cfg)
@@ -145,7 +147,7 @@ func (d *Mita) Apply(ctx context.Context, ds *agentproto.DesiredState, nodes []a
 		if err != nil {
 			return changed, err
 		}
-		c, err := proxyFile(path, []byte(MitaConfig(n, ds.IPv4Only)), int(gid))
+		c, err := proxyFile(path, []byte(MitaConfig(n, nodeStrategy(ds, n))), int(gid))
 		if err != nil {
 			return changed, err
 		}

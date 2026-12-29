@@ -436,6 +436,7 @@ func (s *Store) appliedSubscriptionNode(ctx context.Context, q querier, n domain
 	old.Server = n.Server
 	old.Name = n.Name
 	old.ExitRegion = n.ExitRegion
+	old.ResolveStrategy = n.ResolveStrategy
 	old.Tags = n.Tags
 	old.ChainFrontNodeID = n.ChainFrontNodeID
 	return old, true, nil

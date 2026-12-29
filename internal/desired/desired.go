@@ -121,6 +121,7 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 			GoMemLimitMB: 192,
 		},
 	}
+	ds.ResolveStrategy = networkconfig.ServerWireStrategy(server.ResolveStrategy, server.IPv4Only)
 	nat, natRevision, err := b.Store.ControllerNAT(ctx, server.ID)
 	if err != nil {
 		return nil, err
@@ -186,6 +187,11 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		if len(n.ServerParams) > 0 {
 			_ = json.Unmarshal(n.ServerParams, &spec.Params)
+		}
+		// The server's hard restriction cannot be loosened per node; a stored
+		// override stays dormant until the restriction is lifted.
+		if !server.IPv4Only && networkconfig.ValidResolveStrategy(n.ResolveStrategy) {
+			spec.ResolveStrategy = n.ResolveStrategy
 		}
 		if n.Core == domain.CoreXray || spec.Params["network"] == "xhttp" && n.Protocol == domain.ProtocolVLESS {
 			if n.Core != domain.CoreXray {

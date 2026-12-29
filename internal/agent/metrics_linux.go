@@ -83,7 +83,7 @@ func netCounters(iface string) (rx, tx int64) {
 			continue
 		}
 		name = strings.TrimSpace(name)
-		if !legacyNetworkIncluded(name, iface) {
+		if !agentproto.LegacyNetworkIncluded(name, iface) {
 			continue
 		}
 		f := strings.Fields(rest)

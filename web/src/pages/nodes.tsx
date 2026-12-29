@@ -9,7 +9,8 @@ import { DndContext, closestCenter, type DragEndEvent, PointerSensor, useSensor,
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { del, get, post, put } from "@/lib/api";
-import type { NetworkView, Node, Series, Server } from "@/lib/types";
+import type { NetworkView, Node, ResolveStrategy, Series, Server } from "@/lib/types";
+import { RESOLVE_STRATEGY_LABELS } from "@/lib/types";
 import { nodeSelectFilters } from "@/lib/node-select-filters";
 import { copyText, fmtBytes, fmtDate, PROTOCOL_LABELS, cn } from "@/lib/utils";
 import { Badge, Button, Confirm, Dialog, Empty, Field, Input, PageHeader, Select, Spinner, Switch, Table, Td, Th, Tr, Textarea, Pre, Tabs, Code } from "@/components/ui";
@@ -2427,6 +2428,53 @@ export function NodeEditDialog({
   );
 }
 
+// 受管部署节点对服务器出口解析策略的覆盖；留空继承服务器。
+function NodeResolveStrategy({ node }: { node: Node }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const own = node.resolve_strategy ?? "";
+  const effective = node.effective_resolve_strategy;
+  const snell = node.core === "snell";
+  // 服务器的仅 IPv4 是硬限制，覆盖节点自己的设置。
+  const restricted = effective === "ipv4_only" && own !== "ipv4_only";
+  const m = useMutation({
+    mutationFn: (value: string) => put<Node>(`/api/v1/nodes/${node.id}/resolve-strategy`, { resolve_strategy: value }),
+    onSuccess: (_, value) => {
+      toast.success(value ? "已保存，等待服务器应用配置" : "已恢复为跟随服务器，等待服务器应用配置");
+      void qc.invalidateQueries({ queryKey: ["nodes"] });
+      void qc.invalidateQueries({ queryKey: ["servers"] });
+    },
+    onError: (e) => toast.fromError(e),
+  });
+  // 一行内的状态说明：跟随时显示服务器当前值，其余只在需要提醒时出现。
+  const hint = restricted
+    ? own
+      ? "服务器已限制为仅 IPv4，此设置暂不生效"
+      : "服务器已限制为仅 IPv4，不能单独设置"
+    : !own
+      ? effective
+        ? `当前：${RESOLVE_STRATEGY_LABELS[effective]}`
+        : snell
+          ? "Snell 只能关闭 IPv6"
+          : ""
+      : own === "ipv6_only"
+        ? "没有 IPv6 记录的网站会打不开"
+        : "";
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="font-medium text-muted-foreground" title="只影响这个节点访问域名时用 IPv4 还是 IPv6，不改变入口和订阅；整台服务器的默认值在「编辑服务器」里设置。">域名解析</span>
+      {/* 与同卡片「快捷换端口」一致的描边小按钮。 */}
+      <Select className="h-8 w-auto gap-1.5 rounded-full border-border bg-card px-3 py-0 text-xs font-medium text-foreground hover:bg-accent sm:h-8 sm:text-xs [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-foreground" aria-label="本节点域名解析" value={own} disabled={m.isPending || (restricted && !own)} onChange={(e) => m.mutate(e.target.value)}>
+        <option value="">跟随服务器</option>
+        {(Object.keys(RESOLVE_STRATEGY_LABELS) as ResolveStrategy[]).map((v) => (
+          <option key={v} value={v} disabled={v !== own && (restricted || (snell && (v === "prefer_ipv6" || v === "ipv6_only")))}>{RESOLVE_STRATEGY_LABELS[v]}</option>
+        ))}
+      </Select>
+      {hint && <span className="text-muted-foreground">{hint}</span>}
+    </div>
+  );
+}
+
 export function NodeDetailDialog({
   node: initialNode,
   onClose,
@@ -2534,7 +2582,7 @@ export function NodeDetailDialog({
           {node.ipv6_ingress_ready ? "仅 IPv6 入口已应用" : "仅 IPv6 入口尚未就绪，应用确认后可导出连接"}
         </p>}
         {isAdmin && node.source === "deployed" && node.server_id && (
-          <NodeNetworkSummary key={node.id} nodeID={node.id} serverID={node.server_id} onNavigate={onClose} externalReceipt={pendingReceipt} />
+          <NodeNetworkSummary key={node.id} nodeID={node.id} serverID={node.server_id} onNavigate={onClose} externalReceipt={pendingReceipt} extra={!node.revoked && <NodeResolveStrategy node={node} />} />
         )}
         <div className="space-y-4">
           {node.source === "chain" && (
