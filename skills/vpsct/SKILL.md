@@ -60,7 +60,15 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 限制节点入口来源时保留完整 `network` 走 preview/PUT：`network.ingress.mode=relay_only` 只允许落地实际看到的中转出口 `source_cidrs`；`deny_countries` 只按控制端在“设置 → IP 数据”中选定并固定版本的 GeoIP 地址集合拒绝实际源 IP，不能识别被中转隐藏的原始地区。预览响应中的 `network` 必须原样提交，等待网络 operation `status=applied`；地区库刷新使用 `POST /api/v1/geoip/refresh`，完成后逐服务器核对 desired 和 agent 回执。
 - 部署仅 IPv6 节点时复用 `deploy_ipv6_node` workflow。读取独立 `public_host_ipv6` 或节点独立地址，可在保存服务器前调用 `GET /api/v1/servers/{id}/ipv6-endpoint/check`。核对预览的监听地址、DNS 和端口，带固定操作 ID 部署。等单节点详情显示 `ipv6_ingress_ready=true` 后再导出客户端参数。
 
-- 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。当前没有延迟或代理可用性探测接口。
+- 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。节点本身没有延迟或代理可用性探测接口；转发和线路的连通性见下一节。
+
+## 转发与线路连通性
+
+- `status=applied` 只说明配置已生效，连不连得上另看 reachability。用户问“通不通”“延迟多少”“哪一段断了”时复用 `forward_reachability` workflow：整机用 `GET /api/v1/servers/{id}/reachability`，单条用 `GET /api/v1/forwards/{id}/reachability`，线路用 `GET /api/v1/access-routes/{op}/reachability` 或 `GET /api/v1/transits/{op}/reachability`。
+- 只有 `state=reachable` 可以报告为可达，并说明它的含义是“转发所在服务器到目标 IP 和端口的 TCP 握手成功”，不代表协议、UDP 或客户端到入口可用。`unsupported`（仅 UDP、隧道或代理出口、WireGuard 中转）和 `unknown`（agent 过旧、离线、尚无结果、结果过期）要按 `message` 原样说明，不能说成可达或不通。
+- 线路不通时报告 `deciding_hop` 指向的那一段及其 `message`。连续 3 次失败才是 `unreachable`，`degraded` 表示尚未确认。
+- 立即复测用 `POST /api/v1/forwards/{id}/reachability/probe`，202 不是结果；按返回的 `id` 轮询 `GET /api/v1/forward-probes/{probe}` 到 `done` 或 `expired`。字段与错误码见 [请求示例](references/api.md#112-转发与线路连通性)。
+- 探测结果不改变配置，也不会自动切换；不要因为 `unreachable` 擅自修改转发、出口或线路。
 
 ## 产品语义
 

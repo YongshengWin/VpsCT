@@ -257,6 +257,43 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 
 新节点按全局单调递增 `sort_order` 分配；传入子集 ID 仅在该子集原有槽位内重排，不会覆盖或碰撞其它来源未传入节点的顺序。
 
+## 1.12 转发与线路连通性
+
+读取一台服务器上全部转发和线路的连通状态：
+
+```text
+GET /api/v1/servers/{id}/reachability
+```
+
+响应的 `agent_supported=false` 表示该服务器的 agent 不支持探测，所有转发为 `state=unknown`、`reason=agent_upgrade_required`，需先升级 agent。`forwards[]` 每项含 `subject_id`（转发编号）、`state`、`reason`、`message`、`latency_ms`、`consecutive_failures`、`failing_since`、`checked_at` 和最近 6 小时的 `recent[]`；`routes[]`、`transits[]` 为线路状态，含 `hops[]` 与 `deciding_hop`。
+
+单条查询与历史：
+
+```text
+GET /api/v1/forwards/{id}/reachability
+GET /api/v1/forwards/{id}/reachability/history?hours=24
+GET /api/v1/access-routes/{op}/reachability
+GET /api/v1/transits/{op}/reachability
+```
+
+历史的 `points[]` 每项为一个 10 分钟档：`bucket`、`ok`、`fail`、`latency_ms`（平均）、`latency_min_ms`、`latency_max_ms`；没有成功握手的档不含延迟字段。`hours` 为 1–48。
+
+立即复测一条转发（需要 write scope）：
+
+```json
+{"operation_id": "0123456789abcdef0123456789abcdef"}
+```
+
+提交到 `POST /api/v1/forwards/{id}/reachability/probe`，返回 202 与 `id`、`status=queued`、`expires_at`。随后轮询 `GET /api/v1/forward-probes/{probe}`：
+
+- `queued`、`sent`：继续等待，agent 在下一次心跳领取，通常十几秒内完成。
+- `done`：`result.outcome` 为 `ok`、`fail`、`unsupported` 或 `skipped`，`result.latency_ms` 仅在 `ok` 时出现；`reachability` 是带连续失败判定的当前状态，一次失败只会让它变成 `degraded`。
+- `expired`：到 `expires_at` 仍无结果，本次没有测得数据，可重新提交。
+
+超时后用同一 `operation_id` 重放或直接查询，不会重复探测。`409 agent_upgrade_required`、`409 probe_unavailable`、`429 probe_busy` 的处理见 `forward_reachability` workflow 的 recovery。
+
+可达的含义仅限于：转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手成功。仅 UDP 的转发、经 SOCKS5/SSH/WireGuard/SS-2022/代理节点出口的转发和 WireGuard 中转返回 `unsupported`，不要报告为可达。
+
 # 2. 部署与恢复
 
 ## 2.1 部署前识别

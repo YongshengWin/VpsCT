@@ -257,6 +257,50 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 用 `PUT /api/v1/settings` 提交，需管理员和 `write` scope；`read` key 和成员返回 403，其他取值返回 400。取值实际变化时写入 `maintenance.prerelease_channel` 审计（`detail.enabled`），审计无法写入时返回 `503 audit_unavailable` 且不更改通道。开启后 `latest` 仅在存在比最新正式版更新的预发布版时返回它并带 `prerelease=true`，否则仍返回正式版。通道由已保存的设置决定，请求参数不能选择；它只影响查询结果，安装仍要单独提交维护任务。
 
+### 1.6.5 转发与线路连通性
+
+连通状态由 agent 实测并随心跳上报，与 `status=applied` 是两件事。对应 workflow 是 `forward_reachability`，全部接口需要管理员；GET 需要 `read` scope，立即复测需要 `write` scope。
+
+| 接口 | 用途 |
+|---|---|
+| `GET /api/v1/servers/{id}/reachability` | 一次读取该服务器全部转发的状态和最近 6 小时序列（`recent`），以及它参与的专线（`routes`）和托管中转（`transits`）的线路状态 |
+| `GET /api/v1/forwards/{id}/reachability` | 单条转发的当前状态 |
+| `GET /api/v1/forwards/{id}/reachability/history?hours=24` | 10 分钟一档的历史，`hours` 为 1–48 |
+| `POST /api/v1/forwards/{id}/reachability/probe` | 排队一次立即复测，返回 202 |
+| `GET /api/v1/forward-probes/{probe}` | 按编号查询立即复测的进展和结果 |
+| `GET /api/v1/access-routes/{op}/reachability` | 专线各段状态与决定线路状态的那一段 |
+| `GET /api/v1/transits/{op}/reachability` | 托管中转入口到落地一段的状态 |
+
+单条状态的字段：
+
+| 字段 | 说明 |
+|---|---|
+| `state` | `reachable`、`degraded`、`unreachable`、`unsupported` 或 `unknown` |
+| `reason` | 机器可读原因。失败：`refused`、`timeout`、`unreachable`、`bind`、`error`；恢复中：`recovering`；不支持：`udp_only`、`tunnel_egress`、`budget`、`platform`、`wireguard_udp`；未知：`agent_upgrade_required`、`agent_offline`、`pending`、`stale`、`not_applied`、`disabled`、`retired` |
+| `message` | 给人看的中文说明 |
+| `method` | 固定为 `tcp_connect` |
+| `latency_ms` | 最近一次成功握手的耗时，仅在最近一次探测成功时出现 |
+| `consecutive_failures`、`failing_since`、`last_ok_at` | 连续失败次数、本轮失败开始时间、最近一次成功时间 |
+| `checked_at`、`since` | 最近一次探测时间、进入当前状态的时间 |
+| `revision` | 结果对应的转发 revision |
+
+判定规则：
+
+- `reachable` 只表示转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手成功。它不验证协议、认证、UDP、入口监听端口或客户端到入口的链路。
+- `unsupported` 和 `unknown` 都不是可达。仅 UDP 的转发、经隧道或代理出口的转发、WireGuard 中转为 `unsupported`；agent 过旧（`agent_upgrade_required`）、离线、尚无结果或结果超过 15 分钟为 `unknown`。
+- 连续 3 次失败才进入 `unreachable`，恢复需连续 2 次成功，其间为 `degraded`。
+- 线路的 `state` 由各段合成：有一段 `unreachable` 即为 `unreachable`，其次 `degraded`、`unknown`、`unsupported`，全部 `reachable` 才是 `reachable`。`deciding_hop` 是决定结果的那一段在 `hops` 中的下标，`hops[].forward_id` 可继续查询该段。线路未处于 `applied` 阶段时 `state=unknown`、`reason=not_applied`。
+
+立即复测是异步的：
+
+1. `POST /api/v1/forwards/{id}/reachability/probe`，正文可为空，或携带 `{"operation_id": "<32 位小写十六进制>"}` 作为幂等编号。202 的响应只表示已排队，`status=queued`，没有 `result`。
+2. 按响应的 `id` 退避轮询 `GET /api/v1/forward-probes/{probe}`。`status` 依次为 `queued`（等待 agent 下一次心跳，约 10 秒）、`sent`（已下发）、`done`（`result` 给出这一次握手的 `outcome`、`reason`、`latency_ms`，`reachability` 给出带滞后判定的当前状态）。
+3. `expires_at`（创建后约 11 分钟）之前没有结果则 `status=expired`，表示没有测得任何数据，可重新提交。
+
+超时或断连后用同一 `operation_id` 重放，或直接按编号查询；同一转发在等待期间重复提交会返回原请求，不会重复探测。错误：`409 agent_upgrade_required`（先升级该服务器的 agent）、`409 probe_unavailable`（转发已停用或正在清理）、`409 probe_request_conflict`（编号已用于另一条转发）、`429 probe_busy`（该服务器已有 16 个请求在等待）、`400`（编号格式不对）。
+
+状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果不改变任何配置、revision 或网络代次，也不触发自动切换。
+
 ## 1.7 本地验证与后续扩展
 
 新增功能的 agent 友好要求已写入 `AGENTS.md`：业务 API、权限、请求合约、状态/完成判定、恢复方式与 Skill 示例同步交付；关键新写流程需测试无 Cookie 的 Bearer 调用。
