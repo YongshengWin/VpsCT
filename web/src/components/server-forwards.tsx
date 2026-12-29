@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, get, post } from "@/lib/api";
 import type { NetworkView, Node, Server } from "@/lib/types";
-import { networkEndpoint, networkOperationID, networkRequestUncertain, type EgressProfile, type ForwardConfig, type NetworkOperation, type NetworkReadiness, type PortForward } from "@/lib/network";
+import { networkEndpoint, networkOperationID, networkRequestUncertain, type EgressProfile, type ForwardConfig, forwardEngineLabels, type ForwardEngine, type NetworkOperation, type NetworkReadiness, type PortForward } from "@/lib/network";
 import { matchesRoute, RouteCard, RouteEditor, RuleHeading, RuleSearch, type AccessRoute } from "@/components/access-routes";
 import { ServerEgress } from "@/components/server-egress";
 import { EgressEditor } from "@/components/egress-editor";
@@ -18,7 +18,7 @@ import { trafficIO } from "@/lib/traffic-billing";
 import { useToast } from "@/components/toast";
 
 type Draft = { initial: PortForward | null; deleting?: boolean };
-type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig };
+type ForwardWrite = { expected_revision: number; operation_id: string; expected_impact?: string; name?: string; enabled?: boolean; config?: ForwardConfig; engine?: ForwardEngine };
 const filters = { all: "全部", enabled: "已启用", disabled: "已停用" };
 
 function ForwardPath({ config }: { config: ForwardConfig }) {
@@ -58,6 +58,9 @@ function ForwardCard({ forward: f, profile, activeUDP, error, onEdit, onDelete }
           {c.network !== "tcp" && <span className={tag} title={`空闲 ${c.udp_idle_seconds} 秒后回收`}>
             {activeUDP === undefined ? `UDP ≤${c.max_udp_sessions}` : `UDP 活跃 ${activeUDP}/${c.max_udp_sessions}`}
           </span>}
+          <span className={tag} title={f.engine_reason || undefined}>
+            {f.effective_engine === "nftables" ? "内核转发" : "sing-box"}{f.engine === "auto" ? " · 自动" : ""}
+          </span>
           <span className="px-1 text-2xs">#{f.id} · v{f.revision}</span>
         </div>
       </div>
@@ -200,7 +203,7 @@ export function ServerForwards({ server, standaloneOnly = false, showOperations 
                 <h4 className="font-semibold text-foreground">2. 协议与出口限制</h4>
                 <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
                   <li>支持 <strong className="text-foreground">TCP / UDP / TCP + UDP</strong>；可选宿主机路由、直连网卡、SOCKS5、SSH、WireGuard 或 SS-2022 出站规则。</li>
-                  <li><strong className="text-foreground">UDP 要求</strong>：需支持会话回收的新版 agent 与官方 sing-box 1.14.1+；SSH 仅支持 TCP，SOCKS5 出口需开启 UDP 转发。</li>
+                  <li><strong className="text-foreground">UDP 要求</strong>：sing-box 引擎需支持会话回收的新版 agent 与官方 sing-box 1.14.1+，内核转发引擎由 conntrack 超时回收；SSH 仅支持 TCP，SOCKS5 出口需开启 UDP 转发。</li>
                   <li><strong className="text-foreground">SS-2022 出口</strong>：需在设置中选择官方 sing-box 1.14.1 或兼容的 1.14.x 稳定版。</li>
                 </ul>
               </div>
@@ -257,7 +260,7 @@ export function ServerForwards({ server, standaloneOnly = false, showOperations 
             {filteredChains.length > 0 && <p className="text-xs font-medium text-muted-foreground">单机端口转发（{filteredForwards.length}）</p>}
             {filteredForwards.map(f => (
               <ForwardCard key={f.id} forward={f} profile={profileById.get(f.config.egress_profile_id ?? 0)}
-                activeUDP={healthyUDP && f.enabled && !f.retired ? udp.active?.[f.id] ?? 0 : undefined}
+                activeUDP={healthyUDP && f.enabled && !f.retired && f.effective_engine !== "nftables" ? udp.active?.[f.id] ?? 0 : undefined}
                 error={server.diagnostics?.network_forward_errors?.[f.id]}
                 onEdit={() => setDraft({ initial: f })} onDelete={() => setDraft({ initial: f, deleting: true })} />
             ))}
@@ -274,6 +277,21 @@ export function ServerForwards({ server, standaloneOnly = false, showOperations 
   </div>;
 }
 
+function ForwardEngineReview({ choice }: { choice: NonNullable<NetworkReadiness["engine"]> }) {
+  return <div className="space-y-2 rounded-xl border p-3">
+    <p className="font-medium">转发引擎：{forwardEngineLabels[choice.effective]}
+      {choice.previous && <span className="ml-2 text-xs font-normal text-muted-foreground">原为 {forwardEngineLabels[choice.previous]}</span>}
+    </p>
+    <p className="text-xs text-muted-foreground wrap-anywhere">{choice.reason}</p>
+    {choice.unavailable && <p role="alert" className="text-destructive wrap-anywhere">无法使用该引擎：{choice.unavailable}</p>}
+    {choice.previous && <p className="text-xs text-muted-foreground">切换引擎时 agent 先建立新路径、确认后再移除旧路径；经旧路径建立的连接会随之结束，需要客户端重连。</p>}
+    {!!choice.differences?.length && <details open={!!choice.previous}>
+      <summary className="cursor-pointer text-xs font-medium">内核转发与 sing-box 的行为差异（{choice.differences.length}）</summary>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{choice.differences.map(d => <li key={d}>{d}</li>)}</ul>
+    </details>}
+  </div>;
+}
+
 function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, profiles, onClose, onSaved }: { serverID: number; draft: Draft; inventory?: NetworkView; profiles: EgressProfile[]; onClose: () => void; onSaved: (op: NetworkOperation) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -287,6 +305,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
     source_mode: "cidr", source_cidrs: [], max_tcp_connections: 128, max_udp_sessions: 0, udp_idle_seconds: 0,
   });
   const [cidrs, setCIDRs] = React.useState((config.source_cidrs ?? []).join("\n"));
+  const [engine, setEngine] = React.useState<ForwardEngine>(initial?.engine ?? "auto");
   const [review, setReview] = React.useState<{ request: ForwardWrite; result: NetworkReadiness } | null>(null);
   const action = deleting ? "delete" : initial ? "update" : "create";
   const path = initial ? `/api/v1/forwards/${initial.id}` : `/api/v1/servers/${serverID}/forwards`;
@@ -300,7 +319,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
   const preview = useMutation({ mutationFn: async () => {
     const body = {
       expected_revision: initial?.revision ?? 0,
-      ...(deleting ? {} : { name: name.trim(), enabled, config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
+      ...(deleting ? {} : { name: name.trim(), enabled, engine, config: { ...config, target_host: target, source_cidrs: sourceCIDRs } }),
     };
     const result = await post<NetworkReadiness>(`${path}/preview`, { ...body, action });
     const request: ForwardWrite = { ...body, operation_id: networkOperationID(), expected_impact: result.impact?.token };
@@ -360,6 +379,7 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
           <ForwardPath config={review.request.config} />
         </>}
       </div>}
+      {review.request.config && review.result.engine && <ForwardEngineReview choice={review.result.engine} />}
       <NetworkChecks view={review.result} />{review.result.impact && <NetworkImpactPreview impact={review.result.impact} />}
       {initial && <p>旧监听端口在清理确认前保持占用。</p>}
       {save.isError && <p role="alert" className="text-destructive">{save.error.message}。{networkRequestUncertain(save.error) ? "请重试同一请求确认结果。" : "请返回编辑并重新预览。"}</p>}
@@ -467,6 +487,14 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
         {!!config.egress_profile_id && <Field label="固定出口版本"><Input aria-label="固定出口版本" type="number" min={1} max={profile?.current_revision} value={config.egress_revision ?? 1} onChange={(e) => patch({ egress_revision: Number(e.target.value) })} /></Field>}
         {config.network !== "udp" && <Field label="最大 TCP 连接数"><Input aria-label="最大 TCP 连接数" type="number" min={1} max={4096} value={config.max_tcp_connections} onChange={(e) => patch({ max_tcp_connections: Number(e.target.value) })} /></Field>}
         {config.network !== "tcp" && <div className="grid gap-3 sm:grid-cols-2"><Field label="最大 UDP 会话数"><Input aria-label="最大 UDP 会话数" type="number" min={1} max={1024} value={config.max_udp_sessions} onChange={(e) => patch({ max_udp_sessions: Number(e.target.value) })} /></Field><Field label="UDP 空闲超时（秒）"><Input aria-label="UDP 空闲超时（秒）" type="number" min={2} max={600} value={config.udp_idle_seconds} onChange={(e) => patch({ udp_idle_seconds: Number(e.target.value) })} /></Field></div>}
+        <Field label="转发引擎" hint={engine === "auto"
+          ? "仅当目标是公网 IPv4 地址、监听全部地址、出口为默认路由或同一网卡的直连出口，且本机防火墙允许时使用内核转发；其余情况使用 sing-box。预览会说明实际选择及原因。"
+          : engine === "nftables" ? "由内核直接转发，不经过 sing-box。无法承载时预览会拒绝并说明原因，不会改用其他引擎。" : "由 sing-box 进程转发，支持全部目标与出口类型。"}>
+          <Select aria-label="转发引擎" value={engine} onChange={(e) => setEngine(e.target.value as ForwardEngine)}>
+            <option value="auto">自动（推荐）</option><option value="singbox">sing-box</option><option value="nftables">nftables 内核转发</option>
+          </Select>
+        </Field>
+        {initial && initial.effective_engine === "singbox" && initial.engine === "singbox" && engine === "singbox" && <p className="text-xs text-muted-foreground">此转发固定使用 sing-box。可改为“自动”并预览，查看是否适合内核转发；不会自动迁移。</p>}
         <p className="text-xs text-muted-foreground">私网目标须先在 VPS 本机配置对应授权，再启用转发。</p>
       </div></details>
       <Switch checked={enabled} onChange={setEnabled} label="启用转发" />
