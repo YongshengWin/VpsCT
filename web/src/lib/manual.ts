@@ -447,8 +447,8 @@ export const manualTopics: ManualTopic[] = [
                 "kind": "table",
                 "headers": ["选项", "效果"],
                 "rows": [
-                  ["双栈，IPv4 优先", "默认。先连 IPv4，不通再用 IPv6。"],
-                  ["双栈，IPv6 优先", "先连 IPv6，不通再用 IPv4。"],
+                  ["双栈，IPv4 优先", "默认。优先用 IPv4 地址。sing-box 节点连不通时会改用 IPv6；Xray 和 mieru 节点只在域名没有 IPv4 记录时才用 IPv6。"],
+                  ["双栈，IPv6 优先", "优先用 IPv6 地址。sing-box 节点连不通时会改用 IPv4；Xray 和 mieru 节点只在域名没有 IPv6 记录时才用 IPv4，所以服务器本身没有 IPv6 时不要给这两类节点选它。"],
                   ["仅 IPv4", "服务器上选择时是限制：只使用 IPv4 出站，全部节点生效，节点不能单独更改。在节点上选择时只表示域名目标只用 IPv4 地址。"],
                   ["仅 IPv6", "域名目标只用 IPv6 地址，没有 IPv6 记录的网站会打不开。"]
                 ]

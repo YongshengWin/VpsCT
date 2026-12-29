@@ -52,8 +52,8 @@ interface ServerForm {
 }
 
 const RESOLVE_STRATEGY_HINTS: Record<ResolveStrategy, string> = {
-  prefer_ipv4: "域名目标先连 IPv4，不通再用 IPv6。节点可在详情里单独设置。",
-  prefer_ipv6: "域名目标先连 IPv6，不通再用 IPv4。客户端直接发来的 IP 地址不受影响；Snell 节点不支持。",
+  prefer_ipv4: "域名目标优先用 IPv4 地址。节点可在详情里单独设置。",
+  prefer_ipv6: "域名目标优先用 IPv6 地址。服务器没有 IPv6 时，Xray 和 mieru 节点访问双栈网站会失败（sing-box 节点会自动改用 IPv4）。客户端直接发来的 IP 地址不受影响；Snell 节点不支持。",
   ipv4_only: "只使用 IPv4 出站，可避免 IPv6 抖动。对这台服务器的全部节点生效，节点不能单独更改。",
   ipv6_only: "域名目标只用 IPv6 地址，没有 IPv6 记录的网站会打不开。客户端直接发来的 IPv4 地址仍走 IPv4；Snell 节点不支持。",
 };
