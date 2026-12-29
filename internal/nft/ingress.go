@@ -22,6 +22,8 @@ type ingressEntry struct {
 	Table   string                       `json:"table"`
 	Name    string                       `json:"name"`
 	Chain   string                       `json:"chain"`
+	Type    string                       `json:"type"`
+	Prio    json.RawMessage              `json:"prio"`
 	Hook    string                       `json:"hook"`
 	Policy  string                       `json:"policy"`
 	Comment string                       `json:"comment"`
@@ -32,6 +34,7 @@ type ingressEntry struct {
 type ingressObject struct {
 	Chain *ingressEntry `json:"chain"`
 	Rule  *ingressEntry `json:"rule"`
+	Set   *ingressSet   `json:"set"`
 }
 
 var errForeignIngress = errors.New("[ingress_policy_unsupported] 无法证明其他入站防火墙规则与节点端口兼容，请检查主机防火墙并手动放行；不会修改外部规则")
@@ -141,6 +144,7 @@ func ingressResourceRules(snapshot []byte, nodes []agentproto.NodeSpec, forwards
 			// an unknown constrained chain still fails closed.
 			if constrained && len(ports["tcp"])+len(ports["udp"]) > 0 &&
 				!tailscaleInputCompatible(c, chainRules, doc.Nftables) &&
+				!fail2banInputCompatible(c, chainRules, doc.Nftables, ports) &&
 				!compatInputDisjoint(c, chainRules, ports, compat[c.Family]) {
 				return "", errForeignIngress
 			}
