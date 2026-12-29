@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/desired"
 	"ctlvps/internal/domain"
 	"ctlvps/internal/httpx"
-	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/safehttp"
 	"ctlvps/internal/store"
 	"ctlvps/internal/traffic"
@@ -445,110 +445,28 @@ func (a *API) agentDesired(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	version, err := a.Store.NetworkBindingVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
 	ds, err := desired.Load(rec)
 	if err != nil {
 		return err
 	}
-	tlsVersion, err := a.Store.TLSTransportVersion(r.Context(), ac.Server.ID)
+	required, err := a.agentRequirements(r.Context(), ac.Server.ID, ds)
 	if err != nil {
 		return err
 	}
-	tlsVersion = max(tlsVersion, ds.TLSTransportVersion)
-	if tlsVersion > 0 && r.Header.Get(agentproto.TLSTransportHeader) != fmt.Sprint(tlsVersion) {
-		return httpx.E(409, "agent_upgrade_required", "当前配置或清理需要支持普通 TLS 传输的 agent；请先升级")
-	}
-	xrayVersion, err := a.Store.XrayVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	xrayVersion = max(xrayVersion, ds.XrayVersion)
-	if xrayVersion > 0 && r.Header.Get(agentproto.XrayHeader) != fmt.Sprint(xrayVersion) {
-		return httpx.E(409, "agent_upgrade_required", "当前配置或清理需要支持 XHTTP 的 agent；请先升级")
-	}
-	version = max(version, ds.NetworkBindingVersion)
-	egressVersion, err := a.Store.NetworkEgressVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	egressVersion = max(egressVersion, ds.NetworkEgressVersion)
-	wgVersion, err := a.Store.NetworkWireGuardVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	wgVersion = max(wgVersion, ds.NetworkWireGuardVersion)
-	mitaVersion, err := a.Store.MitaVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	mitaVersion = max(mitaVersion, ds.MitaVersion)
-	if mitaVersion > 0 && r.Header.Get(networkconfig.MitaHeader) != fmt.Sprint(mitaVersion) {
-		return httpx.E(409, "mita_version", "当前配置或清理需要支持 mita 的 agent")
-	}
-	sshVersion, err := a.Store.NetworkSSHVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	sshVersion = max(sshVersion, ds.NetworkSSHVersion)
-	forwardVersion, err := a.Store.NetworkForwardVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	forwardVersion = max(forwardVersion, ds.NetworkForwardVersion)
-	if len(ds.Forwards) > 0 {
-		forwardVersion = max(forwardVersion, agentproto.NetworkForwardVersion)
-	}
-	if forwardVersion > 0 {
-		version = max(version, agentproto.NetworkBindingVersion)
-	}
-	for _, n := range ds.Nodes {
-		if n.Network != nil {
-			version = max(version, agentproto.NetworkBindingVersion)
-			if n.Network.WireGuard != nil {
-				wgVersion = max(wgVersion, agentproto.NetworkWireGuardVersion)
-			}
-			if n.Network.SSH != nil {
-				sshVersion = max(sshVersion, agentproto.NetworkSSHVersion)
-			}
-			if n.Network.HasTransport() {
-				egressVersion = max(egressVersion, agentproto.NetworkEgressVersion)
+	declared := agentcap.SupportedByHeaders(r.Header)
+	for _, c := range agentcap.Gated() {
+		need := required.Version(c)
+		if need == 0 {
+			continue
+		}
+		if c == agentcap.NetworkBinding {
+			if err := a.Store.RequireNoNetworkMaintenance(r.Context(), ac.Server.ID); err != nil {
+				return networkOperationError(err)
 			}
 		}
-	}
-	if version > 0 {
-		if err := a.Store.RequireNoNetworkMaintenance(r.Context(), ac.Server.ID); err != nil {
-			return networkOperationError(err)
+		if have, _ := declared(c); have != need {
+			return httpx.E(http.StatusConflict, c.GateCode, c.Hints.Gate)
 		}
-	}
-	if version > 0 && r.Header.Get(agentproto.NetworkBindingHeader) != fmt.Sprint(version) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用网络绑定，需要支持该配置版本的 agent；请先升级")
-	}
-	if ds.UsesResolveStrategy() && r.Header.Get(networkconfig.ResolveStrategyHeader) != fmt.Sprint(networkconfig.ResolveStrategyVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器或其节点已设置出口解析策略，需要支持该设置的 agent；请先升级")
-	}
-	if ds.IPv6IngressVersion > 0 && r.Header.Get(networkconfig.IPv6IngressHeader) != fmt.Sprint(ds.IPv6IngressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "仅 IPv6 节点需要支持该入口策略的 agent")
-	}
-	if ds.NetworkIngressVersion > 0 && r.Header.Get(agentproto.NetworkIngressHeader) != fmt.Sprint(ds.NetworkIngressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用入口来源策略，需要支持该配置版本的 agent；请先升级")
-	}
-	if egressVersion > 0 && r.Header.Get(agentproto.NetworkEgressHeader) != fmt.Sprint(egressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用中转出口，需要支持该配置版本的 agent；请先升级")
-	}
-	if wgVersion > 0 && r.Header.Get(agentproto.NetworkWireGuardHeader) != fmt.Sprint(wgVersion) {
-		return httpx.E(409, "agent_upgrade_required", "WireGuard 中转或清理需要兼容的 agent")
-	}
-	if sshVersion > 0 && r.Header.Get(agentproto.NetworkSSHHeader) != fmt.Sprint(sshVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用 SSH 中转，需要支持该协议的 agent")
-	}
-	if forwardVersion > 0 && r.Header.Get(agentproto.NetworkForwardHeader) != fmt.Sprint(forwardVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器存在固定转发或清理任务，需要支持该配置版本的 agent")
-	}
-	if ds.ForwardUDPVersion > 0 && r.Header.Get(networkconfig.ForwardUDPHeader) != fmt.Sprint(networkconfig.ForwardUDPVersion) {
-		return httpx.E(409, "agent_upgrade_required", "UDP 固定转发需要支持会话管理的新 agent，请先升级")
 	}
 	if q := r.URL.Query().Get("if_not_revision"); q != "" && q == fmt.Sprint(rec.Revision) {
 		w.WriteHeader(http.StatusNotModified)

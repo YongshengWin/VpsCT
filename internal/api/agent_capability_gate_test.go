@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
+	"ctlvps/internal/store"
 )
 
 // Wire contract of the desired-state capability gates, spelled out as
@@ -242,5 +246,78 @@ func TestResolveStrategySavePrecheckKeepsWireContract(t *testing.T) {
 	c.do("POST", agentproto.PathHeartbeat, hb, 200)
 	if v, _ := keyRequest(t, c, "PUT", path, write, fields, nil, 200); v["resolve_strategy"] != "prefer_ipv6" {
 		t.Fatal("capable agent refused")
+	}
+}
+
+// The same requirements which gate delivery can be compared with an agent
+// described by its diagnostics or by a release, without fetching anything.
+func TestAgentCapabilityGapsFollowDesiredStateAndFloors(t *testing.T) {
+	c := setupAPIKeyTest(t)
+	ctx := context.Background()
+	srv := c.do("POST", "/api/v1/servers", map[string]any{"name": "gaps"}, 201)
+	id := int64(srv["id"].(float64))
+	list := func(agent agentcap.Supported) (string, string) {
+		t.Helper()
+		required, lacking, err := c.api.agentCapabilityGaps(ctx, id, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var need, lack []string
+		for _, r := range required {
+			need = append(need, r.Capability.Name)
+		}
+		for _, l := range lacking {
+			if l.Hint == "" || l.Label == "" || l.Code == "" {
+				t.Fatalf("lack without wording: %+v", l)
+			}
+			lack = append(lack, l.Name)
+		}
+		return strings.Join(need, " "), strings.Join(lack, " ")
+	}
+	old, ok := agentcap.SupportedByRelease("v0.1.8")
+	if !ok {
+		t.Fatal("release not ordered")
+	}
+	// A plain server requires nothing, and asking publishes nothing.
+	revision := func() int64 {
+		rec, err := c.api.Store.LatestDesiredState(ctx, id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return rec.Revision
+	}
+	before := revision()
+	if need, lack := list(old); need != "" || lack != "" {
+		t.Fatal("requirements of a plain server:", need, lack)
+	}
+	if revision() != before {
+		t.Fatal("reading the gaps published a desired state")
+	}
+	if _, err := c.api.Store.DB().Exec(`INSERT INTO server_xray_requirements VALUES(?,1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if need, lack := list(old); need != "xray" || lack != "xray" {
+		t.Fatal("floor alone:", need, lack)
+	}
+	ds := &agentproto.DesiredState{ServerID: id, ResolveStrategy: "prefer_ipv6", Forwards: []agentproto.ForwardSpec{{ForwardID: 1}}}
+	ds.Hash = agentproto.ContentHash(ds)
+	payload, _ := json.Marshal(ds)
+	if _, err := c.api.Store.CreateDesiredState(ctx, id, payload, ds.Hash); err != nil {
+		t.Fatal(err)
+	}
+	const all = "xray network_binding resolve_strategy network_forward"
+	if need, lack := list(old); need != all || lack != "xray resolve_strategy" {
+		t.Fatal("v0.1.8 agent:", need, "/", lack)
+	}
+	var reported agentproto.Diagnostics
+	if need, lack := list(agentcap.SupportedByDiagnostics(&reported)); need != all || lack != all {
+		t.Fatal("silent agent:", need, "/", lack)
+	}
+	agentcap.FillDiagnostics(&reported, agentcap.Platform{GOOS: "linux", GOARCH: "amd64", Xray: true})
+	if need, lack := list(agentcap.SupportedByDiagnostics(&reported)); need != all || lack != "" {
+		t.Fatal("current agent:", need, "/", lack)
+	}
+	if _, _, err := c.api.agentCapabilityGaps(ctx, id+1000, old); err != nil {
+		t.Fatal("unknown server is judged as having no requirements:", err)
 	}
 }
