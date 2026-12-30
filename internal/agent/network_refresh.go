@@ -59,7 +59,9 @@ func decodeNetworkRecovery(raw []byte, state *State) (*networkDesiredCache, erro
 		c.nodes[n.NodeID] = true
 	}
 	for _, f := range ds.Forwards {
-		if !f.Blocked && !f.Retired {
+		// A forward the kernel carries has no binding in the plan: counting
+		// it here would find it missing and reapply the state every time.
+		if !f.Blocked && !f.Retired && forwardEngineName(f) == forwardEngineSingBox {
 			c.forwards[f.ForwardID] = true
 		}
 	}

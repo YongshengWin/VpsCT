@@ -1,6 +1,8 @@
 package diskbudget
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"testing"
 )
@@ -16,6 +18,11 @@ func TestMaintenanceHeadroom(t *testing.T) {
 		e := checkSpace(c.capacity, c.available, c.inodes, c.bytes, 16)
 		if (e == nil) != c.ok {
 			t.Fatalf("budget result %v for %+v", e, c)
+		}
+		// A refusal must stay recognisable through wrapping: the agent update
+		// reports it as missing space, not as a failed download.
+		if e != nil && !errors.Is(fmt.Errorf("download: %w", e), ErrInsufficient) {
+			t.Fatalf("refusal %v is not ErrInsufficient", e)
 		}
 	}
 }

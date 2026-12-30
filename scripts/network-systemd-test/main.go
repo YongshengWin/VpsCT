@@ -125,6 +125,20 @@ func probe(i int, transport, target string) (string, error) {
 	b, err := exec.CommandContext(ctx, "ip", "netns", "exec", "landing", "/fixtures/probe", "client-probe", fmt.Sprint(1080+i), transport, target).CombinedOutput()
 	return strings.TrimSpace(string(b)), err
 }
+
+// probeSettled repeats a probe that could not complete. The data plane settles
+// asynchronously after a guard run, a core restart or a link change, and one
+// exchange proves no continuity either way. An answer is never retried: traffic
+// that arrives with the wrong identity fails at once.
+func probeSettled(i int, transport, target string) (got string, err error) {
+	for attempt := 1; ; attempt++ {
+		if got, err = probe(i, transport, target); err == nil || attempt == 5 {
+			return got, err
+		}
+		fmt.Fprintf(os.Stderr, "probe retry %d: node %d %s %s: %v\n", attempt, i, transport, target, err)
+		time.Sleep(time.Second)
+	}
+}
 func dumpNetworkFailure() {
 	// Capture evidence before deferred shutdown revokes leases or stops clients.
 	// Only isolated fixture logs/rules are read; never print generated credentials.
@@ -149,7 +163,7 @@ func verify(i int) {
 			want = fmt.Sprintf("2001:db8:%d::1", i+1)
 		}
 		for _, transport := range []string{"tcp", "greeting", "udp"} {
-			got, err := probe(i, transport, target)
+			got, err := probeSettled(i, transport, target)
 			if err != nil || got != want {
 				dumpNetworkFailure()
 				panic(fmt.Sprintf("node %d %s %s: got %q, want %q, err %v", i, transport, target, got, want, err))

@@ -123,19 +123,23 @@ try{
  await page.getByRole('button',{name:'添加单机转发',exact:true}).click();
  const forwardDialog=page.getByRole('dialog');
  const networkSelect=forwardDialog.getByRole('combobox',{name:'传输类型'});
- await networkSelect.scrollIntoViewIfNeeded();
- await networkSelect.focus();
- await page.keyboard.press('ArrowDown');
- await page.getByRole('option',{name:'UDP',exact:true}).waitFor();
- await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ // The list closes on any scroll or resize, and the dialog is still settling
+ // when it opens, so a choice is retried until the control shows it.
+ const choose=async(select,name)=>{
+  for(let attempt=0;;attempt++){
+   try{
+    await select.scrollIntoViewIfNeeded();await select.focus();await page.keyboard.press('ArrowDown');
+    await page.getByRole('option',{name,exact:true}).click({timeout:3000});
+    await select.filter({hasText:name}).waitFor({timeout:3000});
+    return;
+   }catch(e){if(attempt>=9)throw e;}
+  }
+ };
+ await choose(networkSelect,'UDP');
  await forwardDialog.getByText('高级设置（监听地址、出口版本与连接数）',{exact:true}).click();
  assert.equal(await forwardDialog.getByLabel('UDP 空闲超时（秒）').inputValue(),'30');
  assert.equal(await forwardDialog.getByLabel('最大 TCP 连接数').count(),0);
- await networkSelect.scrollIntoViewIfNeeded();
- await networkSelect.focus();
- await page.keyboard.press('ArrowDown');
- await page.getByRole('option',{name:'TCP + UDP',exact:true}).waitFor();
- await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await choose(networkSelect,'TCP + UDP');
  assert.equal(await forwardDialog.getByLabel('最大 TCP 连接数').inputValue(),'128');
  assert.equal(await forwardDialog.getByLabel('最大 UDP 会话数').inputValue(),'128');
  await page.keyboard.press('Escape');

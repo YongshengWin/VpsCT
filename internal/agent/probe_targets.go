@@ -26,12 +26,30 @@ func (a *Agent) probeTargets() []probeTarget {
 		plan = a.bindings.plan
 		unhealthy = a.bindings.forwardStatus()
 	}
-	return desiredProbeTargets(ds, plan, unhealthy)
+	return desiredProbeTargets(ds, plan, unhealthy, a.kernelServed())
+}
+
+// kernelServed names the forwards the kernel engine carries without a
+// complaint. They have no binding in the plan, so the plan cannot vouch for
+// them.
+func (a *Agent) kernelServed() map[int64]bool {
+	engine := a.engines()[networkconfig.ForwardEngineNftables]
+	if engine == nil {
+		return nil
+	}
+	failed := engine.Status()
+	out := map[int64]bool{}
+	for _, id := range engine.Serving() {
+		if failed[id] == "" {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 // desiredProbeTargets is the pure part: which subjects exist, and for each the
 // literal endpoint and local binding the core itself was given.
-func desiredProbeTargets(ds *agentproto.DesiredState, plan *networkguard.Plan, unhealthy map[int64]string) []probeTarget {
+func desiredProbeTargets(ds *agentproto.DesiredState, plan *networkguard.Plan, unhealthy map[int64]string, kernel map[int64]bool) []probeTarget {
 	applied := map[agentproto.ResourceIdentity]networkguard.Binding{}
 	if plan != nil {
 		for _, b := range plan.Bindings {
@@ -56,6 +74,15 @@ func desiredProbeTargets(ds *agentproto.DesiredState, plan *networkguard.Plan, u
 			// The target is only reachable through the tunnel or proxy the
 			// core holds; a connect from the host would take another path.
 			t.status, t.reason = agentproto.ProbeUnsupported, "tunnel_egress"
+		case kernel[f.ForwardID] && forwardEngineName(f) != forwardEngineSingBox:
+			// The kernel forwards along the host's own route to a literal
+			// address, which is the path a connect from the host takes.
+			ip, err := netip.ParseAddr(f.Config.TargetHost)
+			if err != nil {
+				t.status, t.reason = agentproto.ProbeSkipped, "not_applied"
+				break
+			}
+			t.address, t.port = ip.String(), f.Config.TargetPort
 		case !bound || unhealthy[f.ForwardID] != "":
 			t.status, t.reason = agentproto.ProbeSkipped, "not_applied"
 		default:

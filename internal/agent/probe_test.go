@@ -447,7 +447,7 @@ func TestProbeTargetsFollowTheAppliedEgress(t *testing.T) {
 	}}
 	ds := &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{plain, both, udp, tunnel, bound, v6, pendingForward, unhealthy, blocked, retired, domain, unbound}, Nodes: []agentproto.NodeSpec{node, wireguard, unapplied, {NodeID: 24}}}
 	got := map[probeKey]probeTarget{}
-	for _, target := range desiredProbeTargets(ds, plan, map[int64]string{8: "interface lost"}) {
+	for _, target := range desiredProbeTargets(ds, plan, map[int64]string{8: "interface lost"}, nil) {
 		if _, dup := got[target.key]; dup {
 			t.Fatal("duplicate subject", target.key)
 		}
@@ -481,7 +481,7 @@ func TestProbeTargetsFollowTheAppliedEgress(t *testing.T) {
 		}
 		t.FailNow()
 	}
-	if desiredProbeTargets(&agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{plain}}, nil, nil)[0].reason != "not_applied" {
+	if desiredProbeTargets(&agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{plain}}, nil, nil, nil)[0].reason != "not_applied" {
 		t.Fatal("a forward without a binding plan was dialled")
 	}
 }
@@ -526,7 +526,7 @@ func TestStandbyProbeTargets(t *testing.T) {
 	ds := &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{plain, bound, v6, udp, tunnel, pending, private, granted, none}}
 	got := map[int64]probeTarget{}
 	active := 0
-	for _, target := range desiredProbeTargets(ds, plan, nil) {
+	for _, target := range desiredProbeTargets(ds, plan, nil, nil) {
 		if target.key.kind != agentproto.ProbeForwardStandby {
 			active++
 			continue
@@ -598,5 +598,26 @@ func TestAgentHeartbeatCarriesProbesOnlyForADeclaringController(t *testing.T) {
 	none.probeResponse(nil, agentproto.HeartbeatResponse{})
 	if none.probeWake() != nil {
 		t.Fatal("an agent without a prober exposed a wake channel")
+	}
+}
+
+// The kernel engine keeps no binding in the plan, so its forwards are dialled
+// on the engine's word: only those it serves without a complaint.
+func TestKernelForwardProbeTarget(t *testing.T) {
+	f := agentproto.ForwardSpec{ForwardID: 8, Revision: 3, Engine: networkconfig.ForwardEngineNftables}
+	f.Config.Network, f.Config.ListenPort, f.Config.TargetHost, f.Config.TargetPort = "both", 443, "203.0.113.10", 8443
+	ds := &agentproto.DesiredState{Forwards: []agentproto.ForwardSpec{f}}
+	got := desiredProbeTargets(ds, nil, nil, map[int64]bool{8: true})[0]
+	if got.reason != "" || got.address != "203.0.113.10" || got.port != 8443 || got.iface != "" || got.source != "" {
+		t.Fatalf("served kernel forward: %+v", got)
+	}
+	if got := desiredProbeTargets(ds, nil, nil, nil)[0]; got.reason != "not_applied" || got.address != "" {
+		t.Fatalf("kernel forward which is not served: %+v", got)
+	}
+	// The engine's word covers only forwards which ask for it.
+	f.Engine = ""
+	ds.Forwards[0] = f
+	if got := desiredProbeTargets(ds, nil, nil, map[int64]bool{8: true})[0]; got.reason != "not_applied" {
+		t.Fatalf("proxied forward without a binding: %+v", got)
 	}
 }
