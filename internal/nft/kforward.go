@@ -186,10 +186,12 @@ func KernelForwardRules(plan KernelForwardPlan) (string, error) {
 		}
 		fmt.Fprintf(&guard, "%s ct status & dnat != dnat drop\n", own)
 		fmt.Fprintf(&guard, "%s ct reply ip saddr != %s drop\n", own, f.Target)
-		fmt.Fprintf(&guard, "%s ct reply proto-src != %d drop\n", own, f.TargetPort)
 		fmt.Fprintf(&guard, "%s ct direction original oifname != %q drop\n", own, f.Interface)
 		fmt.Fprintf(&guard, "%s ct direction reply iifname != %q drop\n", own, f.Interface)
 		for _, network := range networks {
+			// nft before 1.0.9 knows a conntrack port only as a port of a
+			// named transport protocol, so the port fence is per protocol.
+			fmt.Fprintf(&guard, "%s meta l4proto %s ct reply proto-src != %d drop\n", own, network, f.TargetPort)
 			limit := f.MaxTCP
 			if network == "udp" {
 				limit = f.MaxUDP

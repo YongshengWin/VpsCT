@@ -66,7 +66,8 @@ func TestKernelForwardRulesProperties(t *testing.T) {
 		// Egress fences: exact target, port and interface.
 		`guard ct mark 0x45000003 ct status & dnat != dnat drop`,
 		`guard ct mark 0x45000003 ct reply ip saddr != 203.0.113.10 drop`,
-		`guard ct mark 0x45000003 ct reply proto-src != 443 drop`,
+		`guard ct mark 0x45000003 meta l4proto tcp ct reply proto-src != 443 drop`,
+		`guard ct mark 0x45000003 meta l4proto udp ct reply proto-src != 443 drop`,
 		`guard ct mark 0x45000003 ct direction original oifname != "eth0" drop`,
 		`guard ct mark 0x45000003 ct direction reply iifname != "eth0" drop`,
 		// Limits.
