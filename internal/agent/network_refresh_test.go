@@ -298,3 +298,32 @@ func TestSOCKS5DNSRenewalAndChangeBeforeCoreApply(t *testing.T) {
 		})
 	}
 }
+
+// A forward the kernel carries has no binding in the plan. It must not look
+// like a binding which went missing, or the agent reapplies its whole state
+// every ten seconds for as long as the forward exists.
+func TestKernelForwardDoesNotScheduleNetworkRefresh(t *testing.T) {
+	a, ds, _ := recoveryFixture(t)
+	ds.Nodes = nil
+	kernel := kernelSpec(8, 443)
+	kernel.Config.Network, kernel.Config.MaxUDPSessions, kernel.Config.UDPIdleSeconds = "tcp", 0, 0
+	ds.NetworkForwardVersion, ds.NetworkBindingVersion = agentproto.NetworkForwardVersion, agentproto.NetworkBindingVersion
+	a.bindings.plan = &networkguard.Plan{}
+	for _, engine := range []string{networkconfig.ForwardEngineNftables, ""} {
+		kernel.Engine, ds.ForwardNftablesVersion = engine, 0
+		if engine != "" {
+			ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+		}
+		ds.Forwards = []agentproto.ForwardSpec{kernel}
+		ds.Hash = agentproto.ContentHash(ds)
+		a.State.NetworkDesiredHash = ds.Hash
+		raw, _ := json.Marshal(ds)
+		if err := a.saveNetworkDesired(raw); err != nil {
+			t.Fatal(err)
+		}
+		// The proxied forward is the control: without a binding it is due.
+		if due := a.networkRefreshDue(time.Now()); due != (engine == "") {
+			t.Fatalf("engine %q without a binding: reapplication due = %v", engine, due)
+		}
+	}
+}
