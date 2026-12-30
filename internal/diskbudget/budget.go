@@ -10,16 +10,25 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// ErrInsufficient matches every refusal for lack of space or inodes, so a
+// caller can report it as such rather than as a failure of its own step.
+var ErrInsufficient = errors.New("insufficient maintenance space")
+
+type insufficient string
+
+func (e insufficient) Error() string      { return string(e) }
+func (insufficient) Is(target error) bool { return target == ErrInsufficient }
+
 func checkSpace(capacity, available, inodes uint64, bytes int64, files uint64) error {
 	if bytes < 0 || bytes > 64<<30 || files > 1<<20 {
 		return errors.New("invalid maintenance space budget")
 	}
 	reserve := max(uint64(256<<20), capacity/20)
 	if available < reserve || uint64(bytes) > available-reserve {
-		return fmt.Errorf("维护空间不足：需额外 %d MiB，且保留至少 %d MiB", (bytes+(1<<20)-1)>>20, reserve>>20)
+		return insufficient(fmt.Sprintf("维护空间不足：需额外 %d MiB，且保留至少 %d MiB", (bytes+(1<<20)-1)>>20, reserve>>20))
 	}
 	if inodes < files+128 {
-		return errors.New("维护 inode 余量不足")
+		return insufficient("维护 inode 余量不足")
 	}
 	return nil
 }

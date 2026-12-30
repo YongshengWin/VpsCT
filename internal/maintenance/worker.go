@@ -216,6 +216,9 @@ func (m *Manager) updateAgent(ctx context.Context, s Spec, log io.Writer, stage 
 	stage("running", "download", "正在下载并校验控制端提供的 agent")
 	newPath, oldPath := m.path(s.ID, "agent.new"), m.path(s.ID, "agent.previous")
 	if err := downloadAgent(ctx, s.DownloadURL, s.SHA256, newPath); err != nil {
+		if errors.Is(err, diskbudget.ErrInsufficient) {
+			return "failed", "维护目录空间不足，未下载新 agent，原 agent 保持运行", err
+		}
 		return "failed", "下载或 SHA256 校验失败，原 agent 未更换", err
 	}
 	payload, err := os.Open(newPath)
