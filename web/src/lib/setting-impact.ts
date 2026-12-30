@@ -24,26 +24,20 @@ export interface RestartSummary {
   headline: string;
 }
 
-const NAMED = 3;
-
-function named(items: { name: string }[], unit: string) {
-  const names = items.slice(0, NAMED).map((v) => `「${v.name}」`).join("、");
-  return items.length > NAMED ? `${names}等 ${items.length} ${unit}` : names;
-}
-
 // 只统计真正会重启的其他对象：被修改的节点本身、停止或恢复的对象都不要求确认。
 export function restartSummary(preview: SettingImpactPreview | null | undefined): RestartSummary {
   const impact = preview?.impact;
   const nodes = (impact?.nodes ?? []).filter((n) => n.effect === "restart");
   const forwards = (impact?.forwards ?? []).filter((f) => f.effect === "restart");
+  // 名称在下方列表里逐条给出，这里只说数量和后果。
   const parts: string[] = [];
-  if (nodes.length) parts.push(`${nodes.length} 个节点（${named(nodes, "个")}）`);
-  if (forwards.length) parts.push(`${forwards.length} 条转发（${named(forwards, "条")}）`);
+  if (nodes.length) parts.push(`${nodes.length} 个节点`);
+  if (forwards.length) parts.push(`${forwards.length} 条转发`);
   return {
     nodes,
     forwards,
     shared: impact?.restart_scope === "server_singbox",
     needsConfirm: nodes.length + forwards.length > 0,
-    headline: parts.length ? `保存后 ${parts.join("和 ")}会重启，连接短暂中断。` : "",
+    headline: parts.length ? `这台服务器上另外 ${parts.join("和 ")}的连接会断开几秒，随后自动恢复。` : "",
   };
 }

@@ -19,11 +19,11 @@ test("the edited node is not counted among the interrupted ones", () => {
   assert.equal(s.needsConfirm, true);
   assert.equal(s.shared, true);
   assert.deepEqual(s.nodes.map((n) => n.node_id), [2, 3]);
-  assert.equal(s.headline, "保存后 2 个节点（「node-2」、「node-3」）和 1 条转发（「fwd-1」）会重启，连接短暂中断。");
+  assert.equal(s.headline, "这台服务器上另外 2 个节点和 1 条转发的连接会断开几秒，随后自动恢复。");
 });
 
 test("long lists name the first few and give the total", () => {
   const s = restartSummary(preview([1, 2, 3, 4, 5].map((id) => node(id, "restart")), []));
-  assert.equal(s.headline, "保存后 5 个节点（「node-1」、「node-2」、「node-3」等 5 个）会重启，连接短暂中断。");
-  assert.equal(restartSummary(preview([], [forward(7, "restart")])).headline, "保存后 1 条转发（「fwd-7」）会重启，连接短暂中断。");
+  assert.equal(s.headline, "这台服务器上另外 5 个节点的连接会断开几秒，随后自动恢复。");
+  assert.equal(restartSummary(preview([], [forward(7, "restart")])).headline, "这台服务器上另外 1 条转发的连接会断开几秒，随后自动恢复。");
 });
