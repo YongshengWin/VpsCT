@@ -8,6 +8,10 @@ export class ApiError extends Error {
   }
 }
 
+// Waits before repeating a read the controller was too busy to serve, in
+// milliseconds; each is jittered so parallel reads do not return together.
+export const busyDelays = [300, 800, 1600];
+
 let csrfPending: Promise<string> | undefined;
 async function csrf(): Promise<string> {
   if (!csrfPending) csrfPending = fetch("/api/v1/auth/csrf", { credentials: "same-origin", cache: "no-store" }).then(async r => r.ok ? (await r.json()).token as string : "").finally(() => { csrfPending = undefined; });
@@ -26,7 +30,14 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && !["/api/v1/auth/login", "/api/v1/auth/login/2fa", "/api/v1/auth/setup"].includes(path)) {
     headers["X-CSRF-Token"] = await csrf();
   }
-  const res = await fetch(path, { ...init, headers, body, credentials: "same-origin" });
+  let res = await fetch(path, { ...init, headers, body, credentials: "same-origin" });
+  // The controller answers 429 at once when too many requests are in flight,
+  // which a page that loads many lists together can cause by itself. A read
+  // is safe to repeat; a write is left to the person who made it.
+  for (let attempt = 0; attempt < busyDelays.length && res.status === 429 && method === "GET" && !init.signal?.aborted; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, busyDelays[attempt] * (0.5 + Math.random())));
+    res = await fetch(path, { ...init, headers, body, credentials: "same-origin" });
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown = null;
