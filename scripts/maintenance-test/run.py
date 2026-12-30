@@ -131,8 +131,10 @@ match = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z0-9.-]+)?', initial_versio
 assert match, initial_version
 major, minor, patch = map(int, match.groups())
 update_version, broken_version, corrupt_version, schema_version_target, legacy_version = (
-    f'v{major}.{minor}.{patch + offset}-maintenance-test' for offset in (1, 2, 3, 4, 5)
+    f'v{major}.{minor}.{patch + offset}' for offset in (1, 2, 3, 4, 5)
 )
+# These are plain release versions on purpose: a version with a suffix is a
+# prerelease, which the controller refuses while the prerelease channel is off.
 # git describe output of a local build made after the newest fixture release.
 development_version = f'v{major}.{minor}.{patch + 6}-maintenance-test-3-gabc1234-dirty'
 for name, target in [('current', 'releases/initial'), ('ctlvpsd', 'current/ctlvpsd'), ('agents', 'current/agents')]:
@@ -287,6 +289,9 @@ print('PASS development build installs a release after the schema preflight', fl
 channel = 'maintenance.prerelease_channel'
 assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
 assert request('/api/v1/settings')[channel] == '0'
+refused = request('/api/v1/system/maintenance', {'id': uuid.uuid4().hex, 'role': 'controller', 'action': 'update',
+                  'version': update_version + '-rc.1', 'purge': False, 'confirm': 'VpsCT', 'password': password}, 409)
+assert refused['error']['code'] == 'prerelease_channel_disabled', refused
 request('/api/v1/settings', {channel: 'yes'}, 400, method='PUT')
 assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
 assert request('/api/v1/settings', {channel: '1'}, method='PUT')[channel] == '1'
@@ -295,7 +300,7 @@ request('/api/v1/settings', {channel: '0'}, method='PUT')
 assert request('/api/v1/system/maintenance')['prerelease_channel'] is False
 changes = [e for e in request('/api/v1/audit?limit=200') if e['action'] == 'maintenance.prerelease_channel']
 assert [e['detail']['enabled'] for e in changes] == [False, True] and all(e['username'] == 'test-admin' for e in changes), changes
-print('PASS prerelease channel defaults off and records each change in the audit log', flush=True)
+print('PASS prerelease channel defaults off, refuses a prerelease target while off, and audits each change', flush=True)
 
 # HTTPS loopback bridge, with an isolated trusted test certificate, lets the
 # real agent and detached worker report after their original service exits.
