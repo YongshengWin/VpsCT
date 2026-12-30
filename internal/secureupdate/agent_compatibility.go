@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"ctlvps/internal/agentcap"
@@ -201,11 +202,43 @@ func (r agentRequirements) check(c networkconfig.ExecutableCapabilities) error {
 	if r.NAT > 0 && c.NAT < r.NAT {
 		return errors.New("候选 agent 不支持已启用的 NAT 端口适配，拒绝降级")
 	}
-	if r.ListenBinding > 0 && r.ListenBinding != c.ListenBinding || r.ForwardDNS > 0 && r.ForwardDNS != c.ForwardDNS || r.ForwardPrivate > 0 && r.ForwardPrivate != c.ForwardPrivate || r.ForwardTransport > 0 && r.ForwardTransport != c.ForwardTransport {
-		return errors.New("候选 agent 不支持已启用的监听或固定转发能力，拒绝降级")
+	// Name what the installed configuration uses and the candidate lacks, so
+	// the operator knows which feature to remove or which version to choose.
+	type need struct {
+		lacking bool
+		name    string
 	}
-	if c.Schema != 1 || r.IPv6Ingress != 0 && c.IPv6Ingress != r.IPv6Ingress || r.Mita > 0 && c.Mita != r.Mita || (r.WireGuard > 0 && c.NetworkWireGuard != r.WireGuard) || (r.SSH > 0 && c.NetworkSSH != r.SSH) || (r.Binding > 0 && c.NetworkBinding != r.Binding) || (r.Egress > 0 && c.NetworkEgress != r.Egress) || (r.Forward > 0 && c.NetworkForward != r.Forward) || (r.billingRequired() && c.NetworkBilling != networkconfig.BillingVersion) {
-		return errors.New("候选 agent 不支持本机已启用的网络或计量协议，拒绝降级；原程序保持不变")
+	lacking := func(needs []need) string {
+		names := []string{}
+		for _, n := range needs {
+			if n.lacking {
+				names = append(names, n.name)
+			}
+		}
+		return strings.Join(names, "、")
+	}
+	if names := lacking([]need{
+		{r.ListenBinding > 0 && r.ListenBinding != c.ListenBinding, "指定监听地址"},
+		{r.ForwardDNS > 0 && r.ForwardDNS != c.ForwardDNS, "固定转发域名目标"},
+		{r.ForwardPrivate > 0 && r.ForwardPrivate != c.ForwardPrivate, "固定转发内网目标"},
+		{r.ForwardTransport > 0 && r.ForwardTransport != c.ForwardTransport, "固定转发业务出口"},
+	}); names != "" {
+		return errors.New("候选 agent 不支持本机已启用的" + names + "，拒绝降级")
+	}
+	if c.Schema != 1 {
+		return errors.New("候选 agent 的能力声明格式与本机不兼容，拒绝降级；原程序保持不变")
+	}
+	if names := lacking([]need{
+		{r.IPv6Ingress != 0 && c.IPv6Ingress != r.IPv6Ingress, "IPv6 入口"},
+		{r.Mita > 0 && c.Mita != r.Mita, "mieru 节点"},
+		{r.WireGuard > 0 && c.NetworkWireGuard != r.WireGuard, "WireGuard 出口"},
+		{r.SSH > 0 && c.NetworkSSH != r.SSH, "SSH 出口"},
+		{r.Binding > 0 && c.NetworkBinding != r.Binding, "网络绑定"},
+		{r.Egress > 0 && c.NetworkEgress != r.Egress, "业务出口"},
+		{r.Forward > 0 && c.NetworkForward != r.Forward, "固定转发"},
+		{r.billingRequired() && c.NetworkBilling != networkconfig.BillingVersion, "流量计量策略"},
+	}); names != "" {
+		return errors.New("候选 agent 不支持本机已启用的" + names + "，拒绝降级；原程序保持不变")
 	}
 	return nil
 }
