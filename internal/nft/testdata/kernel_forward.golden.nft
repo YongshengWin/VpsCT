@@ -22,17 +22,18 @@ add rule inet ctlvps_kforward guard iifname "eth0" ct state new ct mark & 0xff00
 add rule inet ctlvps_kforward guard ct mark 0x45000003 ct original ip saddr != { 198.51.100.0/24, 203.0.113.7/32 } drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 ct status & dnat != dnat drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 ct reply ip saddr != 203.0.113.10 drop
-add rule inet ctlvps_kforward guard ct mark 0x45000003 ct reply proto-src != 443 drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 ct direction original oifname != "eth0" drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 ct direction reply iifname != "eth0" drop
+add rule inet ctlvps_kforward guard ct mark 0x45000003 meta l4proto tcp ct reply proto-src != 443 drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 meta l4proto tcp ct state new ct count over 8 drop
+add rule inet ctlvps_kforward guard ct mark 0x45000003 meta l4proto udp ct reply proto-src != 443 drop
 add rule inet ctlvps_kforward guard ct mark 0x45000003 meta l4proto udp ct state new ct count over 32 drop
 add rule inet ctlvps_kforward guard meta nfproto ipv4 ct mark 0x45000003 meta l4proto udp ct direction original ct timeout set "f3_udp"
 add rule inet ctlvps_kforward guard ct mark 0x45000007 ct status & dnat != dnat drop
 add rule inet ctlvps_kforward guard ct mark 0x45000007 ct reply ip saddr != 203.0.113.20 drop
-add rule inet ctlvps_kforward guard ct mark 0x45000007 ct reply proto-src != 22 drop
 add rule inet ctlvps_kforward guard ct mark 0x45000007 ct direction original oifname != "eth0" drop
 add rule inet ctlvps_kforward guard ct mark 0x45000007 ct direction reply iifname != "eth0" drop
+add rule inet ctlvps_kforward guard ct mark 0x45000007 meta l4proto tcp ct reply proto-src != 22 drop
 add rule inet ctlvps_kforward guard ct mark 0x45000007 meta l4proto tcp ct state new ct count over 16 drop
 add rule inet ctlvps_kforward rewrite meta nfproto ipv4 ct mark 0x45000003 oifname "eth0" masquerade
 add rule inet ctlvps_kforward rewrite meta nfproto ipv4 ct mark 0x45000007 oifname "eth0" snat ip to 192.0.2.9

@@ -1,0 +1,4 @@
+# nft 1.0.6 as shipped by Debian 12: older than the nft of the packet tests,
+# and stricter about expressions whose type depends on the protocol context.
+FROM debian:12
+RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
