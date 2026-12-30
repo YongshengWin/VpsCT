@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"ctlvps/internal/domain"
 	"ctlvps/internal/store"
@@ -68,5 +70,47 @@ func (a *API) checkForwardQuotas(ctx context.Context, s domain.Server) {
 	a.forwardQuotaMu.Unlock()
 	if seen && previous.exhausted != signature {
 		a.Events.Publish("forward.quota", map[string]any{"server_id": s.ID})
+		a.notifyForwardQuota(ctx, current, quotas, newlyExhausted(previous.exhausted, exhausted))
+	}
+}
+
+// newlyExhausted returns the forwards in now which the previous judgement,
+// a comma-separated list of ids, did not name.
+func newlyExhausted(previous string, now []string) []int64 {
+	var out []int64
+	for _, id := range now {
+		if slices.Contains(strings.Split(previous, ","), id) {
+			continue
+		}
+		if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// notifyForwardQuota tells the operator which forwards were just blocked by
+// their quota. Only a transition this process observed is reported: the
+// judgement before a restart is unknown, so the first one after it is silent
+// rather than repeating old alerts. The key carries the period, so a forward
+// is reported once per period however often it is judged.
+func (a *API) notifyForwardQuota(ctx context.Context, s domain.Server, quotas map[int64]domain.ForwardQuotaUsage, blocked []int64) {
+	if a.Notify == nil {
+		return
+	}
+	for _, id := range blocked {
+		f, err := a.Store.GetPortForward(ctx, id)
+		if err != nil {
+			continue
+		}
+		u := quotas[id]
+		text := fmt.Sprintf("⛔ %s 的转发「%s」本期流量配额已用尽 (%s / %s)，已阻断", s.Name, f.Name, humanBytes(u.Billed, s.TrafficUnit), humanBytes(u.Quota, s.TrafficUnit))
+		if u.NextReset != nil {
+			text += "；" + u.NextReset.Format("01-02") + " 重置后自动恢复"
+		} else {
+			text += "；调高或取消配额后恢复"
+		}
+		key := fmt.Sprintf("forward-quota:%d:%d", id, u.PeriodStart.Unix())
+		go a.Notify.SendDedup(context.WithoutCancel(ctx), key, 24*time.Hour, text)
 	}
 }

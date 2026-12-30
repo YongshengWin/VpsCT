@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/domain"
 	"ctlvps/internal/networkconfig"
+	"ctlvps/internal/notify"
 	"ctlvps/internal/store"
 )
 
@@ -169,6 +173,16 @@ func TestForwardLimitBearerLifecycle(t *testing.T) {
 		}
 		return ds.Forwards[0]
 	}
+	alerts := make(chan string, 8)
+	c.api.Notify = notify.New(func(context.Context) (string, string) { return "fixture-token", "fixture-chat" }, nil)
+	c.api.Notify.Client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		var body struct {
+			Text string `json:"text"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		alerts <- body.Text
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{}}, nil
+	})}
 	report(600, 900)
 	if f := latest(); f.Blocked || f.Limit == nil {
 		t.Fatalf("blocked below the quota: %+v", f)
@@ -176,6 +190,22 @@ func TestForwardLimitBearerLifecycle(t *testing.T) {
 	report(700, 1000)
 	if f := latest(); !f.Blocked || f.Retired || f.Limit != nil {
 		t.Fatalf("not blocked at the quota: %+v", f)
+	}
+	// Reaching the quota is announced once, by name, and not again while the
+	// forward stays blocked.
+	select {
+	case text := <-alerts:
+		if !strings.Contains(text, "limited") || !strings.Contains(text, "配额已用尽") {
+			t.Fatalf("quota alert: %q", text)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no alert when the forward reached its quota")
+	}
+	report(700, 1000)
+	select {
+	case text := <-alerts:
+		t.Fatalf("repeated alert for an unchanged block: %q", text)
+	case <-time.After(200 * time.Millisecond):
 	}
 	// A blocked forward enforces no limit, so it gates no agent.
 	if code, _, _ := desiredStatus(t, c, agent, nil); code != 200 {
@@ -310,3 +340,7 @@ func TestForwardStateUnchangedWithoutLimits(t *testing.T) {
 		t.Fatalf("after removing the limit: %d %+v", code, ds.Forwards)
 	}
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
