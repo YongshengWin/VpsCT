@@ -44,7 +44,7 @@ export function ServerNetwork({ server }: { server: Server }) {
             const current = fresh && observed.has(n.id) && snapshot.status !== "error" && item.present;
             return <div key={item.id} className="rounded-lg border p-4">
               <div className="flex items-center justify-between gap-2"><h3 className="font-medium">{n.name}</h3><Badge variant={!current ? "secondary" : n.up && n.carrier ? "success" : "warning"}>{!item.present ? "已消失" : !current ? "状态未更新" : n.up && n.carrier ? "可用" : "未连接"}</Badge></div>
-              <p className="mt-2 text-sm">接收 {current && n.rate_valid ? fmtRate(n.rx_rate) : "—"} <span className="mx-1 text-muted-foreground">·</span> 发出 {current && n.rate_valid ? fmtRate(n.tx_rate) : "—"}</p>
+              <p className="mt-2 text-sm">接收 {current && n.rate_valid ? fmtRate(n.rx_rate, server.traffic_unit) : "—"} <span className="mx-1 text-muted-foreground">·</span> 发出 {current && n.rate_valid ? fmtRate(n.tx_rate, server.traffic_unit) : "—"}</p>
               <p className="mt-1 truncate text-xs text-muted-foreground" title={n.addresses?.join("、")}>{n.addresses?.[0] ?? "没有 IP 地址"}{n.addresses && n.addresses.length > 1 ? ` 等 ${n.addresses.length} 个地址` : ""}</p>
             </div>;
           })}
@@ -64,11 +64,11 @@ export function ServerNetwork({ server }: { server: Server }) {
                 <Field label="网卡"><Select aria-label="历史网卡" value={selectedID} onChange={(e) => setSelected(e.target.value)}>{items.map((item) => <option key={item.id} value={item.id}>{item.interface.name} · #{item.id}{item.present ? "" : "（已消失）"}</option>)}</Select></Field>
                 <Field label="时间范围"><Select aria-label="网卡历史时间范围" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></Select></Field>
               </div>
-              {history.isPending ? <Spinner /> : history.isError ? <p className="text-sm text-destructive">历史加载失败：{history.error.message}</p> : history.data?.has_data ? <><TrafficIO inbound={history.data.total_up} outbound={history.data.total_down} /><TrafficBars points={history.data.points} /></> : <p className="text-sm text-muted-foreground">所选时间范围暂无用量记录。</p>}
+              {history.isPending ? <Spinner /> : history.isError ? <p className="text-sm text-destructive">历史加载失败：{history.error.message}</p> : history.data?.has_data ? <><TrafficIO unit={server.traffic_unit} inbound={history.data.total_up} outbound={history.data.total_down} /><TrafficBars unit={server.traffic_unit} points={history.data.points} /></> : <p className="text-sm text-muted-foreground">所选时间范围暂无用量记录。</p>}
             </>}
           </CardContent>
         </Card>
-        <InterfaceHistory serverID={server.id} />
+        <InterfaceHistory unit={server.traffic_unit} serverID={server.id} />
       </div>}
     </details>
     <details className="rounded-xl border bg-card p-4">
@@ -105,11 +105,11 @@ export function ServerNetwork({ server }: { server: Server }) {
                     <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border/60 pt-2 text-[11px]">
                       <div>
                         <span className="text-muted-foreground">速率：</span>
-                        <span>{current && n.rate_valid ? `↓${fmtRate(n.rx_rate)} ↑${fmtRate(n.tx_rate)}` : "—"}</span>
+                        <span>{current && n.rate_valid ? `↓${fmtRate(n.rx_rate, server.traffic_unit)} ↑${fmtRate(n.tx_rate, server.traffic_unit)}` : "—"}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">累计：</span>
-                        <span>{n.counters_valid ? `↓${fmtBytes(n.rx)} ↑${fmtBytes(n.tx)}` : "—"}</span>
+                        <span>{n.counters_valid ? `↓${fmtBytes(n.rx, 2, server.traffic_unit)} ↑${fmtBytes(n.tx, 2, server.traffic_unit)}` : "—"}</span>
                       </div>
                     </div>
                   </div>
@@ -126,8 +126,8 @@ export function ServerNetwork({ server }: { server: Server }) {
                     <Td><div className="font-medium">{n.name}</div><div className="text-xs text-muted-foreground">{kinds[n.kind] ?? n.kind} · MTU {n.mtu}</div><div className="text-xs text-muted-foreground">{n.mac || "无 MAC"}</div></Td>
                     <Td><div className="flex flex-wrap gap-1"><Badge variant={!current ? "secondary" : n.up && n.carrier ? "success" : "warning"}>{!item.present ? "已消失" : !current ? "历史状态" : !n.up ? "已关闭" : n.carrier ? "链路正常" : "无载波"}</Badge>{n.default_ipv4 && <Badge variant="outline">IPv4 默认</Badge>}{n.default_ipv6 && <Badge variant="outline">IPv6 默认</Badge>}</div>{n.master_index ? <div className="mt-1 text-xs text-muted-foreground">上级接口 #{n.master_index}</div> : null}</Td>
                     <Td><div className="max-w-xs font-mono text-xs">{n.addresses?.length ? n.addresses.map((ip) => <div className="whitespace-nowrap" key={ip}>{ip}</div>) : "无地址"}</div></Td>
-                    <Td><div>{current && n.rate_valid ? fmtRate(n.rx_rate) : "—"}</div><div>{current && n.rate_valid ? fmtRate(n.tx_rate) : "—"}</div></Td>
-                    <Td><div>{n.counters_valid ? fmtBytes(n.rx) : "—"}</div><div>{n.counters_valid ? fmtBytes(n.tx) : "—"}</div>{!current && <div className="text-xs text-muted-foreground">最后出现 {fmtAgo(item.last_seen_at)}</div>}</Td>
+                    <Td><div>{current && n.rate_valid ? fmtRate(n.rx_rate, server.traffic_unit) : "—"}</div><div>{current && n.rate_valid ? fmtRate(n.tx_rate, server.traffic_unit) : "—"}</div></Td>
+                    <Td><div>{n.counters_valid ? fmtBytes(n.rx, 2, server.traffic_unit) : "—"}</div><div>{n.counters_valid ? fmtBytes(n.tx, 2, server.traffic_unit) : "—"}</div>{!current && <div className="text-xs text-muted-foreground">最后出现 {fmtAgo(item.last_seen_at)}</div>}</Td>
                   </Tr>;
                 })}</tbody>
               </Table>

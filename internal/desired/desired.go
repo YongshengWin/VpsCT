@@ -39,6 +39,16 @@ func New(st *store.Store) *Builder {
 
 // Build computes the desired state for a server without persisting it.
 func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.DesiredState, error) {
+	return b.build(ctx, server, nil)
+}
+
+// BuildCandidate computes the state the given server row would produce if
+// edit were applied to its stored nodes. Nothing is persisted or published.
+func (b *Builder) BuildCandidate(ctx context.Context, server domain.Server, edit func(*domain.Node)) (*agentproto.DesiredState, error) {
+	return b.build(ctx, server, edit)
+}
+
+func (b *Builder) build(ctx context.Context, server domain.Server, edit func(*domain.Node)) (*agentproto.DesiredState, error) {
 	generation, err := b.Store.NetworkGeneration(ctx, server.ID)
 	if err != nil {
 		return nil, err
@@ -121,6 +131,7 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 			GoMemLimitMB: 192,
 		},
 	}
+	ds.ResolveStrategy = networkconfig.ServerWireStrategy(server.ResolveStrategy, server.IPv4Only)
 	nat, natRevision, err := b.Store.ControllerNAT(ctx, server.ID)
 	if err != nil {
 		return nil, err
@@ -138,7 +149,12 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 			return nil, err
 		}
 		for i := range ds.Forwards {
-			ds.Forwards[i].Blocked = true
+			ds.Forwards[i].Blocked, ds.Forwards[i].Limit = true, nil
+			// Nothing is forwarded, so nothing is probed either.
+			ds.Forwards[i].Standby = nil
+			if ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables {
+				ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			}
 		}
 		if len(ds.Forwards) > 0 {
 			ds.NetworkForwardVersion = agentproto.NetworkForwardVersion
@@ -171,6 +187,9 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 	selfLog := b.Store.GetSettingBool(ctx, domain.SettingConnlogSelf, true)
 	for _, item := range nodes {
 		n := item.Node
+		if edit != nil {
+			edit(&n)
+		}
 		if n.Revoked {
 			continue
 		}
@@ -186,6 +205,11 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 		}
 		if len(n.ServerParams) > 0 {
 			_ = json.Unmarshal(n.ServerParams, &spec.Params)
+		}
+		// The server's hard restriction cannot be loosened per node; a stored
+		// override stays dormant until the restriction is lifted.
+		if !server.IPv4Only && networkconfig.ValidResolveStrategy(n.ResolveStrategy) {
+			spec.ResolveStrategy = n.ResolveStrategy
 		}
 		if n.Core == domain.CoreXray || spec.Params["network"] == "xhttp" && n.Protocol == domain.ProtocolVLESS {
 			if n.Core != domain.CoreXray {
@@ -350,11 +374,29 @@ func (b *Builder) Build(ctx context.Context, server domain.Server) (*agentproto.
 	}
 	// Close incompatible historical UDP listeners while retaining their meters.
 	for i := range ds.Forwards {
+		// A forward the kernel carries needs neither sing-box nor its UDP
+		// session manager; its session budget still applies.
+		kernel := ds.Forwards[i].Engine == networkconfig.ForwardEngineNftables
+		if kernel {
+			ds.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			if ds.Forwards[i].Config.MaxUDPSessions > agentbudget.ForwardUDPPerListener {
+				ds.Forwards[i].Blocked = true
+			}
+			continue
+		}
 		if ds.Forwards[i].Config.Network != "tcp" && (!corecompat.UDPForward(versions["sing-box"].Version) || ds.Forwards[i].Config.MaxUDPSessions > agentbudget.ForwardUDPPerListener) {
 			ds.Forwards[i].Blocked = true
 		}
 		if !ds.Forwards[i].Blocked && ds.Forwards[i].Config.Network != "tcp" {
 			ds.ForwardUDPVersion = networkconfig.ForwardUDPVersion
+		}
+	}
+	for i := range ds.Forwards {
+		// A forward blocked above passes nothing: it needs no limit and is
+		// not probed, so its standby stays home.
+		if ds.Forwards[i].Blocked {
+			ds.Forwards[i].Limit = nil
+			ds.Forwards[i].Standby = nil
 		}
 	}
 	if len(ds.Forwards) > 0 {

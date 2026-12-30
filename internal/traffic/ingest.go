@@ -50,6 +50,12 @@ func New(st *store.Store) *Ingestor {
 
 // Ingest processes a heartbeat for the given server.
 func (i *Ingestor) Ingest(ctx context.Context, server domain.Server, hb agentproto.Heartbeat) (Result, error) {
+	if hb.TxCompensation != nil && (hb.ForwardReceipt != nil || hb.FinalMeters != nil || hb.NetworkBillingSwitch != nil || hb.NetworkBillingHeld) {
+		return Result{}, errors.New("冻结结算或暂缓计费时不能混入出站分段报告")
+	}
+	if err := hb.TxCompensation.Validate(); err != nil {
+		return Result{}, err
+	}
 	if r := hb.ForwardReceipt; r != nil {
 		if err := r.Validate(); err != nil {
 			return Result{}, err
@@ -298,7 +304,7 @@ func (i *Ingestor) Ingest(ctx context.Context, server domain.Server, hb agentpro
 			return accepted["nic"], nil
 		}
 		if hb.FinalMeters == nil && hb.ForwardReceipt == nil {
-			if err := i.ingestNetworkBilling(ctx, tx, server.ID, hb, ts, &res, legacy, add, sample); err != nil {
+			if err := i.ingestNetworkBilling(ctx, tx, server.ID, server.TxCompensation, hb, ts, &res, legacy, add, sample); err != nil {
 				return err
 			}
 			if hb.NetworkBillingSwitch != nil {
@@ -462,44 +468,19 @@ func (i *Ingestor) Ingest(ctx context.Context, server domain.Server, hb agentpro
 // PeriodStart returns the start of the current billing period.
 // 1–28 are that calendar day; 29/30/31 mean the last day of each month.
 func PeriodStart(now time.Time, resetDay int) time.Time {
-	resetDay = domain.NormalizeResetDay(resetDay)
-	if resetDay <= 0 {
-		return time.Time{}
-	}
-	now = now.UTC()
-	y, m, d := now.Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	thisMonth := clampResetDate(y, m, resetDay)
-	if today.Before(thisMonth) {
-		return clampResetDate(y, m-1, resetDay)
-	}
-	return thisMonth
+	return domain.QuotaPeriodStart(now, resetDay)
 }
 
 // NextReset returns the next period boundary after now.
 func NextReset(now time.Time, resetDay int) time.Time {
-	start := PeriodStart(now, resetDay)
-	if start.IsZero() {
-		return time.Time{}
-	}
-	y, m, _ := start.Date()
-	return clampResetDate(y, m+1, resetDay)
-}
-
-func clampResetDate(year int, month time.Month, resetDay int) time.Time {
-	resetDay = domain.NormalizeResetDay(resetDay)
-	if resetDay < 1 {
-		resetDay = 1
-	}
-	last := time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
-	if resetDay >= 29 || resetDay > last {
-		resetDay = last
-	}
-	return time.Date(year, month, resetDay, 0, 0, 0, 0, time.UTC)
+	return domain.QuotaNextReset(now, resetDay)
 }
 
 // ServerUsage is the current-period usage of a VPS.
 type ServerUsage struct {
+	TxCompensationBytes           int64      `json:"tx_compensation_bytes"`
+	TxCompensationStatus          string     `json:"tx_compensation_status"`
+	TxCompensationSampledAt       *time.Time `json:"tx_compensation_sampled_at,omitempty"`
 	ServerID                      int64      `json:"server_id"`
 	PeriodStart                   time.Time  `json:"period_start"`
 	NextReset                     *time.Time `json:"next_reset,omitempty"`
@@ -525,12 +506,8 @@ type ServerUsage struct {
 // ServerUsage computes the current period usage of a server.
 func (i *Ingestor) ServerUsage(ctx context.Context, s domain.Server) (ServerUsage, error) {
 	now := i.Now()
-	start := PeriodStart(now, s.QuotaResetDay)
-	periodic := !start.IsZero()
-	if start.IsZero() {
-		start = now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -29)
-	}
-	up, down, err := i.Store.SumTraffic(ctx, store.SubjectServer, s.ID, start, now)
+	start, periodic := domain.QuotaWindow(now, s.QuotaResetDay)
+	up, down, extra, err := store.ServerQuotaCounters(ctx, i.Store.DB(), s.ID, start, now)
 	if err != nil {
 		return ServerUsage{}, err
 	}
@@ -540,6 +517,18 @@ func (i *Ingestor) ServerUsage(ctx context.Context, s domain.Server) (ServerUsag
 	u.Total = domain.Total(up, down)
 	u.OneWay = u.Outbound
 	u.TwoWay = u.Total
+	u.TxCompensationBytes = extra
+	u.TxCompensationStatus = "off"
+	if s.TxCompensation {
+		u.TxCompensationStatus, u.TxCompensationSampledAt, err = i.Store.TxCompensationState(ctx, s.ID)
+		if err != nil {
+			return ServerUsage{}, err
+		}
+	}
+	// Raw directions, totals and charts remain NIC observations. Only the
+	// outbound input to the quota and its calibration includes estimated headers.
+	down += extra
+	u.BilledEstimated = extra > 0 && s.QuotaBilling != domain.BillingUp
 	u.Billed = domain.ServerQuotaBilled(s.QuotaBilling, up, down)
 	if periodic {
 		next := NextReset(now, s.QuotaResetDay)

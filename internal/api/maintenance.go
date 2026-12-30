@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/domain"
@@ -80,13 +81,32 @@ func (a *API) controllerMaintenance(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		out = maintenance.Info{Version: a.Config.Version, Available: false, Reason: err.Error(), Jobs: []maintenance.Job{}}
 	}
+	if out.Build == "" {
+		out.Build = maintenance.BuildKind(out.Version)
+	}
+	// The root helper has no database access; these come from the API's store.
+	if version, err := a.Store.SchemaVersion(r.Context()); err == nil {
+		out.SchemaVersion = version
+	}
+	out.SupportedSchemaVersion = store.SupportedSchemaVersion()
+	out.PrereleaseChannel = a.prereleaseChannel(r.Context())
 	httpx.OK(w, out)
 	return nil
 }
 
+func (a *API) prereleaseChannel(ctx context.Context) bool {
+	return a.Store.GetSettingBool(ctx, domain.SettingMaintenancePrerelease, false)
+}
+
 func (a *API) latestController(w http.ResponseWriter, r *http.Request) error {
 	var out maintenance.Release
-	if err := a.maintenanceClient().Call(r.Context(), "GET", "/latest", nil, &out); err != nil {
+	// The channel is the stored administrator setting, never a request
+	// parameter; the helper still queries only the fixed installation source.
+	path := "/latest"
+	if a.prereleaseChannel(r.Context()) {
+		path += "?prerelease=1"
+	}
+	if err := a.maintenanceClient().Call(r.Context(), "GET", path, nil, &out); err != nil {
 		return httpx.E(503, "maintenance_unavailable", err.Error())
 	}
 	httpx.OK(w, out)
@@ -106,6 +126,12 @@ func (a *API) startControllerMaintenance(w http.ResponseWriter, r *http.Request)
 	}
 	if in.Action == "uninstall" && in.Confirm != "VpsCT" {
 		return httpx.BadRequest("请输入 VpsCT 确认卸载控制端")
+	}
+	// The channel setting is the only way to opt in to a prerelease. Without
+	// this check the panel would hide prereleases while the endpoint still
+	// installed one for any caller that named its tag.
+	if in.Action == "update" && maintenance.BuildKind(in.Version) == maintenance.BuildPrerelease && !a.prereleaseChannel(r.Context()) {
+		return httpx.E(409, "prerelease_channel_disabled", "目标版本 "+in.Version+" 是预发布版本，而「接收预发布版本」未开启。请先在设置中开启该通道，或选择正式版本")
 	}
 	if err := a.audit(r, "maintenance.request."+in.Action, "controller", in.Request); err != nil {
 		return httpx.E(503, "audit_unavailable", "无法持久化安全审计，未启动任务")
@@ -142,8 +168,43 @@ func (a *API) serverMaintenance(w http.ResponseWriter, r *http.Request) error {
 	if !available {
 		reason = "需要在线且支持网页维护的 agent；旧版请先按安全迁移文档配置独立信任并更新"
 	}
-	httpx.OK(w, map[string]any{"available": available, "reason": reason, "version": ag.Version, "target_version": a.Config.Version, "agent_update": a.agentUpdateInfo(r, &m, &d), "jobs": jobs})
+	httpx.OK(w, map[string]any{"available": available, "reason": reason, "version": ag.Version, "target_version": a.Config.Version, "agent_update": a.agentUpdateInfo(r, &m, &d), "required_capabilities": a.requiredCapabilities(r.Context(), id, ag.Diagnostics, &d), "jobs": jobs})
 	return nil
+}
+
+// requiredCapability names one agent capability the server's current
+// configuration depends on. An agent without it is refused configuration,
+// and the agent itself refuses to be replaced by a build lacking it.
+type requiredCapability struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// Since is the first agent release implementing the required version.
+	Since string `json:"since,omitempty"`
+	// Missing is true when the enrolled agent reported that it lacks it.
+	Missing bool `json:"missing"`
+}
+
+func (a *API) requiredCapabilities(ctx context.Context, serverID int64, raw []byte, d *agentproto.Diagnostics) []requiredCapability {
+	out := []requiredCapability{}
+	agent := agentcap.Supported(func(*agentcap.Capability) (int, bool) { return 0, false })
+	if len(raw) > 0 && string(raw) != "null" && string(raw) != "{}" {
+		agent = agentcap.SupportedByDiagnostics(d)
+	}
+	required, lacking, err := a.agentCapabilityGaps(ctx, serverID, agent)
+	if err != nil {
+		return out
+	}
+	missing := map[string]bool{}
+	for _, l := range lacking {
+		missing[l.Name] = true
+	}
+	for _, need := range required {
+		if need.Version > 0 {
+			c := need.Capability
+			out = append(out, requiredCapability{Name: c.Name, Label: c.Label, Since: c.Since, Missing: missing[c.Name]})
+		}
+	}
+	return out
 }
 
 func (a *API) startAgentMaintenance(w http.ResponseWriter, r *http.Request) error {

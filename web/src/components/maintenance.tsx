@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw, Trash2 } from "lucide-react";
-import { ApiError, del, get, post } from "@/lib/api";
+import { ApiError, del, get, post, put } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate } from "@/lib/utils";
+import { buildKind, newerRelease, type BuildKind } from "@/lib/release-version";
 import type { AgentUpdateInfo } from "@/lib/types";
 import { Button, Card, Dialog, Field, Input, Pre, Select } from "@/components/ui";
 
@@ -22,20 +23,17 @@ interface Status {
   available: boolean;
   reason?: string;
   version: string;
+  build?: BuildKind;
+  schema_version?: number;
+  prerelease_channel?: boolean;
   target_version?: string;
   agent_update?: AgentUpdateInfo;
+  required_capabilities?: { name: string; label: string; since?: string; missing: boolean }[];
   jobs: Job[];
 }
-interface Release { version: string; url: string }
+interface Release { version: string; url: string; prerelease?: boolean }
 const active = (j: Job) => j.status === "queued" || j.status === "running";
 const labels: Record<string, string> = { queued: "等待接收", running: "执行中", succeeded: "已完成", failed: "失败", rolled_back: "已回退", interrupted: "结果待核实", expired: "已过期", cancelled: "已取消" };
-function newerRelease(target: string, current: string) {
-  const parts = (value: string) => /^v(\d+)\.(\d+)\.(\d+)/.exec(value)?.slice(1).map(Number);
-  const a = parts(target), b = parts(current);
-  if (!a || !b) return target !== current;
-  for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] > b[i]; }
-  return current.includes("-") && !target.includes("-");
-}
 
 export function MaintenancePanel({ server, open = false, onOpen, onClose, onBusyChange, deleteOpen = false, onDeleteClose, onDeleted }: {
   deleteOpen?: boolean;
@@ -69,10 +67,24 @@ export function MaintenancePanel({ server, open = false, onOpen, onClose, onBusy
   const target = controller ? latest.data?.version : q.data?.target_version;
   const update = q.data?.agent_update;
   const versionKnown = !!update?.current_sha && !!update?.latest_sha;
-  const upgradeAvailable = !!target && (controller ? newerRelease(target, q.data?.version ?? "") : !!update?.outdated);
-  const reinstall = !!target && (controller ? target === q.data?.version : versionKnown && !update?.outdated);
-  const canUpdate = upgradeAvailable || reinstall;
-  const updateLabel = controller ? (reinstall ? "重新安装当前版本" : "升级控制端") : (reinstall ? "重新安装 agent" : "升级 agent");
+  // A development build has no place in the release order: it is labelled and
+  // offered an explicit install, which always runs the schema preflight.
+  const development = controller && !!q.data && (q.data.build ?? buildKind(q.data.version)) === "development";
+  const targetKind = latest.data?.prerelease ? "预发布版" : "正式版";
+  const installRelease = development && !!target;
+  const upgradeAvailable = !!target && (controller ? !development && newerRelease(target, q.data?.version ?? "") : !!update?.outdated);
+  const reinstall = !!target && (controller ? !development && target === q.data?.version : versionKnown && !update?.outdated);
+  const canUpdate = upgradeAvailable || reinstall || installRelease;
+  const updateLabel = controller ? (development ? `安装${targetKind}` : reinstall ? "重新安装当前版本" : "升级控制端") : (reinstall ? "重新安装 agent" : "升级 agent");
+  const prereleaseChannel = !!q.data?.prerelease_channel;
+  const [confirmChannel, setConfirmChannel] = React.useState(false);
+  const channel = useMutation({
+    mutationFn: (enabled: boolean) => put("/api/v1/settings", { "maintenance.prerelease_channel": enabled ? "1" : "0" }),
+    onSuccess: () => {
+      setConfirmChannel(false); latest.reset();
+      void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
   const expected = controller ? "VpsCT" : server.name;
   const jobs = q.data?.jobs?.length ? q.data.jobs : (submitted ? [submitted] : []);
   const busy = jobs.some(active);
@@ -114,8 +126,9 @@ export function MaintenancePanel({ server, open = false, onOpen, onClose, onBusy
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           {controller && <h3 className="font-bold">控制端维护</h3>}
-          <p className="mt-1 text-sm text-muted-foreground">当前版本 {q.data?.version || "—"}{!controller && target ? ` · 控制端提供 ${target}` : ""}</p>
+          <p className="mt-1 text-sm text-muted-foreground">当前版本 {q.data?.version || "—"}{development && <span className="ml-2 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">开发构建</span>}{!controller && target ? ` · 控制端提供 ${target}` : ""}</p>
           <p className="mt-1 text-xs text-muted-foreground">{controller ? "升级前自动备份，启动失败自动恢复。" : "升级同步控制端提供的程序；卸载会停止这台服务器上由 VpsCT 部署的服务。"}</p>
+          {development && <p className="mt-1 text-xs text-muted-foreground">开发构建不与发行版比较新旧。检查新版本后可安装发行版；安装前会检查数据库结构版本{q.data?.schema_version ? `（当前 ${q.data.schema_version}）` : ""}，目标版本较低时不会停止服务。</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {controller && <Button size="sm" variant="outline" disabled={!q.data?.available || busy} loading={latest.isPending} onClick={() => latest.mutate()}><RefreshCw className="h-4 w-4" /> 检查新版本</Button>}
@@ -124,8 +137,22 @@ export function MaintenancePanel({ server, open = false, onOpen, onClose, onBusy
         </div>
       </div>
       {!q.data?.available && !q.isLoading && <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{q.data?.reason || "暂时无法读取维护状态"}</p>}
+      {!controller && !!q.data?.required_capabilities?.length && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          本机配置用到了：{q.data.required_capabilities.map(c => c.label + (c.since ? `（agent ${c.since} 起）` : "")).join("、")}。
+          不支持这些功能的旧版 agent 无法安装到这台服务器，需先关闭对应设置。
+          {q.data.required_capabilities.some(c => c.missing) && (
+            <span className="text-amber-600 dark:text-amber-400"> 当前 agent 缺少：{q.data.required_capabilities.filter(c => c.missing).map(c => c.label).join("、")}，请先升级 agent。</span>
+          )}
+        </p>
+      )}
       {latest.error && <p role="alert" className="mt-3 text-sm text-destructive">{latest.error.message}</p>}
-      {controller && latest.data && <p className="mt-3 text-sm">最新正式版 <a className="text-primary underline" href={latest.data.url} target="_blank" rel="noreferrer">{latest.data.version}</a>{upgradeAvailable ? "；升级会短暂停止面板。" : reinstall ? "，与当前版本相同，可重新下载安装；操作会短暂停止面板。" : "，没有比当前版本更新的正式发行版。"}</p>}
+      {controller && latest.data && <p className="mt-3 text-sm">最新{targetKind} <a className="text-primary underline" href={latest.data.url} target="_blank" rel="noreferrer">{latest.data.version}</a>{installRelease ? "；可从当前开发构建安装，操作会短暂停止面板。" : upgradeAvailable ? "；升级会短暂停止面板。" : reinstall ? "，与当前版本相同，可重新下载安装；操作会短暂停止面板。" : "，没有比当前版本更新的发行版。"}</p>}
+      {controller && <div className="mt-3 text-sm">
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" aria-label="接收预发布版本" checked={prereleaseChannel} disabled={!q.data || channel.isPending || busy} onChange={(e) => { if (e.target.checked) setConfirmChannel(true); else channel.mutate(false); }} />
+          <span>接收预发布版本<span className="block text-xs text-muted-foreground">默认关闭。开启后，检查新版本可能返回比最新正式版更新的预发布版；下载来源、校验和升级确认不变。</span></span></label>
+        {channel.error && !confirmChannel && <p role="alert" className="mt-2 text-destructive">{channel.error.message}</p>}
+      </div>}
       {disconnected && lastKnown && <div role="status" className="mt-4 rounded-xl bg-amber-500/10 p-3 text-sm leading-6">
         <AlertTriangle className="mr-1 inline h-4 w-4" />连接已中断，暂时无法确认最终结果。独立维护进程会继续执行。
         {lastKnown.action === "uninstall" && controller ? "控制端卸载后，此站点将不可用。" : "服务恢复后会自动刷新进度。"}
@@ -180,12 +207,22 @@ sudo bash "$vpsct_uninstaller" --agent --purge --dry-run`}</Pre>
         {remove.error && <p role="alert" className="text-destructive">{remove.error.message}</p>}
       </div>
     </Dialog>
+    <Dialog open={confirmChannel} onClose={() => { if (!channel.isPending) setConfirmChannel(false); }} title="接收预发布版本？" footer={<>
+      <Button variant="ghost" disabled={channel.isPending} onClick={() => setConfirmChannel(false)}>取消</Button>
+      <Button loading={channel.isPending} onClick={() => channel.mutate(true)}>确认开启</Button>
+    </>}>
+      <div className="space-y-3 text-sm leading-6">
+        <p>预发布版用于测试，可能不稳定，也可能升级数据库结构。升级后只能安装结构版本不低于它的版本，或恢复升级前备份后再回到正式版。</p>
+        <p className="text-muted-foreground">此操作会记入审计日志。开启只影响「检查新版本」的结果，安装仍需单独确认。</p>
+        {channel.error && <p role="alert" className="text-destructive">{channel.error.message}</p>}
+      </div>
+    </Dialog>
     <Dialog open={!!selected} onClose={close} title={selected === "update" ? updateLabel : `卸载${controller ? "控制端" : " agent"}${deleteAfter ? "并删除记录" : ""}`} description={controller ? "目标：当前 VpsCT 控制端" : `目标：${server.name}`} footer={<>
       <Button variant="ghost" disabled={start.isPending} onClick={close}>取消</Button>
-      <Button variant={selected === "uninstall" ? "destructive" : "default"} loading={start.isPending} disabled={!password || (user?.totp_enabled && !code) || (selected === "uninstall" && confirm !== expected)} onClick={() => start.mutate()}>{selected === "update" ? (reinstall ? "确认重新安装" : "确认升级") : deleteAfter ? "确认卸载并删除记录" : "确认卸载"}</Button>
+      <Button variant={selected === "uninstall" ? "destructive" : "default"} loading={start.isPending} disabled={!password || (user?.totp_enabled && !code) || (selected === "uninstall" && confirm !== expected)} onClick={() => start.mutate()}>{selected === "update" ? (installRelease ? "确认安装" : reinstall ? "确认重新安装" : "确认升级") : deleteAfter ? "确认卸载并删除记录" : "确认卸载"}</Button>
     </>}>
       <div className="space-y-4">
-        {selected === "update" ? <p className="text-sm leading-6">{controller ? `${reinstall ? "重新安装" : "升级至"} ${target}。${reinstall ? "重新下载并校验官方发行包，同步更新控制端及 agent 分发文件。" : ""}将停服备份数据，再更换程序并检查启动情况；启动失败会恢复旧程序和升级前数据。${reinstall ? "若当前程序无法通过恢复校验，会在停服前终止，不会跳过安全检查。" : ""}` : `${reinstall ? "重新安装" : "同步"}控制端提供的 ${target}。${reinstall ? "即使当前程序已同步，也会重新下载、校验并替换。" : ""}agent 会短暂重启；新程序启动失败时恢复旧程序。`}</p> : <>
+        {selected === "update" ? <p className="text-sm leading-6">{controller ? `${installRelease ? "从当前开发构建安装" : reinstall ? "重新安装" : "升级至"} ${target}。${reinstall ? "重新下载并校验官方发行包，同步更新控制端及 agent 分发文件。" : ""}停服前先检查数据库结构版本，目标版本支持的结构版本低于现有数据库时直接终止，不停止服务。通过后停服备份数据，再更换程序并检查启动情况；启动失败会恢复旧程序和升级前数据。${reinstall || installRelease ? "若当前程序无法通过恢复校验，会在停服前终止，不会跳过安全检查。" : ""}` : `${reinstall ? "重新安装" : "同步"}控制端提供的 ${target}。${reinstall ? "即使当前程序已同步，也会重新下载、校验并替换。" : ""}agent 会短暂重启；新程序启动失败时恢复旧程序。`}</p> : <>
           <p className="text-sm leading-6">{controller ? "将停止并移除控制端及维护服务。完成后此网站不可用，已接入的远端 agent 继续保留。" : deleteAfter ? "将卸载 agent 及它在这台服务器上部署的服务，相关资源分享也会停止。收到卸载成功结果后，自动删除服务器及关联节点记录；失败时保留记录。" : "将卸载 agent 及它在这台服务器上部署的服务，相关资源分享也会停止；面板中的服务器记录保留。"}</p>
           <Field label="数据处理"><Select value={purge ? "purge" : "keep"} onChange={(e) => { setPurge(e.target.value === "purge"); if (e.target.value !== "purge") setRemoveCaddy(false); }}>
             <option value="keep">保留配置和数据（默认）</option><option value="purge">同时清空配置、凭据、日志和备份</option>

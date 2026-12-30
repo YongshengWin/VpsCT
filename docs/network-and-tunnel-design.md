@@ -210,7 +210,7 @@ sing-box 将直连配置映射到已验证版本支持的 `bind_interface`、`in
 
 直连出口首版显式选择 UDP/TCP DNS 的字面量服务器 IP 和端口，DNS socket 使用与业务相同的接口、源地址和节点 mark；不隐式调用系统 resolver，也不通过依赖自身解析的 outbound 建立 DNS 连接。UDP DNS 截断后的 TCP 重试同样遵循绑定。每个节点使用独立 DNS tag 与缓存，避免共享缓存让不同出口得到错误的分流结果。已验证的上游 DNS 传输支持 Dial Fields，最终以锁定版本实验为准。[sing-box UDP DNS](https://sing-box.sagernet.org/configuration/dns/server/udp/)
 
-地址族限制同时作用于 DNS、字面量目标和业务连接：`ipv4`、`ipv6`、`dual` 为显式策略，仅改变解析优先级不能阻止客户端直接请求另一地址族。服务器 IPv4Only 收紧节点的 dual 策略；与显式 IPv6 源地址、监听地址或 DNS 传输冲突时拒绝应用。
+地址族限制同时作用于 DNS、字面量目标和业务连接：`ipv4`、`ipv6`、`dual` 为显式策略，仅改变解析优先级不能阻止客户端直接请求另一地址族。服务器 IPv4Only 收紧节点的 dual 策略；服务器 `resolve_strategy`（`prefer_ipv4` 默认、`prefer_ipv6`、`ipv6_only`；`ipv4_only` 即 IPv4Only）及节点的同名覆盖只在 dual 路径上决定业务域名解析使用哪些结果，不参与绑定解析、守卫计划和拒绝规则，也不作用于隧道启动解析，因此节点级 `ipv4_only` 与 `ipv6_only` 不拒绝字面量目标；服务器 IPv4Only 生效时忽略节点覆盖；与显式 IPv6 源地址、监听地址或 DNS 传输冲突时拒绝应用。
 
 ### 5.4 SOCKS5 出口
 

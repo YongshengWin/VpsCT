@@ -2,6 +2,7 @@ package nft
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -91,6 +92,7 @@ func TestKernelForeignIngress(t *testing.T) {
 	if runtime.GOOS != "linux" || os.Getenv("CTLVPS_INGRESS_TEST") != "1" {
 		t.Skip("isolated Linux nftables test")
 	}
+	t.Run("fail2ban-sshd-allports", testKernelFail2banSSHD)
 	ctx := context.Background()
 	m := New()
 	for _, tc := range []struct{ name, table, network, address, protectedNetwork, protocol, port, seed string }{
@@ -180,6 +182,67 @@ add rule inet issue_transport input tcp dport 23459 counter drop
 				t.Fatalf("foreign rules lost: %s %v", listing, err)
 			}
 		})
+	}
+}
+
+func testKernelFail2banSSHD(t *testing.T) {
+	ctx := context.Background()
+	m := New()
+	apply := func(script string) {
+		t.Helper()
+		if _, err := m.run(ctx, script+"\n", "-f", "-"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(`create table inet filter
+add chain inet filter input { type filter hook input priority 0; policy accept; }
+create table inet f2b-table
+add chain inet f2b-table f2b-chain { type filter hook input priority -1; policy accept; }
+add set inet f2b-table addr-set-sshd { type ipv4_addr; }
+add set inet f2b-table addr6-set-sshd { type ipv6_addr; }
+add rule inet f2b-table f2b-chain meta l4proto tcp ip saddr @addr-set-sshd reject
+add rule inet f2b-table f2b-chain meta l4proto tcp ip6 saddr @addr6-set-sshd reject`)
+	defer m.run(ctx, "", "delete", "table", "inet", "filter")
+	defer m.run(ctx, "", "delete", "table", "inet", "f2b-table")
+
+	const addr4, addr6 = "127.0.0.1:23456", "[::1]:23456"
+	serveIngressProbe(t, "tcp4", addr4)
+	serveIngressProbe(t, "tcp6", addr6)
+	nodes := []agentproto.NodeSpec{{Protocol: "vless", ListenPort: 23456}}
+	check := func(banned bool) {
+		t.Helper()
+		if err := m.EnsureIngress(ctx, nodes); err != nil {
+			t.Fatal(err)
+		}
+		if err := probeIngress("tcp4", addr4); err != nil {
+			t.Fatal("unlisted source blocked", err)
+		}
+		// Use a second IPv4 source so a real ban and a working connection
+		// to the same listener can be checked at the same time.
+		dialer := net.Dialer{Timeout: time.Second, LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+		conn, err := dialer.Dial("tcp4", addr4)
+		if conn != nil {
+			conn.Close()
+		}
+		if (err != nil) != banned {
+			t.Fatalf("IPv4 banned=%t, dial error=%v", banned, err)
+		}
+		if err := probeIngress("tcp6", addr6); (err != nil) != banned {
+			t.Fatalf("IPv6 banned=%t, dial error=%v", banned, err)
+		}
+	}
+	check(false)
+	apply("add element inet f2b-table addr-set-sshd { 127.0.0.2 }\nadd element inet f2b-table addr6-set-sshd { ::1 }")
+	check(true)
+	if err := m.EnsureIngress(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	apply("delete element inet f2b-table addr-set-sshd { 127.0.0.2 }\ndelete element inet f2b-table addr6-set-sshd { ::1 }")
+	check(false)
+	apply("add rule inet f2b-table f2b-chain tcp dport 23456 drop")
+	if err := m.EnsureIngress(ctx, nodes); !errors.Is(err, errForeignIngress) {
+		t.Fatalf("expected refusal after adding a port conflict, got %v", err)
 	}
 }
 

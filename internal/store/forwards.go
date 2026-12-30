@@ -15,11 +15,12 @@ import (
 
 const MaxPortForwards = agentbudget.ActiveForwards
 const MaxForwardRevisions = 4096
-const forwardCols = `id,server_id,name,config,enabled,revision,retired,created_at,updated_at`
+const forwardCols = `id,server_id,name,config,enabled,revision,retired,created_at,updated_at,engine,effective_engine,engine_reason,quota_bytes,quota_billing,rate_up,rate_down,backup_host,backup_port,active_target`
 
 var ErrListenPortConflict = errors.New("该监听端口已被节点、转发或待清理资源占用")
 var ErrForwardCapacity = errors.New("该服务器的转发数量已达上限，请先完成停用和清理")
 var ErrForwardRetired = errors.New("转发正在清理，不能重新启用或编辑")
+var ErrForwardEngine = errors.New("所选转发引擎不可用")
 
 func checkForwardUDPBudget(ctx context.Context, q querier, f domain.PortForward) error {
 	if !f.Enabled || f.Retired || f.Config.Network == "tcp" {
@@ -74,12 +75,18 @@ func scanForward(sc interface{ Scan(...any) error }) (domain.PortForward, error)
 	var f domain.PortForward
 	var config, created, updated string
 	var enabled, retired int
-	err := sc.Scan(&f.ID, &f.ServerID, &f.Name, &config, &enabled, &f.Revision, &retired, &created, &updated)
+	var failover domain.ForwardFailover
+	err := sc.Scan(&f.ID, &f.ServerID, &f.Name, &config, &enabled, &f.Revision, &retired, &created, &updated, &f.Engine, &f.EffectiveEngine, &f.EngineReason,
+		&f.Limits.QuotaBytes, &f.Limits.QuotaBilling, &f.Limits.RateUp, &f.Limits.RateDown,
+		&failover.BackupHost, &failover.BackupPort, &failover.Active)
 	if isNoRows(err) {
 		return f, ErrNotFound
 	}
 	if err != nil {
 		return f, err
+	}
+	if failover.BackupHost != "" {
+		f.Failover = &failover
 	}
 	f.Config, err = networkconfig.DecodeForward([]byte(config))
 	f.Enabled, f.Retired = enabled == 1, retired == 1
@@ -203,11 +210,32 @@ func (s *Store) createPortForward(ctx context.Context, tx *sql.Tx, f domain.Port
 	if err := checkForwardUDPBudget(ctx, tx, f); err != nil {
 		return f, err
 	}
+	// Callers inside the controller (transits and routes) name no engine and
+	// stay on sing-box; only a reviewed forward request may ask for another.
+	if f.Engine == "" {
+		f.Engine = networkconfig.ForwardEngineSingBox
+	}
+	f.EffectiveEngine = ""
+	choice, err := s.resolveForwardEngine(ctx, tx, f, f.Engine)
+	if err != nil {
+		return f, err
+	}
+	if choice.Unavailable != "" && f.Enabled {
+		return f, fmt.Errorf("%w: %s", ErrForwardEngine, choice.Unavailable)
+	}
+	f.EffectiveEngine, f.EngineReason = choice.Effective, choice.Reason
+	if f.Failover != nil {
+		f.Failover.Active = domain.ForwardTargetPrimary
+	}
+	if err := s.checkForwardFailover(ctx, tx, f, choice); err != nil {
+		return f, err
+	}
+	backupHost, backupPort, active := forwardFailoverColumns(f)
 	profile, revision := forwardEgressIDs(f)
 	now := s.Now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO port_forwards(server_id,name,config,listen_port,egress_profile_id,egress_revision,enabled,revision,retired,created_at,updated_at)
- SELECT ?,?,?,?,?,?,?,1,0,?,? WHERE (SELECT count(*) FROM port_forwards WHERE server_id=?)<?`,
-		f.ServerID, f.Name, config, f.Config.ListenPort, profile, revision, b2i(f.Enabled), fmtTime(now), fmtTime(now), f.ServerID, MaxPortForwards)
+	res, err := tx.ExecContext(ctx, `INSERT INTO port_forwards(server_id,name,config,listen_port,egress_profile_id,egress_revision,enabled,revision,retired,created_at,updated_at,engine,effective_engine,engine_reason,backup_host,backup_port,active_target)
+ SELECT ?,?,?,?,?,?,?,1,0,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM port_forwards WHERE server_id=?)<?`,
+		f.ServerID, f.Name, config, f.Config.ListenPort, profile, revision, b2i(f.Enabled), fmtTime(now), fmtTime(now), f.Engine, f.EffectiveEngine, f.EngineReason, backupHost, backupPort, active, f.ServerID, MaxPortForwards)
 	if err != nil {
 		return f, forwardStoreError(err)
 	}
@@ -227,6 +255,18 @@ func (s *Store) createPortForward(ctx context.Context, tx *sql.Tx, f domain.Port
 }
 
 func (s *Store) updatePortForward(ctx context.Context, tx *sql.Tx, id, expected int64, name string, enabled bool, config networkconfig.Forward) (domain.PortForward, error) {
+	return s.updatePortForwardEngine(ctx, tx, id, expected, name, enabled, config, "")
+}
+
+// updatePortForwardEngine also changes the requested engine; empty keeps it.
+// The effective engine is resolved again from the new configuration.
+func (s *Store) updatePortForwardEngine(ctx context.Context, tx *sql.Tx, id, expected int64, name string, enabled bool, config networkconfig.Forward, engine string) (domain.PortForward, error) {
+	return s.updatePortForwardFailover(ctx, tx, id, expected, name, enabled, config, engine, forwardFailoverEdit{})
+}
+
+// updatePortForwardFailover also edits the backup target and the target in
+// use; the zero edit keeps both.
+func (s *Store) updatePortForwardFailover(ctx context.Context, tx *sql.Tx, id, expected int64, name string, enabled bool, config networkconfig.Forward, engine string, edit forwardFailoverEdit) (domain.PortForward, error) {
 	f, err := scanForward(tx.QueryRowContext(ctx, `SELECT `+forwardCols+` FROM port_forwards WHERE id=?`, id))
 	if err != nil {
 		return f, err
@@ -260,10 +300,32 @@ func (s *Store) updatePortForward(ctx context.Context, tx *sql.Tx, id, expected 
 	if err := checkForwardUDPBudget(ctx, tx, f); err != nil {
 		return f, err
 	}
+	if engine != "" {
+		f.Engine = engine
+	}
+	choice, err := s.resolveForwardEngine(ctx, tx, f, f.Engine)
+	if err != nil {
+		return f, err
+	}
+	if choice.Unavailable != "" && enabled {
+		return f, fmt.Errorf("%w: %s", ErrForwardEngine, choice.Unavailable)
+	}
+	f.EffectiveEngine, f.EngineReason = choice.Effective, choice.Reason
+	if f.Failover, err = edit.apply(f.Failover); err != nil {
+		return f, err
+	}
+	if enabled {
+		if err := s.checkForwardFailover(ctx, tx, f, choice); err != nil {
+			return f, err
+		}
+	} else if err := validateForwardFailover(f); err != nil {
+		return f, err
+	}
+	backupHost, backupPort, active := forwardFailoverColumns(f)
 	profile, revision := forwardEgressIDs(f)
 	f.UpdatedAt = s.Now()
-	res, err := tx.ExecContext(ctx, `UPDATE port_forwards SET name=?,config=?,listen_port=?,egress_profile_id=?,egress_revision=?,enabled=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND retired=0`,
-		f.Name, raw, config.ListenPort, profile, revision, b2i(enabled), fmtTime(f.UpdatedAt), id, expected)
+	res, err := tx.ExecContext(ctx, `UPDATE port_forwards SET name=?,config=?,listen_port=?,egress_profile_id=?,egress_revision=?,enabled=?,revision=revision+1,updated_at=?,engine=?,effective_engine=?,engine_reason=?,backup_host=?,backup_port=?,active_target=? WHERE id=? AND revision=? AND retired=0`,
+		f.Name, raw, config.ListenPort, profile, revision, b2i(enabled), fmtTime(f.UpdatedAt), f.Engine, f.EffectiveEngine, f.EngineReason, backupHost, backupPort, active, id, expected)
 	if err != nil {
 		return f, forwardStoreError(err)
 	}
@@ -298,6 +360,6 @@ func (s *Store) retirePortForward(ctx context.Context, tx *sql.Tx, id, expected 
 }
 
 func (s *Store) PortForwardRevision(ctx context.Context, id, revision int64) (domain.PortForward, error) {
-	return scanForward(s.db.QueryRowContext(ctx, `SELECT p.id,p.server_id,r.name,r.config,r.enabled,r.revision,r.retired,p.created_at,r.created_at
+	return scanForward(s.db.QueryRowContext(ctx, `SELECT p.id,p.server_id,r.name,r.config,r.enabled,r.revision,r.retired,p.created_at,r.created_at,p.engine,p.effective_engine,p.engine_reason,p.quota_bytes,p.quota_billing,p.rate_up,p.rate_down,p.backup_host,p.backup_port,p.active_target
  FROM port_forwards p JOIN port_forward_revisions r ON r.forward_id=p.id WHERE p.id=? AND r.revision=?`, id, revision))
 }

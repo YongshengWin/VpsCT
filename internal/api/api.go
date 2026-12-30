@@ -66,6 +66,8 @@ type Deps struct {
 type API struct {
 	Deps
 	batchMu            [64]sync.Mutex
+	forwardQuotaMu     sync.Mutex
+	forwardQuota       map[int64]forwardQuotaSeen // server → quota judgement of its published revision
 	streamMu           sync.Mutex
 	streams            map[int64]int
 	streamTotal        int
@@ -88,6 +90,7 @@ type API struct {
 	apiKeyLimiter      *rateLimiter
 	apiKeyEntryLimiter *rateLimiter
 	agentOperations    []agentOperation
+	failover           failoverWatch
 }
 
 const (
@@ -119,6 +122,7 @@ func New(d Deps) *API {
 		apiKeyLimiter: newRateLimiter(240, time.Minute), apiKeyEntryLimiter: newRateLimiter(240, time.Minute),
 	}
 	a.routes()
+	a.watchFailover()
 	return a
 }
 
@@ -392,6 +396,7 @@ func (a *API) routes() {
 	a.handle("POST /api/v1/servers", adminAccess, a.createServer)
 	a.handle("GET /api/v1/servers/{id}", adminAccess, a.getServer)
 	a.handle("PUT /api/v1/servers/{id}", adminAccess, a.updateServer)
+	a.handle("POST /api/v1/servers/{id}/preview", adminAccess, a.previewServerUpdate)
 	a.handle("GET /api/v1/servers/{id}/unavailable-ports", adminAccess, a.listUnavailablePorts)
 	a.handle("GET /api/v1/servers/{id}/unavailable-ports/{port}", adminAccess, a.getUnavailablePort)
 	a.handle("PUT /api/v1/servers/{id}/unavailable-ports/{port}", adminAccess, a.saveUnavailablePort)
@@ -430,6 +435,17 @@ func (a *API) routes() {
 	a.handle("POST /api/v1/forwards/{id}/preview", adminAccess, a.previewPortForward(false))
 	a.handle("PUT /api/v1/forwards/{id}", adminAccess, a.savePortForward("update"))
 	a.handle("DELETE /api/v1/forwards/{id}", adminAccess, a.savePortForward("delete"))
+	// Reachability is measured by the agents; "applied" is a different fact.
+	a.handle("GET /api/v1/forwards/{id}/failover", adminAccess, a.forwardFailoverState)
+	a.handle("POST /api/v1/forwards/{id}/failover/switch", adminAccess, a.switchForwardTarget)
+	a.handle("POST /api/v1/forwards/{id}/failover/pause", adminAccess, a.pauseForwardFailover)
+	a.handle("GET /api/v1/servers/{id}/reachability", adminAccess, a.serverReachability)
+	a.handle("GET /api/v1/forwards/{id}/reachability", adminAccess, a.forwardReachability)
+	a.handle("GET /api/v1/forwards/{id}/reachability/history", adminAccess, a.forwardReachabilityHistory)
+	a.handle("POST /api/v1/forwards/{id}/reachability/probe", adminAccess, a.requestForwardProbe)
+	a.handle("GET /api/v1/forward-probes/{probe}", adminAccess, a.getForwardProbe)
+	a.handle("GET /api/v1/access-routes/{op}/reachability", adminAccess, a.accessRouteReachability)
+	a.handle("GET /api/v1/transits/{op}/reachability", adminAccess, a.transitReachability)
 	a.handle("POST /api/v1/servers/{id}/egress-profiles", adminAccess, a.createEgressProfile)
 	a.handle("POST /api/v1/servers/{id}/egress-profiles/preview", adminAccess, a.previewEgressCreate)
 	a.handle("GET /api/v1/egress-profiles/{id}", adminAccess, a.getEgressProfile)
@@ -478,6 +494,8 @@ func (a *API) routes() {
 	a.handle("PUT /api/v1/nodes/{id}/network", adminAccess, a.updateNodeNetwork)
 	a.handle("PUT /api/v1/nodes/{id}", adminAccess, a.updateNode)
 	a.handle("PUT /api/v1/nodes/{id}/exit-region", adminAccess, a.setNodeExitRegion)
+	a.handle("PUT /api/v1/nodes/{id}/resolve-strategy", adminAccess, a.setNodeResolveStrategy)
+	a.handle("POST /api/v1/nodes/{id}/resolve-strategy/preview", adminAccess, a.previewNodeResolveStrategy)
 	a.handle("DELETE /api/v1/nodes/{id}", adminAccess, a.deleteNode)
 	a.handle("GET /api/v1/nodes/{id}/uri", adminAccess, a.nodeURI)
 	a.handle("GET /api/v1/nodes/{id}/traffic", adminAccess, a.nodeTraffic)

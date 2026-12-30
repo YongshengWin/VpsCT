@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,8 +23,18 @@ type previewMaintenance struct {
 func (p *previewMaintenance) Call(_ context.Context, method, path string, in, out any) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if path == "/latest" {
-		*(out.(*maintenance.Release)) = maintenance.Release{Version: "v0.2.0", URL: "https://github.com/YongshengWin/VpsCT/releases"}
+	// CTLVPS_TEST_PREVIEW_VERSION previews another build kind, e.g. a
+	// development build such as v0.1.10-3-gabc1234-dirty.
+	version := os.Getenv("CTLVPS_TEST_PREVIEW_VERSION")
+	if version == "" {
+		version = "v0.1.0"
+	}
+	if strings.HasPrefix(path, "/latest") {
+		release := maintenance.Release{Version: "v0.2.0", URL: "https://github.com/YongshengWin/VpsCT/releases"}
+		if path == "/latest?prerelease=1" {
+			release = maintenance.Release{Version: "v0.2.1-pre.1", URL: "https://github.com/YongshengWin/VpsCT/releases", Prerelease: true}
+		}
+		*(out.(*maintenance.Release)) = release
 		return nil
 	}
 	if method == "GET" {
@@ -33,7 +44,7 @@ func (p *previewMaintenance) Call(_ context.Context, method, path string, in, ou
 				p.jobs[i].Message = "演示任务完成（未执行系统操作）"
 			}
 		}
-		*(out.(*maintenance.Info)) = maintenance.Info{Available: true, Version: "v0.1.0", Jobs: append([]maintenance.Job{}, p.jobs...)}
+		*(out.(*maintenance.Info)) = maintenance.Info{Available: true, Version: version, Build: maintenance.BuildKind(version), Jobs: append([]maintenance.Job{}, p.jobs...)}
 		return nil
 	}
 	r := in.(maintenance.Request)
@@ -50,6 +61,8 @@ func TestMaintenanceBrowserPreview(t *testing.T) {
 	c := newTestAPI(t)
 	c.api.Static = web.Handler("")
 	c.api.Deps.Maintenance = &previewMaintenance{}
+	// Routes were registered before the static handler was set.
+	c.api.mux.Handle("/", c.api.Static)
 	c.do("POST", "/api/v1/auth/setup", map[string]any{"setup_token": testSetupToken, "username": "demo-admin", "password": "demo-password-test"}, 200)
 	c.do("POST", "/api/v1/servers", map[string]any{"name": "演示服务器", "region": "TEST"}, 201)
 	tok := c.do("POST", "/api/v1/servers/1/enroll-token", nil, 200)

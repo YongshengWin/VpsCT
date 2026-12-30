@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/desired"
 	"ctlvps/internal/domain"
 	"ctlvps/internal/httpx"
-	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/safehttp"
 	"ctlvps/internal/store"
 	"ctlvps/internal/traffic"
@@ -125,6 +125,9 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if len(hb.ForwardCounters) > 0 && (hb.FinalMeters != nil || hb.NetworkBillingSwitch != nil) {
 		return httpx.BadRequest("转发计数不能混入节点结算或网卡计费切换")
 	}
+	if err := hb.TxCompensation.Validate(); err != nil {
+		return httpx.BadRequest(err.Error())
+	}
 	if err := agentproto.ValidateNetwork(hb.Metrics.Network); err != nil {
 		return httpx.BadRequest(err.Error())
 	}
@@ -154,6 +157,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		a.checkServerQuota(r.Context(), ac.Server)
+		a.checkForwardQuotas(r.Context(), ac.Server)
 		httpx.OK(w, agentproto.HeartbeatResponse{NetworkBillingVersion: agentproto.NetworkBillingVersion, NetworkBillingAck: result.NetworkBillingAck, ServerTime: a.Store.Now()})
 		return nil
 	}
@@ -171,6 +175,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		a.checkServerQuota(r.Context(), ac.Server)
+		a.checkForwardQuotas(r.Context(), ac.Server)
 		httpx.JSON(w, 200, agentproto.HeartbeatResponse{FinalMeterVersion: 1, FinalMeterAck: result.FinalMeterAck, MeteringVersion: 1, ServerTime: a.Store.Now()})
 		return nil
 	}
@@ -202,6 +207,7 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.reconcileAgentMaintenance(ctx, ac.Server.ID, agentReportedSHA(hb, hb.Diagnostics))
+	a.ingestForwardProbes(ctx, ac.Server.ID, hb)
 	status := hb.ApplyStatus
 	if hb.ApplyError != "" && status != "pending" {
 		status = "failed"
@@ -256,9 +262,14 @@ func (a *API) agentHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	a.checkServerQuota(ctx, ac.Server)
+	a.checkForwardQuotas(ctx, ac.Server)
 	a.checkDiagnostics(ctx, ac.Server, hb.Diagnostics)
 
 	resp := agentproto.HeartbeatResponse{NetworkVersion: agentproto.NetworkVersion, FinalMeterVersion: 1, MeteringVersion: 1, ServerTime: a.Store.Now(), PollIntervalSec: agentproto.DefaultPollIntervalSec}
+	if ac.Server.TxCompensation {
+		resp.TxCompensationRevision = ac.Server.TxCompensationRevision
+	}
+	a.answerForwardProbes(ctx, ac.Server.ID, hb, &resp)
 	if hb.Diagnostics.NetworkBillingVersion >= agentproto.NetworkBillingVersion {
 		billing, err := a.Store.NetworkBilling(ctx, ac.Server.ID)
 		if err != nil {
@@ -361,7 +372,7 @@ func (a *API) checkServerQuota(ctx context.Context, s domain.Server) {
 		if u.OverQuota {
 			key += ":over"
 		}
-		a.Notify.SendDedup(ctx, key, 24*time.Hour, fmt.Sprintf("⚠️ %s 本期%s流量已用 %.1f%% (%s / %s)", s.Name, serverQuotaBillingLabel(s.QuotaBilling), u.Percent, humanBytes(u.Billed), humanBytes(u.Quota)))
+		a.Notify.SendDedup(ctx, key, 24*time.Hour, fmt.Sprintf("⚠️ %s 本期%s流量已用 %.1f%% (%s / %s)", s.Name, serverQuotaBillingLabel(s.QuotaBilling), u.Percent, humanBytes(u.Billed, s.TrafficUnit), humanBytes(u.Quota, s.TrafficUnit)))
 	}
 	action := a.Store.GetSetting(ctx, "quota.action", "alert")
 	if u.OverQuota && (action == "disable" || action == "stop") && s.Enabled {
@@ -414,8 +425,11 @@ func (a *API) checkDiagnostics(ctx context.Context, s domain.Server, d agentprot
 	}
 }
 
-func humanBytes(b int64) string {
-	const unit = 1024
+func humanBytes(b int64, trafficUnit string) string {
+	unit, suffix := int64(1024), "iB"
+	if trafficUnit == "GB" {
+		unit, suffix = 1000, "B"
+	}
 	if b < unit {
 		return fmt.Sprintf("%d B", b)
 	}
@@ -424,7 +438,7 @@ func humanBytes(b int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.2f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+	return fmt.Sprintf("%.2f %c%s", float64(b)/float64(div), "KMGTPE"[exp], suffix)
 }
 
 func (a *API) agentDesired(w http.ResponseWriter, r *http.Request) error {
@@ -436,107 +450,28 @@ func (a *API) agentDesired(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	version, err := a.Store.NetworkBindingVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
 	ds, err := desired.Load(rec)
 	if err != nil {
 		return err
 	}
-	tlsVersion, err := a.Store.TLSTransportVersion(r.Context(), ac.Server.ID)
+	required, err := a.agentRequirements(r.Context(), ac.Server.ID, ds)
 	if err != nil {
 		return err
 	}
-	tlsVersion = max(tlsVersion, ds.TLSTransportVersion)
-	if tlsVersion > 0 && r.Header.Get(agentproto.TLSTransportHeader) != fmt.Sprint(tlsVersion) {
-		return httpx.E(409, "agent_upgrade_required", "当前配置或清理需要支持普通 TLS 传输的 agent；请先升级")
-	}
-	xrayVersion, err := a.Store.XrayVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	xrayVersion = max(xrayVersion, ds.XrayVersion)
-	if xrayVersion > 0 && r.Header.Get(agentproto.XrayHeader) != fmt.Sprint(xrayVersion) {
-		return httpx.E(409, "agent_upgrade_required", "当前配置或清理需要支持 XHTTP 的 agent；请先升级")
-	}
-	version = max(version, ds.NetworkBindingVersion)
-	egressVersion, err := a.Store.NetworkEgressVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	egressVersion = max(egressVersion, ds.NetworkEgressVersion)
-	wgVersion, err := a.Store.NetworkWireGuardVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	wgVersion = max(wgVersion, ds.NetworkWireGuardVersion)
-	mitaVersion, err := a.Store.MitaVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	mitaVersion = max(mitaVersion, ds.MitaVersion)
-	if mitaVersion > 0 && r.Header.Get(networkconfig.MitaHeader) != fmt.Sprint(mitaVersion) {
-		return httpx.E(409, "mita_version", "当前配置或清理需要支持 mita 的 agent")
-	}
-	sshVersion, err := a.Store.NetworkSSHVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	sshVersion = max(sshVersion, ds.NetworkSSHVersion)
-	forwardVersion, err := a.Store.NetworkForwardVersion(r.Context(), ac.Server.ID)
-	if err != nil {
-		return err
-	}
-	forwardVersion = max(forwardVersion, ds.NetworkForwardVersion)
-	if len(ds.Forwards) > 0 {
-		forwardVersion = max(forwardVersion, agentproto.NetworkForwardVersion)
-	}
-	if forwardVersion > 0 {
-		version = max(version, agentproto.NetworkBindingVersion)
-	}
-	for _, n := range ds.Nodes {
-		if n.Network != nil {
-			version = max(version, agentproto.NetworkBindingVersion)
-			if n.Network.WireGuard != nil {
-				wgVersion = max(wgVersion, agentproto.NetworkWireGuardVersion)
-			}
-			if n.Network.SSH != nil {
-				sshVersion = max(sshVersion, agentproto.NetworkSSHVersion)
-			}
-			if n.Network.HasTransport() {
-				egressVersion = max(egressVersion, agentproto.NetworkEgressVersion)
+	declared := agentcap.SupportedByHeaders(r.Header)
+	for _, c := range agentcap.Gated() {
+		need := required.Version(c)
+		if need == 0 {
+			continue
+		}
+		if c == agentcap.NetworkBinding {
+			if err := a.Store.RequireNoNetworkMaintenance(r.Context(), ac.Server.ID); err != nil {
+				return networkOperationError(err)
 			}
 		}
-	}
-	if version > 0 {
-		if err := a.Store.RequireNoNetworkMaintenance(r.Context(), ac.Server.ID); err != nil {
-			return networkOperationError(err)
+		if have, _ := declared(c); have != need {
+			return httpx.E(http.StatusConflict, c.GateCode, c.Hints.Gate)
 		}
-	}
-	if version > 0 && r.Header.Get(agentproto.NetworkBindingHeader) != fmt.Sprint(version) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用网络绑定，需要支持该配置版本的 agent；请先升级")
-	}
-	if ds.IPv6IngressVersion > 0 && r.Header.Get(networkconfig.IPv6IngressHeader) != fmt.Sprint(ds.IPv6IngressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "仅 IPv6 节点需要支持该入口策略的 agent")
-	}
-	if ds.NetworkIngressVersion > 0 && r.Header.Get(agentproto.NetworkIngressHeader) != fmt.Sprint(ds.NetworkIngressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用入口来源策略，需要支持该配置版本的 agent；请先升级")
-	}
-	if egressVersion > 0 && r.Header.Get(agentproto.NetworkEgressHeader) != fmt.Sprint(egressVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用中转出口，需要支持该配置版本的 agent；请先升级")
-	}
-	if wgVersion > 0 && r.Header.Get(agentproto.NetworkWireGuardHeader) != fmt.Sprint(wgVersion) {
-		return httpx.E(409, "agent_upgrade_required", "WireGuard 中转或清理需要兼容的 agent")
-	}
-	if sshVersion > 0 && r.Header.Get(agentproto.NetworkSSHHeader) != fmt.Sprint(sshVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器已启用 SSH 中转，需要支持该协议的 agent")
-	}
-	if forwardVersion > 0 && r.Header.Get(agentproto.NetworkForwardHeader) != fmt.Sprint(forwardVersion) {
-		return httpx.E(409, "agent_upgrade_required", "此服务器存在固定转发或清理任务，需要支持该配置版本的 agent")
-	}
-	if ds.ForwardUDPVersion > 0 && r.Header.Get(networkconfig.ForwardUDPHeader) != fmt.Sprint(networkconfig.ForwardUDPVersion) {
-		return httpx.E(409, "agent_upgrade_required", "UDP 固定转发需要支持会话管理的新 agent，请先升级")
 	}
 	if q := r.URL.Query().Get("if_not_revision"); q != "" && q == fmt.Sprint(rec.Revision) {
 		w.WriteHeader(http.StatusNotModified)

@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { get } from "@/lib/api";
 import { useIsAdmin } from "@/lib/auth";
 import type { Server, Series, Share, Subscription } from "@/lib/types";
-import { cn, fmtBytes } from "@/lib/utils";
+import { cn, fmtBytes, trafficFormat } from "@/lib/utils";
 import { billingLabel, trafficIO, trafficUsage } from "@/lib/traffic-billing";
 import { Badge, Button, Card, Empty, Progress, SectionTitle, Spinner } from "@/components/ui";
 import { TrafficBars } from "@/components/charts";
@@ -67,6 +67,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 function ServerRow({ s }: { s: Server }) {
+  const format = trafficFormat(s.traffic_unit);
   const online = s.agent_status === "online";
   const memPct = s.metrics?.mem_total ? (s.metrics.mem_used / s.metrics.mem_total) * 100 : 0;
   const meta = [s.region, `${s.node_count} 节点`, online && s.metrics ? `CPU ${s.metrics.cpu_percent.toFixed(0)}% · 内存 ${memPct.toFixed(0)}%` : null].filter(Boolean).join(" · ");
@@ -84,11 +85,11 @@ function ServerRow({ s }: { s: Server }) {
         </div>
       </div>
       <div className="pl-4.5 sm:w-44 sm:shrink-0 sm:pl-0 sm:text-right">
-        <p className="text-xs font-medium tabular-nums">本期采集 {fmtBytes(usage.total)}</p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">入站 {fmtBytes(usage.inbound)} · 出站 {fmtBytes(usage.outbound)}</p>
+        <p className="text-xs font-medium tabular-nums">本期采集 {format(usage.total)}</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">入站 {format(usage.inbound)} · 出站 {format(usage.outbound)}</p>
         {s.quota_bytes > 0 && (
           <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-            配额已用（{billingLabel(usage.mode)}）{fmtBytes(usage.billed)} / {fmtBytes(usage.quota)}{usage.estimated ? " · 估算" : ""}
+            配额已用（{billingLabel(usage.mode)}）{format(usage.billed)} / {format(usage.quota)}{usage.estimated ? " · 估算" : ""}
           </p>
         )}
         {s.quota_bytes > 0 && s.usage && <Progress value={usage.percent} className="mt-1.5 h-1.5" />}

@@ -34,15 +34,11 @@ func saveServerUsageCalibrationTx(ctx context.Context, tx *sql.Tx, serverID int6
 	if *calibratedBytes < 0 || periodStart.IsZero() {
 		return errors.New("invalid server usage calibration")
 	}
-	var up, down int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(up),0), COALESCE(SUM(down),0)
-		FROM traffic_daily WHERE subject='server' AND subject_id=? AND bucket>=? AND bucket<=?`,
-		serverID, periodStart.UTC().Format("2006-01-02"), now.UTC().Format("2006-01-02")).Scan(&up, &down); err != nil {
+	up, down, extra, err := ServerQuotaCounters(ctx, tx, serverID, periodStart, now)
+	if err != nil {
 		return err
 	}
-	if up < 0 || down < 0 || up > math.MaxInt64-down {
-		return errors.New("server traffic total overflow")
-	}
+	down += extra
 	observed := domain.ServerQuotaBilled(billingMode, up, down)
 	var providerUp, providerDown any
 	if len(providerDirections) > 1 {
@@ -55,7 +51,7 @@ func saveServerUsageCalibrationTx(ctx context.Context, tx *sql.Tx, serverID int6
 		}
 		providerUp, providerDown = p[0], p[1]
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO server_usage_calibrations(server_id,period_start,calibrated_bytes,observed_bytes,observed_up_bytes,observed_down_bytes,provider_up_bytes,provider_down_bytes,calibrated_at)
+	_, err = tx.ExecContext(ctx, `INSERT INTO server_usage_calibrations(server_id,period_start,calibrated_bytes,observed_bytes,observed_up_bytes,observed_down_bytes,provider_up_bytes,provider_down_bytes,calibrated_at)
 		VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET period_start=excluded.period_start,
 		calibrated_bytes=excluded.calibrated_bytes,observed_bytes=excluded.observed_bytes,
 		observed_up_bytes=excluded.observed_up_bytes,observed_down_bytes=excluded.observed_down_bytes,
@@ -95,4 +91,32 @@ func (s *Store) GetServerUsageCalibration(ctx context.Context, serverID int64, p
 	}
 	c.CalibratedAt = parseTime(calibratedAt)
 	return c, true, nil
+}
+
+// ServerQuotaCounters reads both ledgers in one statement so a concurrent
+// heartbeat cannot be partially included in a quota or calibration snapshot.
+func ServerQuotaCounters(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id int64, from, to time.Time) (up, down, extra int64, err error) {
+	err = q.QueryRowContext(ctx, `SELECT COALESCE(SUM(up),0),COALESCE(SUM(down),0),
+ (SELECT COALESCE(SUM(extra),0) FROM server_tx_daily WHERE server_id=?1 AND bucket BETWEEN ?2 AND ?3)
+ FROM traffic_daily WHERE subject='server' AND subject_id=?1 AND bucket BETWEEN ?2 AND ?3`,
+		id, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02")).Scan(&up, &down, &extra)
+	if err == nil && (!domain.ValidTrafficTotals(up, down) || extra < 0 || extra > math.MaxInt64-up-down) {
+		err = invalidTrafficTotals()
+	}
+	return
+}
+
+func (s *Store) TxCompensationState(ctx context.Context, id int64) (string, *time.Time, error) {
+	var status, at string
+	err := s.db.QueryRowContext(ctx, "SELECT status,sampled_at FROM server_tx_state WHERE server_id=?", id).Scan(&status, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "pending", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	t := parseTime(at)
+	return status, &t, nil
 }

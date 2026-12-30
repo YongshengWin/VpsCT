@@ -20,7 +20,9 @@
 
 当前候选范围、客户端格式与已有开发实测见 [v0.1.9 发布说明](releases/v0.1.9.md)。升级基线见 [v0.1.8 发布说明](releases/v0.1.8.md)，历史专项验收见 [v0.1.5 专项验收清单](releases/v0.1.5-checklist.md)。下文构建命令仅用于准备候选附件，不表示已发布。
 
-确定 `vX.Y.Z` 版本号，将 CHANGELOG 中的 Unreleased 内容归入该版本。注明数据库迁移、agent 兼容要求、已验证范围和已知限制。依赖有变化时重新生成第三方声明。
+确定 `vX.Y.Z` 版本号，将 CHANGELOG 中的 Unreleased 内容归入该版本。
+
+预发布版使用 `vX.Y.Z-标识` 标签（如 `v0.1.11-pre.1`、`v0.1.11-rc.1`），并在 GitHub 上勾选 pre-release；只有开启「接收预发布版本」的控制端会在检查更新时看到它，且仅当它比最新正式版更新。标签不能以 git describe 后缀（`-数字-g提交号`）或 `-dirty` 结尾，这类版本会被识别为开发构建，不参与版本比较。新增数据库迁移的预发布版会提高结构版本；测试机此后只能安装结构版本不低于它的版本，或按 [运维手册第 6.3 节](operations.md#63-从测试或开发构建回到正式版)恢复测试前备份，发布说明应写明这一点。注明数据库迁移、agent 兼容要求、已验证范围和已知限制。依赖有变化时重新生成第三方声明。
 
 ## 2. 构建与验收
 
@@ -55,6 +57,8 @@ make release VERSION=v0.1.9 REPOSITORY=YongshengWin/VpsCT
 | `LICENSE`、`THIRD_PARTY_NOTICES.md` | 项目许可与第三方声明 |
 | `SHA256SUMS` | 下载文件的校验清单 |
 
+控制端压缩包内的 `SCHEMA_VERSION` 是该版本能打开的最高数据库结构版本，由 `make release` 从迁移数量得出（`go run scripts/schema-version.go`），不手工填写。安装器和网页升级在停止服务之前用它与现有数据库比较，目标较低时拒绝；安装器还会核对它与包内 `ctlvpsd schema-version` 的输出一致。直接调用 `scripts/package-release.py` 时必须传入 `--schema-version`。
+
 `make release` 仅构建和打包 VpsCT 组件，不修改、构建或附带 sing-box 或 Xray。agent 按管理员选定的版本获取官方 sing-box；受管 XHTTP 固定使用官方 Xray 25.12.8，按内置 AMD64 资产摘要校验。发行验收须用对应官方二进制验证实际配置、网络功能和目标系统运行库；不能通过改写版本号将其他文件标记为官方内核。
 
 新增内核能力时，Release 说明应列出已验证的官方版本、需要升级的功能和旧版可继续使用的范围，并指向「设置 → 内核版本」。面板兼容提示按功能要求识别，不追踪上游最新版本；同一建议的关闭偏好跨面板版本保留。调整推荐版本时同步更新兼容判断与实际运行测试，不通过修改默认版本强制现有安装升级。本次新安装锁定官方 1.14.1，旧安装无显式选择时迁移固定为原默认 1.12.14，已有选择原样保留；后续调整默认值也须验证新库、旧库和已保存版本三条路径。
@@ -79,6 +83,8 @@ bash scripts/fetch-upgrade-fixture.sh v0.1.5 "$legacy_dir"
 SINGBOX_BIN=/path/to/verified-official-sing-box-1.14.1 \
   bash scripts/test-web-upgrade-container.sh "$release_dir" "$legacy_dir"
 ```
+
+网页维护测试包含数据库结构版本高于目标时在停服前拒绝、从开发构建版本安装发行版，以及预发布通道的默认关闭、开启审计和关闭。
 
 安装器容器测试中的 systemd 为测试替身；卸载测试使用独立的真实 systemd / nftables 容器，覆盖两端同机、数据保留、清空、重复运行及异常路径。网页维护测试使用真实控制端、agent、独立维护进程和 systemd，发行下载由固定本地附件替代；需传入当前源码构建的发行目录，不能用已发布的旧版附件代替。公开前还需在明确授权的全新 Linux 测试主机上验收 HTTPS 证书、管理员初始化和 agent 接入，并验证从上一版升级及恢复数据的流程。
 

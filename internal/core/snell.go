@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ctlvps/internal/agentproto"
+	"ctlvps/internal/networkconfig"
 )
 
 // Snell drives the official snell-server, one process per node (template
@@ -151,7 +152,7 @@ func (d *Snell) Apply(ctx context.Context, ds *agentproto.DesiredState, nodes []
 		if err != nil {
 			return changed, err
 		}
-		c, err := proxyFile(path, []byte(Config(n, ds.IPv4Only)), int(gid))
+		c, err := proxyFile(path, []byte(Config(n, nodeStrategy(ds, n) == networkconfig.IPv4Only)), int(gid))
 		if err != nil {
 			return changed, err
 		}

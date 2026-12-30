@@ -20,6 +20,65 @@ const IngressHeader = "X-Ctlvps-Network-Ingress-Version"
 const IPv6IngressVersion = 1
 const IPv6IngressHeader = "X-Ctlvps-IPv6-Ingress-Version"
 
+// Resolve strategy: how business egress resolves domain targets on a
+// dual-stack host. A server carries a default and a deployed node may override
+// it. Only the server's ipv4_only is a hard restriction (it also tightens
+// bindings and guards through the legacy ipv4_only flag); every other value,
+// including a node-level ipv4_only and ipv6_only, only selects which answers
+// are used. IP literal targets, explicit ipv4/ipv6 egress families and tunnel
+// bootstrap resolution are unaffected. An agent which does not announce the
+// version would silently keep prefer_ipv4, so any non-default value needs it.
+const ResolveStrategyVersion = 1
+const ResolveStrategyHeader = "X-Ctlvps-Resolve-Strategy-Version"
+const (
+	PreferIPv4 = "prefer_ipv4"
+	PreferIPv6 = "prefer_ipv6"
+	IPv4Only   = "ipv4_only"
+	IPv6Only   = "ipv6_only"
+)
+
+// ValidResolveStrategy checks a stored or requested strategy.
+func ValidResolveStrategy(strategy string) bool {
+	return strategy == PreferIPv4 || strategy == PreferIPv6 || strategy == IPv4Only || strategy == IPv6Only
+}
+
+// ServerWireStrategy is the desired-state encoding of a server strategy. The
+// default and the legacy ipv4_only flag are encoded as absence, keeping the
+// payloads and hashes of existing servers unchanged.
+func ServerWireStrategy(strategy string, ipv4Only bool) string {
+	if !ipv4Only && (strategy == PreferIPv6 || strategy == IPv6Only) {
+		return strategy
+	}
+	return ""
+}
+
+// ValidWireStrategy validates what an agent may receive: the server field is
+// never combined with the hard restriction, which a node cannot loosen either.
+func ValidWireStrategy(server string, ipv4Only bool, nodes ...string) bool {
+	if server != ServerWireStrategy(server, ipv4Only) {
+		return false
+	}
+	for _, node := range nodes {
+		if node != "" && (ipv4Only || !ValidResolveStrategy(node)) {
+			return false
+		}
+	}
+	return true
+}
+
+// EffectiveStrategy resolves the strategy of one node's dual-stack path.
+func EffectiveStrategy(ipv4Only bool, server, node string) string {
+	switch {
+	case ipv4Only:
+		return IPv4Only
+	case ValidResolveStrategy(node):
+		return node
+	case server == PreferIPv6 || server == IPv6Only:
+		return server
+	}
+	return PreferIPv4
+}
+
 // Transit has its own contract: understanding direct bindings does not imply
 // understanding upstream transports. Keep direct-only payloads unchanged.
 const EgressVersion = 1

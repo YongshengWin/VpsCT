@@ -786,4 +786,82 @@ END;`,
  INSERT INTO server_xray_requirements VALUES(NEW.server_id,1) ON CONFLICT DO NOTHING; END;`,
 	// v54: WS/gRPC and VLESS ordinary TLS require a transport-aware agent, even after cleanup.
 	`CREATE TABLE server_tls_transport_requirements(server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,version INTEGER NOT NULL CHECK(version=1));`,
+	// v55: opt-in, per-server TX estimates. Never rewrite raw NIC history.
+	`ALTER TABLE servers ADD COLUMN traffic_unit TEXT NOT NULL DEFAULT 'GiB' CHECK(traffic_unit IN ('GiB','GB'));
+ ALTER TABLE servers ADD COLUMN tx_compensation INTEGER NOT NULL DEFAULT 0 CHECK(tx_compensation IN (0,1));
+ ALTER TABLE servers ADD COLUMN tx_compensation_revision INTEGER NOT NULL DEFAULT 0;
+ CREATE TABLE server_tx_state (
+   server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
+   sampled_at TEXT NOT NULL, status TEXT NOT NULL, baseline TEXT NOT NULL
+ );
+ CREATE TABLE server_tx_daily (
+   server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+   bucket TEXT NOT NULL, extra INTEGER NOT NULL CHECK(typeof(extra)='integer' AND extra>=0),
+   PRIMARY KEY(server_id,bucket)
+ );`,
+	// v56: resolve strategy. Servers carry the default (ipv4_only mirrors the
+	// existing flag), deployed nodes an optional override. Both are inputs of
+	// generated core configs, so they bump the network generation.
+	`ALTER TABLE servers ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT 'prefer_ipv4' CHECK(resolve_strategy IN ('prefer_ipv4','prefer_ipv6','ipv4_only','ipv6_only'));
+ UPDATE servers SET resolve_strategy='ipv4_only' WHERE ipv4_only=1;
+ ALTER TABLE nodes ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT '' CHECK(resolve_strategy IN ('','prefer_ipv4','prefer_ipv6','ipv4_only','ipv6_only'));
+ DROP TRIGGER network_generation_server_update;
+ CREATE TRIGGER network_generation_server_update AFTER UPDATE OF name,public_host,core_mode,ipv4_only,cert_mode,enabled,resolve_strategy ON servers
+ WHEN NEW.name IS NOT OLD.name OR NEW.public_host IS NOT OLD.public_host OR NEW.core_mode IS NOT OLD.core_mode OR NEW.ipv4_only IS NOT OLD.ipv4_only OR NEW.cert_mode IS NOT OLD.cert_mode OR NEW.enabled IS NOT OLD.enabled OR NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN
+ UPDATE server_network_generations SET generation=generation+1 WHERE server_id=NEW.id;
+ END;
+ CREATE TRIGGER network_generation_node_resolve_strategy AFTER UPDATE OF resolve_strategy ON nodes
+ WHEN NEW.source='deployed' AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN
+ UPDATE server_network_generations SET generation=generation+1 WHERE server_id=NEW.server_id;
+ END;`,
+	// v57: forward engine. engine is what the operator asked for, and
+	// effective_engine what carries the forward. Existing forwards stay on
+	// sing-box; nothing moves to the kernel without a reviewed edit.
+	// forward_generation_update has no column list, so both already advance
+	// the network generation.
+	`ALTER TABLE port_forwards ADD COLUMN engine TEXT NOT NULL DEFAULT 'singbox' CHECK(engine IN ('auto','singbox','nftables'));
+ ALTER TABLE port_forwards ADD COLUMN effective_engine TEXT NOT NULL DEFAULT 'singbox' CHECK(effective_engine IN ('singbox','nftables'));
+ ALTER TABLE port_forwards ADD COLUMN engine_reason TEXT NOT NULL DEFAULT '' CHECK(length(engine_reason)<=1024);`,
+	// v58: reachability probes. Observation tables only; nothing here feeds
+	// desired state, so no generation trigger is added.
+	forwardProbeSchema,
+	// v59: per-forward traffic quota and bandwidth ceiling. The quota is
+	// evaluated by the controller against the forward's own ledger; the
+	// rates travel to the agent. forward_generation_update has no column
+	// list, so all four already advance the network generation.
+	`ALTER TABLE port_forwards ADD COLUMN quota_bytes INTEGER NOT NULL DEFAULT 0 CHECK(quota_bytes>=0);
+ ALTER TABLE port_forwards ADD COLUMN quota_billing TEXT NOT NULL DEFAULT 'dual' CHECK(quota_billing IN ('dual','up','down','max'));
+ ALTER TABLE port_forwards ADD COLUMN rate_up INTEGER NOT NULL DEFAULT 0 CHECK(rate_up>=0);
+ ALTER TABLE port_forwards ADD COLUMN rate_down INTEGER NOT NULL DEFAULT 0 CHECK(rate_down>=0);`,
+	// v60: forward failover. backup_host, backup_port and active_target are
+	// what the agent forwards to, and forward_generation_update has no column
+	// list, so all three advance the network generation. The state and event
+	// tables and the probe state of the standby target are observations and
+	// operator intent; no trigger watches them.
+	forwardFailoverSchema,
+	// v61: close two gaps the trigger manifest exposed. The mieru version and
+	// checksum settings are inputs of desired state like the sing-box and
+	// Snell ones but advanced no generation; and the node resolve-strategy
+	// trigger looked only at the new row, unlike its sibling node triggers.
+	// The statements are the manifest's rendering at the time of writing.
+	`DROP TRIGGER network_generation_setting_insert;
+CREATE TRIGGER network_generation_setting_insert AFTER INSERT ON settings
+ WHEN NEW.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_setting_update;
+CREATE TRIGGER network_generation_setting_update AFTER UPDATE ON settings
+ WHEN (NEW.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') OR OLD.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256')) AND (NEW.key IS NOT OLD.key OR NEW.value IS NOT OLD.value) BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_setting_delete;
+CREATE TRIGGER network_generation_setting_delete AFTER DELETE ON settings
+ WHEN OLD.key IN ('core.singbox_version','core.snell_version','core.singbox_sha256','core.snell_sha256','connlog.self_enabled','core.mita_version','core.mita_sha256') BEGIN
+ UPDATE server_network_generations SET generation=generation+1;
+ END;
+DROP TRIGGER network_generation_node_resolve_strategy;
+CREATE TRIGGER network_generation_node_resolve_strategy AFTER UPDATE OF resolve_strategy ON nodes
+ WHEN (NEW.source='deployed' OR OLD.source='deployed') AND NEW.resolve_strategy IS NOT OLD.resolve_strategy BEGIN
+ UPDATE server_network_generations SET generation=generation+1 WHERE server_id IN (OLD.server_id,NEW.server_id);
+ END;`,
 }

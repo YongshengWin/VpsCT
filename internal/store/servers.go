@@ -12,9 +12,44 @@ import (
 	"ctlvps/internal/networkconfig"
 )
 
-const serverCols = `id, name, region, public_host, tags, notes, quota_bytes, quota_reset_day, quota_billing, core_mode, ipv4_only, cert_mode, enabled, created_at, updated_at, is_nat, public_host_ipv6`
+const serverCols = `id, name, region, public_host, tags, notes, quota_bytes, quota_reset_day, quota_billing, core_mode, ipv4_only, cert_mode, enabled, created_at, updated_at, is_nat, public_host_ipv6, traffic_unit, tx_compensation, tx_compensation_revision, resolve_strategy`
+
+var (
+	ErrResolveStrategy            = errors.New("解析策略仅支持 prefer_ipv4、prefer_ipv6、ipv4_only 或 ipv6_only")
+	ErrResolveStrategyRestricted  = errors.New("服务器已限制为仅 IPv4，节点不能单独设置解析策略")
+	ErrResolveStrategyUnsupported = errors.New("此节点的内核不支持该解析策略")
+)
 
 var ErrIPv6IngressInUse = errors.New("服务器有依赖此设置的仅 IPv6 节点，请先调整这些节点的访问地址")
+
+func normalizeTrafficUnit(v *domain.Server) error {
+	if v.TrafficUnit == "" {
+		v.TrafficUnit = "GiB"
+	}
+	if v.TrafficUnit != "GB" && v.TrafficUnit != "GiB" {
+		return errors.New("invalid traffic unit")
+	}
+	return nil
+}
+
+// The stored strategy is always explicit and agrees with the legacy flag,
+// which stays the authority for the hard IPv4 restriction: callers that only
+// know ipv4_only keep working, and the strategy alone distinguishes the
+// remaining values.
+func normalizeResolveStrategy(v *domain.Server) error {
+	if v.ResolveStrategy == "" {
+		v.ResolveStrategy = networkconfig.PreferIPv4
+	}
+	if !networkconfig.ValidResolveStrategy(v.ResolveStrategy) {
+		return ErrResolveStrategy
+	}
+	if v.IPv4Only {
+		v.ResolveStrategy = networkconfig.IPv4Only
+	} else if v.ResolveStrategy == networkconfig.IPv4Only {
+		v.ResolveStrategy = networkconfig.PreferIPv4
+	}
+	return nil
+}
 
 func normalizeServerIPv6(v *domain.Server) error {
 	if v.PublicHostIPv6 == "" {
@@ -32,12 +67,16 @@ func scanServer(sc interface{ Scan(...any) error }) (domain.Server, error) {
 	var tags, created, updated string
 	var ipv4Only, enabled, isNAT int
 	if err := sc.Scan(&v.ID, &v.Name, &v.Region, &v.PublicHost, &tags, &v.Notes, &v.QuotaBytes, &v.QuotaResetDay, &v.QuotaBilling,
-		&v.CoreMode, &ipv4Only, &v.CertMode, &enabled, &created, &updated, &isNAT, &v.PublicHostIPv6); err != nil {
+		&v.CoreMode, &ipv4Only, &v.CertMode, &enabled, &created, &updated, &isNAT, &v.PublicHostIPv6, &v.TrafficUnit, &v.TxCompensation, &v.TxCompensationRevision, &v.ResolveStrategy); err != nil {
 		return v, err
 	}
 	v.Tags = jsonList[string](tags)
 	v.IsNAT = isNAT == 1
 	v.IPv4Only = ipv4Only == 1
+	// Rows written before the column existed, or by the legacy flag alone.
+	if normalizeResolveStrategy(&v) != nil {
+		v.ResolveStrategy = networkconfig.PreferIPv4
+	}
 	v.Enabled = enabled == 1
 	v.CreatedAt = parseTime(created)
 	v.UpdatedAt = parseTime(updated)
@@ -72,6 +111,12 @@ func (s *Store) CreateServerWithNATAndCalibration(ctx context.Context, v *domain
 			return fmt.Errorf("%w: %v", ErrNATPublicHost, err)
 		}
 	}
+	if err := normalizeTrafficUnit(v); err != nil {
+		return err
+	}
+	if err := normalizeResolveStrategy(v); err != nil {
+		return err
+	}
 	if v.QuotaBytes < 0 {
 		return errors.New("invalid server quota")
 	}
@@ -91,9 +136,10 @@ func (s *Store) CreateServerWithNATAndCalibration(ctx context.Context, v *domain
 		v.Tags = []string{}
 	}
 	return s.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO servers(name,region,public_host,tags,notes,quota_bytes,quota_reset_day,quota_billing,core_mode,ipv4_only,cert_mode,enabled,created_at,updated_at,is_nat,public_host_ipv6)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			v.Name, v.Region, v.PublicHost, jsonStr(v.Tags), v.Notes, v.QuotaBytes, v.QuotaResetDay, v.QuotaBilling, v.CoreMode, b2i(v.IPv4Only), v.CertMode, b2i(v.Enabled), fmtTime(now), fmtTime(now), b2i(v.IsNAT), v.PublicHostIPv6)
+		v.TxCompensationRevision = int64(b2i(v.TxCompensation))
+		res, err := tx.ExecContext(ctx, `INSERT INTO servers(name,region,public_host,tags,notes,quota_bytes,quota_reset_day,quota_billing,core_mode,ipv4_only,cert_mode,enabled,created_at,updated_at,is_nat,public_host_ipv6,traffic_unit,tx_compensation,tx_compensation_revision,resolve_strategy)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			v.Name, v.Region, v.PublicHost, jsonStr(v.Tags), v.Notes, v.QuotaBytes, v.QuotaResetDay, v.QuotaBilling, v.CoreMode, b2i(v.IPv4Only), v.CertMode, b2i(v.Enabled), fmtTime(now), fmtTime(now), b2i(v.IsNAT), v.PublicHostIPv6, v.TrafficUnit, v.TxCompensation, v.TxCompensationRevision, v.ResolveStrategy)
 		if err != nil {
 			return err
 		}
@@ -122,6 +168,12 @@ func (s *Store) UpdateServerWithCalibration(ctx context.Context, v *domain.Serve
 	if err := normalizeServerIPv6(v); err != nil {
 		return err
 	}
+	if err := normalizeTrafficUnit(v); err != nil {
+		return err
+	}
+	if err := normalizeResolveStrategy(v); err != nil {
+		return err
+	}
 	if v.QuotaBytes < 0 {
 		return errors.New("invalid server quota")
 	}
@@ -145,9 +197,10 @@ func (s *Store) UpdateServerWithCalibration(ctx context.Context, v *domain.Serve
 			}
 		}
 		var oldResetDay, oldNAT int
+		var oldCompensation bool
 		var oldBilling, oldIPv6Host string
 		var oldMode domain.CoreMode
-		if err := tx.QueryRowContext(ctx, `SELECT quota_reset_day, quota_billing, is_nat, public_host_ipv6,core_mode FROM servers WHERE id=?`, v.ID).Scan(&oldResetDay, &oldBilling, &oldNAT, &oldIPv6Host, &oldMode); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT quota_reset_day, quota_billing, is_nat, public_host_ipv6,core_mode,tx_compensation,tx_compensation_revision FROM servers WHERE id=?`, v.ID).Scan(&oldResetDay, &oldBilling, &oldNAT, &oldIPv6Host, &oldMode, &oldCompensation, &v.TxCompensationRevision); err != nil {
 			return err
 		}
 		lean, nat := oldMode != v.CoreMode && v.CoreMode == domain.CoreModeLean, oldNAT == 0 && v.IsNAT
@@ -170,8 +223,14 @@ func (s *Store) UpdateServerWithCalibration(ctx context.Context, v *domain.Serve
 				return ErrIPv6IngressInUse
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE servers SET name=?, region=?, public_host=?, tags=?, notes=?, quota_bytes=?, quota_reset_day=?, quota_billing=?, core_mode=?, ipv4_only=?, cert_mode=?, enabled=?, updated_at=?, is_nat=?, public_host_ipv6=? WHERE id=?`,
-			v.Name, v.Region, v.PublicHost, jsonStr(v.Tags), v.Notes, v.QuotaBytes, v.QuotaResetDay, v.QuotaBilling, v.CoreMode, b2i(v.IPv4Only), v.CertMode, b2i(v.Enabled), fmtTime(now), b2i(v.IsNAT), v.PublicHostIPv6, v.ID); err != nil {
+		if oldCompensation != v.TxCompensation {
+			v.TxCompensationRevision++
+			if _, err := tx.ExecContext(ctx, "DELETE FROM server_tx_state WHERE server_id=?", v.ID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE servers SET name=?, region=?, public_host=?, tags=?, notes=?, quota_bytes=?, quota_reset_day=?, quota_billing=?, core_mode=?, ipv4_only=?, cert_mode=?, enabled=?, updated_at=?, is_nat=?, public_host_ipv6=?,traffic_unit=?,tx_compensation=?,tx_compensation_revision=?,resolve_strategy=? WHERE id=?`,
+			v.Name, v.Region, v.PublicHost, jsonStr(v.Tags), v.Notes, v.QuotaBytes, v.QuotaResetDay, v.QuotaBilling, v.CoreMode, b2i(v.IPv4Only), v.CertMode, b2i(v.Enabled), fmtTime(now), b2i(v.IsNAT), v.PublicHostIPv6, v.TrafficUnit, v.TxCompensation, v.TxCompensationRevision, v.ResolveStrategy, v.ID); err != nil {
 			return err
 		}
 		if oldResetDay != v.QuotaResetDay || oldBilling != v.QuotaBilling {

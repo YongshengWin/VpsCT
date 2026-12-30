@@ -145,7 +145,7 @@ func hasAPIKeyScope(k *domain.APIKey, scope string) bool {
 }
 
 func operationScope(pattern string) string {
-	if strings.HasPrefix(pattern, "GET ") || strings.HasPrefix(pattern, "HEAD ") {
+	if strings.HasPrefix(pattern, "GET ") || strings.HasPrefix(pattern, "HEAD ") || settingImpactPreviews[pattern] {
 		return "read"
 	}
 	return "write"

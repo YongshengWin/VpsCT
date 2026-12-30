@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/auth"
 	"ctlvps/internal/desired"
@@ -170,12 +171,15 @@ type serverInput struct {
 	Notes                        string          `json:"notes"`
 	QuotaBytes                   int64           `json:"quota_bytes"`
 	QuotaResetDay                int             `json:"quota_reset_day"`
+	TrafficUnit                  *string         `json:"traffic_unit"`
+	TxCompensation               *bool           `json:"tx_compensation"`
 	QuotaBilling                 string          `json:"quota_billing"`
 	QuotaCalibratedUsageBytes    *int64          `json:"quota_calibrated_usage_bytes"`
 	QuotaCalibratedInboundBytes  *int64          `json:"quota_calibrated_inbound_bytes"`
 	QuotaCalibratedOutboundBytes *int64          `json:"quota_calibrated_outbound_bytes"`
 	CoreMode                     string          `json:"core_mode"`
 	IPv4Only                     bool            `json:"ipv4_only"`
+	ResolveStrategy              *string         `json:"resolve_strategy,omitempty"`
 	CertMode                     string          `json:"cert_mode"`
 	Enabled                      *bool           `json:"enabled"`
 }
@@ -206,6 +210,15 @@ func (in serverInput) apply(s *domain.Server) error {
 		return httpx.BadRequest("流量配额不能为负数，0 表示不限量")
 	}
 	s.QuotaBytes = in.QuotaBytes
+	if in.TrafficUnit != nil {
+		if *in.TrafficUnit != "GB" && *in.TrafficUnit != "GiB" {
+			return httpx.BadRequest("流量单位仅支持 GB 或 GiB")
+		}
+		s.TrafficUnit = *in.TrafficUnit
+	}
+	if in.TxCompensation != nil {
+		s.TxCompensation = *in.TxCompensation
+	}
 	if in.QuotaResetDay < 0 || in.QuotaResetDay > 31 {
 		return httpx.BadRequest("重置日必须在 0-31 之间（29–31 为每月最后一天）")
 	}
@@ -250,7 +263,20 @@ func (in serverInput) apply(s *domain.Server) error {
 	default:
 		return httpx.BadRequest("cert_mode 无效")
 	}
+	// resolve_strategy is the complete setting; ipv4_only is its legacy
+	// boolean. A client sending only the boolean keeps working: the store
+	// keeps both in agreement and an unrelated stored strategy is preserved.
 	s.IPv4Only = in.IPv4Only
+	if in.ResolveStrategy != nil {
+		if !networkconfig.ValidResolveStrategy(*in.ResolveStrategy) {
+			return httpx.E(http.StatusBadRequest, "resolve_strategy_invalid", store.ErrResolveStrategy.Error())
+		}
+		if in.IPv4Only && *in.ResolveStrategy != networkconfig.IPv4Only {
+			return httpx.E(http.StatusBadRequest, "resolve_strategy_conflict", "ipv4_only 为 true 时 resolve_strategy 只能是 ipv4_only；请只提交 resolve_strategy")
+		}
+		s.ResolveStrategy = *in.ResolveStrategy
+		s.IPv4Only = s.ResolveStrategy == networkconfig.IPv4Only
+	}
 	if in.Enabled != nil {
 		s.Enabled = *in.Enabled
 	}
@@ -309,7 +335,7 @@ func (a *API) createServer(w http.ResponseWriter, r *http.Request) error {
 		return natAPIError(err)
 	}
 	_, _, _ = a.Desired.Publish(r.Context(), s.ID)
-	a.audit(r, "server.create", s.Name, nil)
+	a.audit(r, "server.create", s.Name, map[string]any{"server_id": s.ID, "resolve_strategy": s.ResolveStrategy, "traffic_unit": s.TrafficUnit, "tx_compensation": s.TxCompensation, "tx_compensation_revision": s.TxCompensationRevision})
 	if calibrated != nil {
 		a.audit(r, "server.usage_calibrate", s.Name, map[string]any{"new_bytes": *calibrated, "directional": len(directions) > 0})
 		a.checkServerQuota(r.Context(), s)
@@ -350,6 +376,7 @@ func (a *API) updateServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	prevIPv6Host := s.PublicHostIPv6
+	prevStrategy := networkconfig.ServerWireStrategy(s.ResolveStrategy, s.IPv4Only)
 	prevBilling, prevQuota, prevResetDay := s.QuotaBilling, s.QuotaBytes, s.QuotaResetDay
 	var oldUsage *traffic.ServerUsage
 	if in.QuotaCalibratedUsageBytes != nil || in.QuotaCalibratedInboundBytes != nil || in.QuotaCalibratedOutboundBytes != nil {
@@ -370,6 +397,11 @@ func (a *API) updateServer(w http.ResponseWriter, r *http.Request) error {
 	if err := a.validateServerIPv6Change(r.Context(), s, prevIPv6Host); err != nil {
 		return err
 	}
+	if wire := networkconfig.ServerWireStrategy(s.ResolveStrategy, s.IPv4Only); wire != "" && wire != prevStrategy {
+		if err := a.requireAgentCapability(r.Context(), s.ID, agentcap.ResolveStrategy); err != nil {
+			return err
+		}
+	}
 	if err := a.Store.UpdateServerWithCalibration(r.Context(), &s, calibrated, traffic.PeriodStart(a.Traffic.Now(), s.QuotaResetDay), directions...); err != nil {
 		if errors.Is(err, store.ErrIPv6IngressInUse) {
 			return httpx.E(http.StatusConflict, "ipv6_endpoint_in_use", err.Error())
@@ -381,7 +413,7 @@ func (a *API) updateServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	_, _, _ = a.Desired.Publish(r.Context(), s.ID)
-	a.audit(r, "server.update", s.Name, nil)
+	a.audit(r, "server.update", s.Name, map[string]any{"server_id": s.ID, "resolve_strategy": s.ResolveStrategy, "traffic_unit": s.TrafficUnit, "tx_compensation": s.TxCompensation, "tx_compensation_revision": s.TxCompensationRevision})
 	if calibrated != nil {
 		detail := map[string]any{"new_bytes": *calibrated, "directional": len(directions) > 0}
 		if oldUsage != nil {

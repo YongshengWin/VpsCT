@@ -13,13 +13,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Copy, KeyRound, Plus, RefreshCw, Trash2, Pencil, Cpu, MemoryStick, Wifi, ShieldCheck, AlertTriangle, Wrench } from "lucide-react";
 import { ApiError, get, post, put } from "@/lib/api";
-import type { Server, Node, Series, ServerQuotaBilling, NetworkView } from "@/lib/types";
+import type { Server, Node, Series, ServerQuotaBilling, NetworkView, ResolveStrategy } from "@/lib/types";
+import { RESOLVE_STRATEGY_LABELS } from "@/lib/types";
 import { SERVER_BILLING_OPTIONS, serverBillingLabel, serverBillingMode } from "@/lib/server-billing";
-import { fmtBytes, fmtAgo, fmtDuration, fmtRate, gbToBytes, bytesToGb, parseResetDay, formatResetDay, copyText, STATUS_LABELS, PROTOCOL_LABELS, fmtDate, defaultNodeName } from "@/lib/utils";
-import { calibrationPayload, trafficUsage, trafficPeriodDate, validCalibration, validGiB, type QuotaCalibrationDraft } from "@/lib/traffic-billing";
+import { trafficFormat, fmtBytes, fmtAgo, fmtDuration, fmtRate, gbToBytes, bytesToGb, parseResetDay, formatResetDay, copyText, STATUS_LABELS, PROTOCOL_LABELS, fmtDate, defaultNodeName } from "@/lib/utils";
+import { convertTrafficInput, type TrafficUnit, calibrationPayload, trafficUsage, trafficPeriodDate, validCalibration, validGiB, type QuotaCalibrationDraft } from "@/lib/traffic-billing";
 import { natDraft, natDraftConfig, type NATConfig, hasNAT, isNATServer, natConfigForDeploy, natCovers, type NATView } from "@/lib/nat";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Confirm, Dialog, Empty, Field, Input, PageHeader, Progress, Select, Spinner, Switch, Table, Td, Th, Tr, Textarea, Code, Pre, Tabs } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { SettingImpactConfirm, useSettingImpactGuard } from "@/components/setting-impact";
 import { ResetDayInput } from "@/components/datetime-picker";
 import { TrafficBars, RateArea } from "@/components/charts";
 import { TrafficIO } from "@/components/traffic-ways";
@@ -35,6 +37,8 @@ interface ServerForm {
   public_host_ipv6: string;
   tags: string;
   notes: string;
+  traffic_unit: TrafficUnit;
+  tx_compensation: boolean;
   quota_gb: string;
   quota_reset_day: string;
   quota_calibrated_usage_gb: string;
@@ -43,19 +47,36 @@ interface ServerForm {
   quota_calibrated_outbound_gb: string;
   quota_billing: ServerQuotaBilling;
   core_mode: string;
-  ipv4_only: boolean;
+  resolve_strategy: ResolveStrategy;
   cert_mode: string;
   enabled: boolean;
 }
 
-const emptyForm: ServerForm = { is_nat: false, name: "", region: "", public_host: "", public_host_ipv6: "", tags: "", notes: "", quota_gb: "", quota_reset_day: "1", quota_calibrated_usage_gb: "", quota_calibration_kind: "total", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "", quota_billing: "dual", core_mode: "stable", ipv4_only: false, cert_mode: "self_signed", enabled: true };
+const RESOLVE_STRATEGY_HINTS: Record<ResolveStrategy, string> = {
+  prefer_ipv4: "域名目标优先用 IPv4 地址。节点可在详情里单独设置。",
+  prefer_ipv6: "域名目标优先用 IPv6 地址。服务器没有 IPv6 时，Xray 和 mieru 节点访问双栈网站会失败（sing-box 节点会自动改用 IPv4）。客户端直接发来的 IP 地址不受影响；Snell 节点不支持。",
+  ipv4_only: "只使用 IPv4 出站，可避免 IPv6 抖动。对这台服务器的全部节点生效，节点不能单独更改。",
+  ipv6_only: "域名目标只用 IPv6 地址，没有 IPv6 记录的网站会打不开。客户端直接发来的 IPv4 地址仍走 IPv4；Snell 节点不支持。",
+};
+
+const emptyForm: ServerForm = { is_nat: false, name: "", region: "", public_host: "", public_host_ipv6: "", tags: "", notes: "", traffic_unit: "GiB", tx_compensation: false, quota_gb: "", quota_reset_day: "1", quota_calibrated_usage_gb: "", quota_calibration_kind: "total", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "", quota_billing: "dual", core_mode: "stable", resolve_strategy: "prefer_ipv4", cert_mode: "self_signed", enabled: true };
 
 function toForm(s: Server): ServerForm {
-  return { is_nat: isNATServer(s), name: s.name, region: s.region, public_host: s.public_host, public_host_ipv6: s.public_host_ipv6 ?? "", tags: s.tags.join(","), notes: s.notes, quota_gb: bytesToGb(s.quota_bytes), quota_reset_day: String(s.quota_reset_day ?? 0), quota_calibrated_usage_gb: "", quota_calibration_kind: serverBillingMode(s.quota_billing) === "max" ? "directions" : "total", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "", quota_billing: serverBillingMode(s.quota_billing), core_mode: s.core_mode, ipv4_only: s.ipv4_only, cert_mode: s.cert_mode, enabled: s.enabled };
+  return { is_nat: isNATServer(s), name: s.name, region: s.region, public_host: s.public_host, public_host_ipv6: s.public_host_ipv6 ?? "", tags: s.tags.join(","), notes: s.notes, traffic_unit: s.traffic_unit ?? "GiB", tx_compensation: !!s.tx_compensation, quota_gb: bytesToGb(s.quota_bytes, s.traffic_unit), quota_reset_day: String(s.quota_reset_day ?? 0), quota_calibrated_usage_gb: "", quota_calibration_kind: serverBillingMode(s.quota_billing) === "max" ? "directions" : "total", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "", quota_billing: serverBillingMode(s.quota_billing), core_mode: s.core_mode, resolve_strategy: s.ipv4_only ? "ipv4_only" : s.resolve_strategy ?? "prefer_ipv4", cert_mode: s.cert_mode, enabled: s.enabled };
 }
 
 function formCalibration(f: ServerForm): QuotaCalibrationDraft {
   return { kind: f.quota_calibration_kind, total: f.quota_calibrated_usage_gb, inbound: f.quota_calibrated_inbound_gb, outbound: f.quota_calibrated_outbound_gb };
+}
+
+function changeUnit(f: ServerForm, unit: TrafficUnit): ServerForm {
+  const convert = (value: string) => convertTrafficInput(value, f.traffic_unit, unit);
+  return {
+    ...f, traffic_unit: unit, quota_gb: convert(f.quota_gb),
+    quota_calibrated_usage_gb: convert(f.quota_calibrated_usage_gb),
+    quota_calibrated_inbound_gb: convert(f.quota_calibrated_inbound_gb),
+    quota_calibrated_outbound_gb: convert(f.quota_calibrated_outbound_gb),
+  };
 }
 
 function toPayload(f: ServerForm) {
@@ -63,9 +84,9 @@ function toPayload(f: ServerForm) {
   return {
     ...rest,
     tags: f.tags.split(",").map((t) => t.trim()).filter(Boolean),
-    quota_bytes: gbToBytes(quota_gb),
+    quota_bytes: gbToBytes(quota_gb, f.traffic_unit),
     quota_reset_day: parseResetDay(f.quota_reset_day),
-    ...calibrationPayload(formCalibration(f), true),
+    ...calibrationPayload(formCalibration(f), true, f.traffic_unit),
   };
 }
 
@@ -78,7 +99,7 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
   const [f, setF] = React.useState<ServerForm>(emptyForm);
   const [mapNow, setMapNow] = React.useState(false);
   const [natMapping, setNatMapping] = React.useState(() => natDraft());
-  React.useEffect(() => { setF(server ? toForm(server) : emptyForm); setMapNow(false); setNatMapping(natDraft()); }, [server, open]);
+  React.useEffect(() => { setF(server ? toForm(server) : emptyForm); setMapNow(false); setNatMapping(natDraft()); }, [server?.id, open]);
   let initialNAT: NATConfig | undefined, natIssue = "";
   if (!server && f.is_nat && mapNow) {
     try { initialNAT = natDraftConfig(natMapping); if (!f.public_host.trim()) natIssue = "录入映射时请填写商家的公网 IPv4 地址或访问域名"; } catch (e) { natIssue = (e as Error).message; }
@@ -86,7 +107,7 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
   const set = <K extends keyof ServerForm>(k: K, v: ServerForm[K]) => setF((p) => ({ ...p, [k]: v }));
   const calibration = formCalibration(f);
   const calibrationEntered = (calibration.kind === "directions" ? [calibration.inbound, calibration.outbound] : [calibration.total]).some((v) => v.trim() !== "");
-  const canSave = !natIssue && validGiB(f.quota_gb, true) && (!calibrationEntered || (parseResetDay(f.quota_reset_day) > 0 && validCalibration(calibration)));
+  const canSave = !natIssue && validGiB(f.quota_gb, true, f.traffic_unit) && (!calibrationEntered || (parseResetDay(f.quota_reset_day) > 0 && validCalibration(calibration, false, f.traffic_unit)));
   const billingChanged = !!server && f.quota_billing !== serverBillingMode(server.quota_billing);
   const ipv6Host = f.public_host_ipv6.trim();
   const checkIPv6OnSave = !f.is_nat && !!ipv6Host && ipv6Host !== (server?.public_host_ipv6 ?? "");
@@ -107,6 +128,14 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
     },
   });
   const ipv6Error = m.error instanceof ApiError && m.error.code.startsWith("ipv6_") && m.variables?.public_host_ipv6.trim() === ipv6Host ? m.error.message : undefined;
+  // 编辑已有服务器时先预览：其他节点或转发会随进程重启才要求确认。
+  const guard = useSettingImpactGuard<ReturnType<typeof toPayload>>(m.mutate);
+  const busy = m.isPending || guard.checking;
+  const submit = () => {
+    const draft = toPayload(f);
+    if (server) void guard.request(`/api/v1/servers/${server.id}/preview`, draft, draft);
+    else m.mutate(draft);
+  };
   React.useEffect(() => {
     if (open && ipv6Error) ipv6Input.current?.focus();
   }, [open, ipv6Error]);
@@ -118,14 +147,15 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
       description={server ? undefined : "添加后生成注册令牌，在 VPS 上一键安装 agent。"}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={m.isPending}>取消</Button>
-          <Button onClick={() => m.mutate(toPayload(f))} loading={m.isPending} disabled={!canSave}>
-            {m.isPending ? (checkIPv6OnSave ? "正在检查 IPv6 并保存…" : "保存中…") : "保存"}
+          <Button variant="outline" onClick={onClose} disabled={busy}>取消</Button>
+          <Button onClick={submit} loading={busy} disabled={!canSave}>
+            {guard.checking ? "正在检查影响范围…" : m.isPending ? (checkIPv6OnSave ? "正在检查 IPv6 并保存…" : "保存中…") : "保存"}
           </Button>
         </>
       }
     >
-      <fieldset disabled={m.isPending} className="grid gap-4 sm:grid-cols-2">
+      <SettingImpactConfirm preview={guard.preview} subject={`修改服务器「${server?.name ?? ""}」的设置`} onClose={guard.cancel} onConfirm={guard.confirm} />
+      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
         <Field label="名称"><Input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="hk-1" /></Field>
         <Field label="地区" hint="两位代码，如 HK/JP/US"><Input value={f.region} onChange={(e) => set("region", e.target.value.toUpperCase())} maxLength={4} /></Field>
         <Field label="服务器类型" className="sm:col-span-2"><Select aria-label="服务器类型" value={f.is_nat ? "nat" : "public"} onChange={(e) => set("is_nat", e.target.value === "nat")}><option value="public" disabled={!!server && hasNAT(server.nat)}>独立公网</option><option value="nat">NAT 服务器</option></Select>{server && hasNAT(server.nat) && <p className="mt-1 text-xs text-muted-foreground">请先清除端口映射并等待生效，再改为独立公网。</p>}</Field>
@@ -143,14 +173,30 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
             placeholder={ipv6HostPlaceholder} maxLength={253} />
           {ipv6Error && <p id={ipv6ErrorID} role="alert" className="mt-2 text-xs text-destructive">{ipv6Error}</p>}
         </Field>
-        <Field label="月流量配额 (GiB)" hint="0 为不限"><Input type="number" min={0} step="any" value={f.quota_gb} onChange={(e) => set("quota_gb", e.target.value)} /></Field>
+        <Field label={`月流量配额 (${f.traffic_unit})`} hint="0 为不限"><Input aria-label="月流量配额" type="number" min={0} step="any" value={f.quota_gb} onChange={(e) => set("quota_gb", e.target.value)} /></Field>
+        <Field label="流量单位" hint="切换时自动换算，配额字节数不变">
+          <div role="group" aria-label="流量单位" className="flex h-10 gap-1 rounded-lg bg-muted p-1">
+            {(["GiB", "GB"] as const).map((unit) => (
+              <button key={unit} type="button" aria-pressed={f.traffic_unit === unit}
+                className="flex-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-sm"
+                onClick={() => setF((prev) => changeUnit(prev, unit))}>
+                {unit} <span className="text-xs">({unit === "GB" ? 1000 : 1024})</span>
+              </button>
+            ))}
+          </div>
+        </Field>
         <Field label="重置日" hint={server && parseResetDay(f.quota_reset_day) !== server.quota_reset_day ? "更改重置日将清除本期校准；保存后可按新账期重新校准。" : "按 UTC 00:00 重置；1–28 固定那天，29/30/31 为每月最后一天。不选则按近 30 天滚动。"}><ResetDayInput value={f.quota_reset_day} onChange={(v) => setF((p) => ({ ...p, quota_reset_day: v, ...(parseResetDay(v) > 0 ? {} : { quota_calibrated_usage_gb: "", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "" }) }))} /></Field>
-        <Field label="流量计费方式" hint={billingChanged ? "保存后会清除本期旧校准；请按新方式重新校准。流量图仍展示实际入站和出站。" : "只影响配额、提醒和超额停用；流量图始终展示实际入站和出站。"} className="sm:col-span-2">
+        <Field label="流量计费方式" hint={billingChanged ? "保存后会清除本期旧校准；请按新方式重新校准。流量图仍展示实际入站和出站。" : "只影响配额、提醒和超额停用；流量图始终展示实际入站和出站。"}>
           <Select aria-label="流量计费方式" value={f.quota_billing} onChange={(e) => setF((p) => ({ ...p, quota_billing: serverBillingMode(e.target.value), quota_calibration_kind: e.target.value === "max" ? "directions" : "total", quota_calibrated_usage_gb: "", quota_calibrated_inbound_gb: "", quota_calibrated_outbound_gb: "" }))}>
             {SERVER_BILLING_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>
-        {!server && parseResetDay(f.quota_reset_day) > 0 && <div className="space-y-3 sm:col-span-2"><CalibrationFields mode={f.quota_billing} draft={calibration} optional onChange={(draft) => setF((p) => ({ ...p, quota_calibration_kind: draft.kind, quota_calibrated_usage_gb: draft.total, quota_calibrated_inbound_gb: draft.inbound, quota_calibrated_outbound_gb: draft.outbound }))} /></div>}
+        <div className="space-y-1.5 rounded-lg border p-3 sm:col-span-2">
+          <Switch aria-label="出站分段补偿" checked={f.tx_compensation} onChange={(v) => set("tx_compensation", v)} label="出站分段补偿" />
+          <p className="text-xs leading-relaxed text-muted-foreground">面板统计的出站流量比 VPS 商家后台少时再打开，一般不用开。系统发送大包时会拆成多个小包，多出来的包头商家会计费，但网卡统计可能漏记；打开后面板会估算这部分并加进出站用量。只影响这台服务器的配额计算，不改变实际流量和图表。需要新版 agent，估算不了时按原方式统计；关闭后本期已加的部分保留。</p>
+          {f.tx_compensation && f.quota_billing === "up" && <p className="text-xs text-muted-foreground">当前仅入站计费，出站补偿不计入配额。</p>}
+        </div>
+        {!server && parseResetDay(f.quota_reset_day) > 0 && <div className="space-y-3 sm:col-span-2"><CalibrationFields unit={f.traffic_unit} mode={f.quota_billing} draft={calibration} optional onChange={(draft) => setF((p) => ({ ...p, quota_calibration_kind: draft.kind, quota_calibrated_usage_gb: draft.total, quota_calibrated_inbound_gb: draft.inbound, quota_calibrated_outbound_gb: draft.outbound }))} /></div>}
         <Field label="内核模式" hint="精简模式不支持 Snell">
           <Select value={f.core_mode} onChange={(e) => set("core_mode", e.target.value)}>
             <option value="stable">稳定（sing-box + snell）</option>
@@ -165,8 +211,12 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
           </Select>
         </Field>
         <Field label="标签" hint="逗号分隔"><Input value={f.tags} onChange={(e) => set("tags", e.target.value)} /></Field>
+        <Field label="出口解析策略" hint={RESOLVE_STRATEGY_HINTS[f.resolve_strategy]}>
+          <Select aria-label="出口解析策略" value={f.resolve_strategy} onChange={(e) => set("resolve_strategy", e.target.value as ResolveStrategy)}>
+            {(Object.keys(RESOLVE_STRATEGY_LABELS) as ResolveStrategy[]).map((v) => <option key={v} value={v}>{RESOLVE_STRATEGY_LABELS[v]}</option>)}
+          </Select>
+        </Field>
         <div className="flex flex-col gap-3 sm:col-span-2">
-          <Switch checked={f.ipv4_only} onChange={(v) => set("ipv4_only", v)} label="出站仅 IPv4（避免 IPv6 抖动）" />
           <Switch checked={f.enabled} onChange={(v) => set("enabled", v)} label="启用（关闭后 agent 停止所有节点）" />
         </div>
         <Field label="备注" className="sm:col-span-2"><Textarea value={f.notes} onChange={(e) => set("notes", e.target.value)} rows={2} /></Field>
@@ -175,15 +225,15 @@ export function ServerDialog({ open, onClose, server }: { open: boolean; onClose
   );
 }
 
-function CalibrationFields({ mode, draft, optional, onChange }: { mode: ServerQuotaBilling; draft: QuotaCalibrationDraft; optional?: boolean; onChange: (draft: QuotaCalibrationDraft) => void }) {
+function CalibrationFields({ unit = "GiB", mode, draft, optional, onChange }: { unit?: TrafficUnit; mode: ServerQuotaBilling; draft: QuotaCalibrationDraft; optional?: boolean; onChange: (draft: QuotaCalibrationDraft) => void }) {
   const max = serverBillingMode(mode) === "max";
   const update = (key: keyof QuotaCalibrationDraft, value: string) => onChange({ ...draft, [key]: value });
   return <>
     {max && <Field label="校准方式" hint="较大值计费需要运营商入站、出站各自的本期累计量，才能在方向反转后准确续算。"><Select aria-label="校准方式" value={draft.kind} onChange={(e) => onChange({ ...draft, kind: e.target.value as QuotaCalibrationDraft["kind"] })}><option value="directions">分别填写入站、出站</option><option value="total">仅填写计费总量（估算）</option></Select></Field>}
     {draft.kind === "directions" ? <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={`运营商本期入站 (GiB${optional ? "，选填" : ""})`} hint="填当前完整累计量；填 0 也有效。"><Input aria-label="运营商本期入站" type="number" min={0} step="any" value={draft.inbound} onChange={(e) => update("inbound", e.target.value)} placeholder="例如 112.1" /></Field>
-      <Field label={`运营商本期出站 (GiB${optional ? "，选填" : ""})`} hint="与入站同时填写；不是新增差额。"><Input aria-label="运营商本期出站" type="number" min={0} step="any" value={draft.outbound} onChange={(e) => update("outbound", e.target.value)} placeholder="例如 80.5" /></Field>
-    </div> : <Field label={`运营商当前本期已用量 (GiB${optional ? "，选填" : ""})`} hint={`按“${serverBillingLabel(mode)}”口径填写当前总量，不是漏记差额；填 0 也有效。`}><Input aria-label="运营商当前本期已用量" type="number" min={0} step="any" value={draft.total} onChange={(e) => update("total", e.target.value)} placeholder="例如 112.1" /></Field>}
+      <Field label={`运营商本期入站 (${unit}${optional ? "，选填" : ""})`} hint="填当前完整累计量；填 0 也有效。"><Input aria-label="运营商本期入站" type="number" min={0} step="any" value={draft.inbound} onChange={(e) => update("inbound", e.target.value)} placeholder="例如 112.1" /></Field>
+      <Field label={`运营商本期出站 (${unit}${optional ? "，选填" : ""})`} hint="与入站同时填写；不是新增差额。"><Input aria-label="运营商本期出站" type="number" min={0} step="any" value={draft.outbound} onChange={(e) => update("outbound", e.target.value)} placeholder="例如 80.5" /></Field>
+    </div> : <Field label={`运营商当前本期已用量 (${unit}${optional ? "，选填" : ""})`} hint={`按“${serverBillingLabel(mode)}”口径填写当前总量，不是漏记差额；填 0 也有效。`}><Input aria-label="运营商当前本期已用量" type="number" min={0} step="any" value={draft.total} onChange={(e) => update("total", e.target.value)} placeholder="例如 112.1" /></Field>}
     {max && draft.kind === "total" && <p className="text-xs text-amber-700 dark:text-amber-300">仅总量无法还原两方向各自的历史累计量。后续按入站、出站新增量的较大值续算，可能偏高，页面会标记为估算。</p>}
   </>;
 }
@@ -192,6 +242,7 @@ function ServerCalibrationDialog({ server, onClose }: { server: Server; onClose:
   const qc = useQueryClient();
   const toast = useToast();
   const [draft, setDraft] = React.useState<QuotaCalibrationDraft>({ kind: serverBillingMode(server.quota_billing) === "max" ? "directions" : "total", total: "", inbound: "", outbound: "" });
+  const format = trafficFormat(server.traffic_unit);
   const billingLabel = serverBillingLabel(server.quota_billing);
   const usage = trafficUsage(server.usage, server.quota_billing, { quota: server.quota_bytes });
   const save = useMutation({
@@ -208,7 +259,7 @@ function ServerCalibrationDialog({ server, onClose }: { server: Server; onClose:
       ipv4_only: server.ipv4_only,
       cert_mode: server.cert_mode,
       enabled: server.enabled,
-      ...calibrationPayload(draft),
+      ...calibrationPayload(draft, false, server.traffic_unit),
     }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["servers"] });
@@ -218,13 +269,26 @@ function ServerCalibrationDialog({ server, onClose }: { server: Server; onClose:
     },
     onError: (e) => toast.fromError(e),
   });
-  return <Dialog open onClose={() => { if (!save.isPending) onClose(); }} title="校准本期已用量" description={`填写运营商面板此刻按“${billingLabel}”计费的本期已用量。系统会以当前已采集流量为基准，之后继续累计增量。`} footer={<><Button variant="outline" onClick={onClose} disabled={save.isPending}>取消</Button><Button onClick={() => save.mutate()} loading={save.isPending} disabled={!validCalibration(draft)}>保存校准</Button></>}>
+  return <Dialog open onClose={() => { if (!save.isPending) onClose(); }} title="校准本期已用量" description={`填写运营商面板此刻按“${billingLabel}”计费的本期已用量。系统会以当前已采集流量为基准，之后继续累计增量。`} footer={<><Button variant="outline" onClick={onClose} disabled={save.isPending}>取消</Button><Button onClick={() => save.mutate()} loading={save.isPending} disabled={!validCalibration(draft, false, server.traffic_unit)}>保存校准</Button></>}>
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">计费方式：{billingLabel} · 本期实际采集（入+出）{fmtBytes(usage.total)} · 当前计入配额 {fmtBytes(usage.billed)}</p>
-      <CalibrationFields mode={server.quota_billing} draft={draft} onChange={setDraft} />
+      <p className="text-sm text-muted-foreground">计费方式：{billingLabel} · 本期实际采集（入+出）{format(usage.total)} · 当前计入配额 {format(usage.billed)}</p>
+      <CalibrationFields unit={server.traffic_unit} mode={server.quota_billing} draft={draft} onChange={setDraft} />
       <p className="text-xs text-muted-foreground">校准只作用于本账期的配额与提醒；历史图表仍只展示本机实际采集的流量。下次重置后自动失效。若校准值已超过配额，可能触发已设置的停用策略。</p>
     </div>
   </Dialog>;
+}
+
+function compensationLabel(s: Server) {
+  if (!s.tx_compensation) return "关闭";
+  if (s.agent_status !== "online") return "等待 agent 上线";
+  switch (s.usage?.tx_compensation_status) {
+    case "active": return "已生效";
+    case "baseline": return "正在建立基线";
+    case "waiting": return "等待上报，请确认 agent 已升级";
+    case "unavailable": return "队列不可用，按网卡计量";
+    case "inconsistent": return "计数异常，本次按网卡计量";
+    default: return "等待采样";
+  }
 }
 
 function AgentStatusBadge({ s }: { s: Server["agent_status"] }) {
@@ -262,6 +326,7 @@ export function ServersPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {q.data.map((s) => {
+            const format = trafficFormat(s.traffic_unit);
             const usage = trafficUsage(s.usage, s.quota_billing, { quota: s.quota_bytes });
             return (
             <Link key={s.id} to={`/servers/${s.id}`} className="block min-w-0">
@@ -280,24 +345,24 @@ export function ServersPage() {
                 <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1"><Cpu className="h-3 w-3" /> {s.metrics ? `${s.metrics.cpu_percent.toFixed(0)}%` : "-"}</span>
                   <span className="inline-flex items-center gap-1"><MemoryStick className="h-3 w-3" /> {s.metrics?.mem_total ? `${((s.metrics.mem_used / s.metrics.mem_total) * 100).toFixed(0)}%` : "-"}</span>
-                  <span className="inline-flex items-center gap-1"><Wifi className="h-3 w-3" /> {s.metrics ? fmtRate(s.metrics.net_rx_rate + s.metrics.net_tx_rate) : "-"}</span>
+                  <span className="inline-flex items-center gap-1"><Wifi className="h-3 w-3" /> {s.metrics ? fmtRate(s.metrics.net_rx_rate + s.metrics.net_tx_rate, s.traffic_unit) : "-"}</span>
                 </div>
                 <div className="mt-3">
                   <div className="mb-1.5 space-y-1 text-xs text-muted-foreground">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span>本期采集 <span className="whitespace-nowrap tabular-nums">{fmtBytes(usage.total)}</span></span>
+                      <span>本期采集 <span className="whitespace-nowrap tabular-nums">{format(usage.total)}</span></span>
                       <span className="shrink-0 whitespace-nowrap">{s.node_count} 节点</span>
                     </div>
                     {s.quota_bytes > 0 && (
                       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                         <span>配额已用（{serverBillingLabel(usage.mode)}）</span>
-                        <span className="whitespace-nowrap tabular-nums">{fmtBytes(usage.billed)} / {fmtBytes(usage.quota)}</span>
+                        <span className="whitespace-nowrap tabular-nums">{format(usage.billed)} / {format(usage.quota)}</span>
                         {usage.estimated && <span>· 估算</span>}
                       </div>
                     )}
                   </div>
                   <Progress value={usage.percent} />
-                  <TrafficIO className="mt-1.5" compact inbound={usage.inbound} outbound={usage.outbound} />
+                  <TrafficIO unit={s.traffic_unit} className="mt-1.5" compact inbound={usage.inbound} outbound={usage.outbound} />
                 </div>
                 {(s.desired && !s.desired.in_sync) || s.agent?.apply_error ? (
                   <p className="mt-2 inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle className="h-3 w-3" /> {configurationState(s)?.title || "等待同步节点设置"}</p>
@@ -386,6 +451,7 @@ export function ServerDetailPage() {
   const s = q.data;
   if (!s) return <Empty title="服务器不存在" />;
   const usage = trafficUsage(s.usage, s.quota_billing, { quota: s.quota_bytes });
+  const format = trafficFormat(s.traffic_unit);
   const m = s.metrics;
   const d = s.diagnostics;
 
@@ -439,7 +505,7 @@ export function ServerDetailPage() {
         <Card className="p-4"><p className="text-xs text-muted-foreground">CPU / 负载</p><p className="mt-1 text-xl font-semibold">{m ? `${m.cpu_percent.toFixed(0)}%` : "-"}</p><p className="text-xs text-muted-foreground">load {m?.load1?.toFixed(2) ?? "-"} / {m?.load5?.toFixed(2) ?? "-"}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted-foreground">内存</p><p className="mt-1 text-xl font-semibold">{m?.mem_total ? `${((m.mem_used / m.mem_total) * 100).toFixed(0)}%` : "-"}</p><p className="text-xs text-muted-foreground">{fmtBytes(m?.mem_used)} / {fmtBytes(m?.mem_total)}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted-foreground">磁盘</p><p className="mt-1 text-xl font-semibold">{m?.disk_total ? `${((m.disk_used / m.disk_total) * 100).toFixed(0)}%` : "-"}</p><p className="text-xs text-muted-foreground">{fmtBytes(m?.disk_used)} / {fmtBytes(m?.disk_total)}</p></Card>
-        <Card className="p-4"><p className="text-xs text-muted-foreground">实时速率</p><p className="mt-1 text-xl font-semibold">{m ? fmtRate(m.net_rx_rate + m.net_tx_rate) : "-"}</p><p className="text-xs text-muted-foreground">入 {fmtRate(m?.net_rx_rate)} · 出 {fmtRate(m?.net_tx_rate)}</p></Card>
+        <Card className="p-4"><p className="text-xs text-muted-foreground">实时速率</p><p className="mt-1 text-xl font-semibold">{m ? fmtRate(m.net_rx_rate + m.net_tx_rate, s.traffic_unit) : "-"}</p><p className="text-xs text-muted-foreground">入 {fmtRate(m?.net_rx_rate, s.traffic_unit)} · 出 {fmtRate(m?.net_tx_rate, s.traffic_unit)}</p></Card>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -460,7 +526,7 @@ export function ServerDetailPage() {
           <CardContent>
             {traffic.isLoading ? <p className="text-sm text-muted-foreground">正在加载流量…</p>
               : traffic.isError ? <p className="text-destructive">流量加载失败</p>
-              : traffic.data?.has_data ? <><TrafficIO inbound={traffic.data.total_up} outbound={traffic.data.total_down} /><TrafficBars points={traffic.data.points} /></>
+              : traffic.data?.has_data ? <><TrafficIO unit={s.traffic_unit} inbound={traffic.data.total_up} outbound={traffic.data.total_down} /><TrafficBars unit={s.traffic_unit} points={traffic.data.points} /></>
               : <p className="text-sm text-muted-foreground">暂无用量记录</p>}
             <p className="text-xs text-muted-foreground">{trafficNode
               ? "当前只显示所选节点的入站和出站流量。仅汇总已采集记录。"
@@ -475,19 +541,21 @@ export function ServerDetailPage() {
           <CardContent>
             {s.usage && (
               <>
-                <p className="text-2xl font-semibold tabular-nums">{fmtBytes(usage.billed)}</p>
-                <p className="text-xs text-muted-foreground">{usage.estimated ? "计入配额已用（估算）" : "计入配额已用"} · {usage.quota > 0 ? `${fmtBytes(usage.quota)} 配额 · ${usage.percent.toFixed(1)}% · 剩余 ${fmtBytes(usage.remaining)}` : "未设置配额"}</p>
+                <p className="text-2xl font-semibold tabular-nums">{format(usage.billed)}</p>
+                <p className="text-xs text-muted-foreground">{usage.estimated ? "计入配额已用（估算）" : "计入配额已用"} · {usage.quota > 0 ? `${format(usage.quota)} 配额 · ${usage.percent.toFixed(1)}% · 剩余 ${format(usage.remaining)}` : "未设置配额"}</p>
                 <Progress className="mt-3" value={usage.percent} />
                 <dl className="mt-4 space-y-1.5 text-xs text-muted-foreground">
                   <div className="flex justify-between gap-2"><dt>计费方式</dt><dd className="text-right">{serverBillingLabel(usage.mode)}</dd></div>
-                  <div className="flex justify-between gap-2"><dt>本期已采集（入+出）</dt><dd className="tabular-nums">{fmtBytes(usage.total)}</dd></div>
-                  {s.usage.quota_calibrated_usage_bytes != null && <div className="flex justify-between gap-2"><dt>校准时运营商已用</dt><dd className="text-right tabular-nums">{fmtBytes(s.usage.quota_calibrated_usage_bytes)}{s.usage.quota_calibrated_at ? ` · ${fmtDate(s.usage.quota_calibrated_at)}` : ""}</dd></div>}
-                  {s.usage.quota_calibration_observed_bytes != null && <div className="flex justify-between gap-2"><dt>校准时按计费方式已采集</dt><dd className="tabular-nums">{fmtBytes(s.usage.quota_calibration_observed_bytes)}</dd></div>}
-                  {s.usage.quota_calibrated_inbound_bytes != null && s.usage.quota_calibrated_outbound_bytes != null && <div className="flex justify-between gap-2"><dt>校准时运营商方向累计</dt><dd className="text-right tabular-nums">入站 {fmtBytes(s.usage.quota_calibrated_inbound_bytes)} · 出站 {fmtBytes(s.usage.quota_calibrated_outbound_bytes)}</dd></div>}
+                  <div className="flex justify-between gap-2"><dt>本期已采集（入+出）</dt><dd className="tabular-nums">{format(usage.total)}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="shrink-0">出站分段补偿</dt><dd className="text-right" title={s.usage.tx_compensation_sampled_at && fmtDate(s.usage.tx_compensation_sampled_at)}>{compensationLabel(s)}</dd></div>
+                  {!!s.usage.tx_compensation_bytes && <div className="flex justify-between gap-2"><dt>本期出站补偿（估算）</dt><dd className="tabular-nums">+{format(s.usage.tx_compensation_bytes)}</dd></div>}
+                  {s.usage.quota_calibrated_usage_bytes != null && <div className="flex justify-between gap-2"><dt>校准时运营商已用</dt><dd className="text-right tabular-nums">{format(s.usage.quota_calibrated_usage_bytes)}{s.usage.quota_calibrated_at ? ` · ${fmtDate(s.usage.quota_calibrated_at)}` : ""}</dd></div>}
+                  {s.usage.quota_calibration_observed_bytes != null && <div className="flex justify-between gap-2"><dt>校准时按计费方式已采集</dt><dd className="tabular-nums">{format(s.usage.quota_calibration_observed_bytes)}</dd></div>}
+                  {s.usage.quota_calibrated_inbound_bytes != null && s.usage.quota_calibrated_outbound_bytes != null && <div className="flex justify-between gap-2"><dt>校准时运营商方向累计</dt><dd className="text-right tabular-nums">入站 {format(s.usage.quota_calibrated_inbound_bytes)} · 出站 {format(s.usage.quota_calibrated_outbound_bytes)}</dd></div>}
                   <div className="flex justify-between gap-2"><dt>{s.quota_reset_day > 0 ? "本期开始（UTC）" : "滚动统计起点（UTC）"}</dt><dd>{fmtUTCDate(s.usage.period_start)}</dd></div>
                   <div className="flex justify-between gap-2"><dt>下次重置（UTC）</dt><dd>{s.usage.next_reset ? fmtUTCDate(s.usage.next_reset) : "近 30 天滚动"}</dd></div>
                 </dl>
-                <TrafficIO className="mt-4" inbound={usage.inbound} outbound={usage.outbound} />
+                <TrafficIO unit={s.traffic_unit} className="mt-4" inbound={usage.inbound} outbound={usage.outbound} />
                 {s.usage.quota_calibrated_at && <p className="mt-2 text-xs text-muted-foreground">{s.usage.quota_calibrated_inbound_bytes != null && s.usage.quota_calibrated_outbound_bytes != null ? "配额按校准后的两方向完整累计量计算；" : "配额按校准计费总量加上后续采集量计算；"}采集明细仍是本机实测。{usage.estimated && "较大值模式仅有总量校准，结果可能偏高，标为估算。"}</p>}
               </>
             )}
@@ -505,7 +573,7 @@ export function ServerDetailPage() {
       {samples.data && samples.data.length > 1 && (
         <Card className="mt-4">
           <CardHeader><CardTitle>近 24 小时速率</CardTitle></CardHeader>
-          <CardContent><RateArea points={samples.data} /></CardContent>
+          <CardContent><RateArea unit={s.traffic_unit} points={samples.data} /></CardContent>
         </Card>
       )}
       </>}

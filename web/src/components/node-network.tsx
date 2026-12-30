@@ -401,11 +401,14 @@ export function NodeNetworkSummary({
   serverID,
   onNavigate,
   externalReceipt,
+  extra,
 }: {
   nodeID: number;
   serverID: number;
   onNavigate: () => void;
   externalReceipt?: string;
+  /** One more control in the header row, before the links. */
+  extra?: React.ReactNode;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -517,14 +520,12 @@ export function NodeNetworkSummary({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
+          {extra}
           {n.network?.ingress?.mode === "deny_countries" && (
             <Button size="sm" variant="ghost" loading={refreshGeo.isPending} onClick={() => refreshGeo.mutate()}>
               刷新 GeoIP
             </Button>
           )}
-          <Link className="text-primary underline" to={`/servers/${serverID}?tab=egress`} onClick={onNavigate}>
-            管理服务器出口
-          </Link>
         </div>
       </div>
 
@@ -606,6 +607,10 @@ export function NodeNetworkSummary({
         <div>
           <span className="font-medium text-foreground">业务出口：</span>
           {egressText}
+          {" · "}
+          <Link className="text-primary hover:underline" title="新建或修改这台服务器的出口配置；节点使用哪个出口在「编辑」里选" to={`/servers/${serverID}?tab=egress`} onClick={onNavigate}>
+            管理出口
+          </Link>
         </div>
       </div>
 

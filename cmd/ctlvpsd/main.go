@@ -52,6 +52,13 @@ func main() {
 		}
 		return
 	}
+	if handled, err := store.SchemaEntry(os.Args[1:]); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, err := secureupdate.Entry(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -204,6 +211,9 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	registerJobs(sched, st, cl, subs, shares, des, tg, ing, cfg, logger)
 	sched.Add(scheduler.Job{Name: "ipv6_endpoint_dns", Interval: 15 * time.Second, RunAtStart: true, Fn: a.RefreshIPv6Endpoints})
+	// Automatic forward failover: a transition observed in a heartbeat asks
+	// at once, this pass covers what only the passing of time changes.
+	sched.Add(scheduler.Job{Name: "forward_failover", Interval: api.FailoverPass, RunAtStart: true, Fn: a.EvaluateForwardFailovers})
 	go sched.Run(ctx)
 
 	srv := &http.Server{
@@ -249,6 +259,7 @@ func registerJobs(s *scheduler.Scheduler, st *store.Store, cl *connlog.Store, su
 		errs = append(errs, st.PruneAudit(ctx, 180*24*time.Hour))
 		errs = append(errs, st.PurgeExpiredSessions(ctx))
 		errs = append(errs, st.PruneDesiredStates(ctx, 20))
+		errs = append(errs, st.PruneForwardProbes(ctx))
 		if cl != nil {
 			raw := st.GetSettingInt(ctx, domain.SettingConnlogRetention, 7)
 			agg := st.GetSettingInt(ctx, domain.SettingAggRetention, 90)

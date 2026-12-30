@@ -53,6 +53,64 @@ FIXTURE
 )
 printf 'Installer argument checks passed\n'
 
+# Local builds are recognised instead of being ordered against releases.
+for local_build in dev abc1234 abc1234-dirty v0.1.10-3-gabc1234 v0.1.10-3-gabc1234-dirty v0.1.10-pre-12-g0123456789ab v0.1.10-dirty ''; do
+  development_version "$local_build" || { printf 'local build %s treated as a release\n' "$local_build" >&2; exit 1; }
+done
+for release_tag in v0.1.10 v0.1.10-pre v0.1.10-rc.1 v0.1.999-ci v1.2.3-maintenance-test; do
+  reject development_version "$release_tag"
+done
+[[ "$(printable_version 'v0.1.10-3-gabc1234-dirty')" == 'v0.1.10-3-gabc1234-dirty' ]]
+[[ "$(printable_version $'dev\nEVIL=1')" == '无法识别' ]]
+
+# Schema preflight: refuse before anything is stopped, naming both versions.
+(
+  fixture=$(mktemp -d)
+  trap 'rm -rf -- "$fixture"' EXIT
+  INSTALL_DIR="$fixture/install" ENV_FILE="$fixture/ctlvpsd.env" VERSION=v9.9.9
+  package="$fixture/package"
+  mkdir -p "$package" "$INSTALL_DIR/data"
+  printf 'CTLVPS_DATA_DIR=%s\n' "$INSTALL_DIR/data" > "$ENV_FILE"
+  # The stub is literal script text; nothing here should expand.
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ "$1" = schema-version ] && [ $# = 1 ] && echo 40\n' > "$package/ctlvpsd"
+  chmod 0755 "$package/ctlvpsd"
+  installed_schema=40
+  read_schema_version() { printf '%s\n' "$installed_schema"; }
+
+  # Releases published before the field existed keep the previous behaviour.
+  schema_preflight "$package" >/dev/null
+  [[ "$SCHEMA_CHECKED" == 0 ]]
+
+  printf '40\n' > "$package/SCHEMA_VERSION"
+  # No database yet: nothing can be too new.
+  schema_preflight "$package" >/dev/null
+  [[ "$SCHEMA_CHECKED" == 1 ]]
+  : > "$INSTALL_DIR/data/ctlvps.db"
+  for installed_schema in 0 39 40; do
+    schema_preflight "$package" >/dev/null
+    [[ "$SCHEMA_CHECKED" == 1 ]]
+  done
+
+  installed_schema=43
+  status=0
+  message=$( (CTLVPS_PREFLIGHT_REPORT="$fixture/report"; schema_preflight "$package") 2>&1 ) || status=$?
+  [[ "$status" == 21 ]] || { printf 'newer database exit status %s\n' "$status" >&2; exit 1; }
+  [[ "$message" == *'为 40'* && "$message" == *'的 43'* && "$message" == *'尚未停止服务'* && "$message" == *'docs/operations.md'* ]] ||
+    { printf 'refusal lacks both versions or the way out: %s\n' "$message" >&2; exit 1; }
+  [[ "$(cat "$fixture/report")" == 'schema_too_new database=43 target=40' ]]
+
+  # The field must describe the packaged program, and unreadable state stops early.
+  printf '41\n' > "$package/SCHEMA_VERSION"
+  if (schema_preflight "$package") >/dev/null 2>&1; then printf 'inconsistent schema field accepted\n' >&2; exit 1; fi
+  printf '../x\n' > "$package/SCHEMA_VERSION"
+  if (schema_preflight "$package") >/dev/null 2>&1; then printf 'invalid schema field accepted\n' >&2; exit 1; fi
+  printf '40\n' > "$package/SCHEMA_VERSION"
+  read_schema_version() { return 1; }
+  if (schema_preflight "$package") >/dev/null 2>&1; then printf 'unreadable database accepted\n' >&2; exit 1; fi
+)
+printf 'Installer schema preflight checks passed\n'
+
 # Withdrawn ARM hosts must fail before root/service checks or any mutation.
 if (
   uname() { if [[ "$1" == -s ]]; then echo Linux; else echo aarch64; fi; }

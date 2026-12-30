@@ -29,7 +29,9 @@ func TestAgentWorkflowsResolveLiveOperationsAndPermissions(t *testing.T) {
 			if step["operation_id"] == "" {
 				t.Fatalf("unregistered workflow step: %s %s", step["method"], step["path"])
 			}
-			if step["available"] != (step["method"] == "GET") {
+			// Setting impact previews store nothing and are readable by design.
+			readable := step["method"] == "GET" || settingImpactPreviews[step["method"].(string)+" "+step["path"].(string)]
+			if step["available"] != readable {
 				t.Fatal("workflow bypasses read-only scope", id, step)
 			}
 		}

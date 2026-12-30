@@ -609,7 +609,22 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
 	// The fixture is built through current node readers, which expect the new
 	// metadata column. Remove it before reopening so the actual v40 upgrade
 	// still exercises migration 47 on a historical schema.
-	if _, err := s.db.Exec(`ALTER TABLE nodes ADD COLUMN exit_region TEXT NOT NULL DEFAULT ''; ALTER TABLE servers ADD COLUMN public_host_ipv6 TEXT NOT NULL DEFAULT ''`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE nodes ADD COLUMN exit_region TEXT NOT NULL DEFAULT ''; ALTER TABLE servers ADD COLUMN public_host_ipv6 TEXT NOT NULL DEFAULT '';
+ ALTER TABLE servers ADD COLUMN traffic_unit TEXT NOT NULL DEFAULT 'GiB';
+ ALTER TABLE servers ADD COLUMN tx_compensation INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE servers ADD COLUMN tx_compensation_revision INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE servers ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT 'prefer_ipv4';
+ ALTER TABLE nodes ADD COLUMN resolve_strategy TEXT NOT NULL DEFAULT '';
+ ALTER TABLE port_forwards ADD COLUMN engine TEXT NOT NULL DEFAULT 'singbox';
+ ALTER TABLE port_forwards ADD COLUMN effective_engine TEXT NOT NULL DEFAULT 'singbox';
+ ALTER TABLE port_forwards ADD COLUMN engine_reason TEXT NOT NULL DEFAULT '';
+ ALTER TABLE port_forwards ADD COLUMN quota_bytes INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN quota_billing TEXT NOT NULL DEFAULT 'dual';
+ ALTER TABLE port_forwards ADD COLUMN rate_up INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN rate_down INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN backup_host TEXT NOT NULL DEFAULT '';
+ ALTER TABLE port_forwards ADD COLUMN backup_port INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE port_forwards ADD COLUMN active_target TEXT NOT NULL DEFAULT 'primary'`); err != nil {
 		t.Fatal(err)
 	}
 	before := createTestRoute(t, s, accessRouteFixture(t, s))
@@ -617,7 +632,22 @@ func TestAccessRouteV40UpgradePreservesRelayAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ = s.AccessRoute(ctx, before.ID)
-	if _, err := s.db.Exec(`ALTER TABLE nodes DROP COLUMN exit_region; ALTER TABLE servers DROP COLUMN public_host_ipv6`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE nodes DROP COLUMN exit_region; ALTER TABLE servers DROP COLUMN public_host_ipv6;
+ ALTER TABLE servers DROP COLUMN traffic_unit;
+ ALTER TABLE servers DROP COLUMN tx_compensation;
+ ALTER TABLE servers DROP COLUMN tx_compensation_revision;
+ ALTER TABLE servers DROP COLUMN resolve_strategy;
+ ALTER TABLE nodes DROP COLUMN resolve_strategy;
+ ALTER TABLE port_forwards DROP COLUMN engine;
+ ALTER TABLE port_forwards DROP COLUMN effective_engine;
+ ALTER TABLE port_forwards DROP COLUMN engine_reason;
+ ALTER TABLE port_forwards DROP COLUMN quota_bytes;
+ ALTER TABLE port_forwards DROP COLUMN quota_billing;
+ ALTER TABLE port_forwards DROP COLUMN rate_up;
+ ALTER TABLE port_forwards DROP COLUMN rate_down;
+ ALTER TABLE port_forwards DROP COLUMN backup_host;
+ ALTER TABLE port_forwards DROP COLUMN backup_port;
+ ALTER TABLE port_forwards DROP COLUMN active_target`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

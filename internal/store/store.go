@@ -30,6 +30,7 @@ type Store struct {
 	migratedSecrets bool
 	db              *sql.DB
 	Now             func() time.Time
+	probeObservers  probeObservers // reachability transitions, see forward_probe.go
 }
 
 // Open opens (creating if needed) the database at path and applies migrations.

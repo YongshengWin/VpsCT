@@ -101,3 +101,22 @@ test("UTC billing dates do not shift to the previous day in western timezones", 
     else process.env.TZ = original;
   }
 });
+
+test("changing server units converts quota and calibration without losing bytes or explicit zero", async () => {
+  const { GB, convertTrafficInput } = await import("../src/lib/traffic-billing.ts");
+  assert.equal(GB, 1e9);
+  for (const n of [1, 12345, GiB + 1, 209190000000, Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER]) {
+    const decimal = bytesToGb(n, "GB");
+    assert.equal(gbToBytes(decimal, "GB"), n);
+    const binary = convertTrafficInput(decimal, "GB", "GiB");
+    assert.equal(gbToBytes(binary, "GiB"), n);
+    assert.equal(convertTrafficInput(binary, "GiB", "GB"), decimal);
+  }
+  assert.equal(convertTrafficInput("", "GB", "GiB"), "");
+  assert.equal(convertTrafficInput("0", "GiB", "GB"), "0");
+  assert.equal(convertTrafficInput("1", "GiB", "GB"), "1.073741824");
+  assert.equal(validGiB("9000000", false, "GB"), true);
+  assert.deepEqual(calibrationPayload({kind:"directions",inbound:"1.1",outbound:"0",total:""},false,"GB"),
+    {quota_calibrated_inbound_bytes:1100000000,quota_calibrated_outbound_bytes:0});
+  assert.deepEqual(calibrationPayload({kind:"total",total:"209.19"},false,"GB"),{quota_calibrated_usage_bytes:209190000000});
+});

@@ -70,6 +70,10 @@ API key 无法调用登录/初始化接口，不能获取 CSRF、修改自己或
 
 独立端口转发支持在**零节点服务器**上直接创建（无需先建占位代理节点）；当目标服务器尚未安装 `sing-box` 且当前锁定版本兼容时，预览放行首次按需安装，提交后 agent 自动安装锁定版本并启动转发（已安装不匹配旧版仍严格拒绝，不静默升级）。创建预览 `POST /api/v1/servers/{id}/forwards/preview` 支持 `config.listen_port=0` 由控制端自动挑选可用端口（NAT 机自动从已确认映射池分配）并在 `resolved_listen_port` 中返回；提交 `POST /api/v1/servers/{id}/forwards` 须原样携带该已解析端口与 `expected_impact`。出口支持宿主机默认路由、直连网卡、SOCKS5、SSH、WireGuard、SS-2022 以及代理节点（`node`）出口；202 后按返回的 `operation.id` 轮询 `GET /api/v1/network/operations/{op}` 至 `status=applied`，并可通过 `GET /api/v1/forwards/{id}` 按单条转发编号查询最新配置与版本（首次自动安装内核耗时略长，不得将 202 当作已应用）。同样，托管双端中转（`/transits`）的落地服务器与跨机接入组网的入口/中转服务器均无需预先部署代理节点。
 
+独立端口转发的请求可带 `engine`：`auto`（创建时省略即为此值）、`singbox` 或 `nftables`；更新时省略表示保持已保存的设置，删除请求不能携带。预览返回 `engine.requested`、`engine.effective`、`engine.reason`，引擎发生变化时返回 `engine.previous`，选中 nftables 时返回 `engine.differences`（与 sing-box 的行为差异，应向用户转述）。`auto` 只在目标为公网 IPv4 字面量、监听全部地址、出口为默认路由或同网卡直连出口且 agent 上报 `forward_kernel.ready=true` 时选择 nftables，否则选择 sing-box 并在 `engine.reason` 说明。显式 `nftables` 无法承载时预览 `ready=false`，`forward_engine` 检查的 `message` 给出原因；提交时若所选引擎已不可用，请求被拒绝（未就绪的预览或 409 `forward_engine_unavailable`），需重新预览。`GET /api/v1/forwards/{id}` 与列表返回 `engine`、`effective_engine`、`engine_reason`。`impact.restart_scope` 为 `kernel_forward` 时本次只改内核规则；为 `server_singbox` 时列出的受影响转发不包含内核转发。切换已有转发的引擎使用同一预览与提交流程，该转发在 `impact.forwards` 中的 `effect` 为 `engine`。已有转发保持 `singbox`，不会自动迁移；线路与托管中转创建的转发固定为 sing-box。旧 agent 在转发实际使用 nftables 时拉取期望状态得到 409 `agent_upgrade_required`，操作停留在 `waiting_agent`，需升级 agent 或把转发改回 `singbox`。完整差异见 [网络指南 5.3](network.md#53-转发引擎)。
+
+独立端口转发的请求可带 `limits`：`quota_bytes`、`quota_billing`（`dual`/`up`/`down`/`max`，与服务器和分享同一公式）、`rate_up_bytes_per_second`、`rate_down_bytes_per_second`（`0` 为不限，否则 16384–10737418240）。对象整体替换四个值；创建时省略为无配额不限速，更新时省略为保持已保存的值，`{}` 为清除，删除请求不能携带。预览在 `limits` 中返回将保存的值、`previous`、本期用量 `quota`、`blocks_now`、`resumes_now` 与逐条 `consequences`；设有限速且 agent 不支持时 `forward_limit_agent` 检查不通过。提交后仍按 `operation_id` 轮询到 `applied`，再用 `GET /api/v1/forwards/{id}` 核对 `limits`。该接口设有配额时返回 `quota`（`inbound`、`outbound`、`billed`、`quota`、`percent`、`exhausted`、`period_start`、`next_reset`），已启用的转发因配额被阻断时返回 `blocked: "quota"`。阻断由控制端在 agent 心跳结算后经新一版期望配置下发，不是独立的异步任务：按转发编号轮询 `blocked` 与 `quota.exhausted` 即可，实际用量可能略超配额；账期重置、提高或移除配额后自动恢复。限速是 nftables 丢包实现的上限，不保证速率；带限速的转发需要支持 `forward_limit` 的 agent，否则 agent 拉取配置时得到 `409 agent_upgrade_required`。由转发线路创建的转发不支持 `limits`。完整步骤见 capabilities 的 `forward_limits` workflow，行为与测量范围见 [网络与中转使用指南](network.md) 5.4 节。
+
 目录覆盖服务器、节点、外部订阅、订阅、模板、预设、分享、流量、网络/出口/转发/中转、连接日志、账户、设置、审计、封禁、系统状态与维护。会话专用接口会标记 `session_only=true`；发现并不授权绕过该限制。公开订阅与 VPS 专用通信接口使用各自凭据，不接收开发者 key。
 
 ## 1.4 配合 skill 使用
@@ -159,6 +163,7 @@ python3 skills/vpsct/scripts/vpsct.py GET /api/v1/events \
 | 流量、日志、审计 | 查询方向/账期/配额，校准、计费配置，日志查询/导出、审计及封禁管理 | 管理员管理全局；成员仅访问其授权分享的用量/事件；日志与导出按原隐私设置工作 |
 | 账户、用户、设置 | 读取本人资料、更新昵称/头像/密码，管理员管理账户及产品设置 | 成员限本人资料；用户/设置管理要求管理员；修改密码令旧 key 失效；两步验证管理需面板会话 |
 | 控制端与 VPS agent 维护 | 查看能力/版本/任务，提交升级或卸载，核对结果 | 管理员、密码及已启用的两步验证码；卸载需目标确认；控制端需维护 worker，VPS 需在线且支持维护的 agent |
+| 控制端更新通道与升级前检查 | 读取构建类型、数据库结构版本和通道；开启或关闭预发布通道 | 读取需管理员和 `read`；修改通道用 `PUT /api/v1/settings`，需管理员和 `write`，变化写入审计 |
 | 实时事件 | 使用有界 SSE 监听产品事件，逐事件读取进展 | 成员与管理员按原权限；read scope，流式客户端，不自动重连 |
 
 公共模板的创建、编辑和删除可以分别授权给成员；目标账户的 `/api/v1/me/permissions` 可查询有效授权，操作目录的 `required_permission` 和 `available` 反映当前权限。AI 接入由 `ai.access` 独立控制，默认不授予普通用户，不能因此获得其他业务权限。Skill 每次任务应使用当前 key 重新读取能力清单和工作流的可用步骤；资源范围仍由实际接口校验。授权与撤销需要当前账户密码及已启用的两步验证码；权限变化令受影响账户和下级授权链的会话及 API key 失效。拥有 `write` scope 不会授予未授权操作。其他管理模块仍遵循现有管理员边界。
@@ -202,6 +207,230 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 普通部署持久化后用 `Location` 查询节点，按响应的 `X-Revision` 与服务器应用回执核对。若返回 202，先查该节点和服务器期望状态，排除发布阻塞后使用 `POST /api/v1/servers/{id}/republish`。普通接入请求超时且没有收到响应时，应先按服务器与固定端口查找节点。客户端实际收发还需单独验证。
 
 分享可用 `targets[].entries[]` 保存稳定入口 `id`、无凭据组合 `snapshot` 和独立 `quota_bytes`。读取时的 `node_id` 由服务端分配。修改已有组合的分享要带 `entry_version: 1` 和完整目标列表，保留仍要使用的入口 ID。旧分享仍可使用 `protocols` 入口。
+
+### 1.6.2 服务器流量单位与出站分段补偿
+
+管理员使用 `server_traffic_settings` 工作流。先以 read 范围读取 `GET /api/v1/servers/{id}`，再以 write 范围向 `PUT /api/v1/servers/{id}` 提交完整可编辑字段。创建时也可在 `POST /api/v1/servers` 指定两项设置。更新时省略这两个字段保留原值。保留其他可编辑字段，不要原样提交只读响应或重新提交旧校准。
+
+- `traffic_unit` 取 `GiB`（默认，2³⁰ 字节）或 `GB`（10⁹ 字节）。API 配额、校准和累计量始终使用整数 bytes，单独切换单位保持 `quota_bytes` 不变。
+- `tx_compensation` 为布尔值，默认 false。每次开关变更会递增 `tx_compensation_revision`。保存后或请求超时，先按同一服务器编号 GET 并核对开关和版本。重复保存相同开关不会丢弃当前基线。
+- 核对在线状态、`usage.tx_compensation_sampled_at` 与 `usage.tx_compensation_status`。关闭为 `off`，开启后从 `pending` 等待心跳、`waiting` 等待支持队列报告的 agent、`baseline` 建立基线，到 `active` 才确认有连续采样。`unavailable` 或 `inconsistent` 表示本次无可用队列或计数异常，仍按网卡计量。检查 agent 版本、计费接口与根队列，采样恢复后自动重建基线。可关闭开关停止新补偿。
+- `usage.tx_compensation_bytes` 表示本期累计估算量。已经记录的补偿在关闭后保留到移出账期。`usage.billed` 已考虑补偿、方向公式和校准，不可再加一次。原始 RX/TX、图表和分享不变。详见[流量计算与对账](traffic-accounting.md)。
+
+### 1.6.3 出口解析策略
+
+管理员用 `server_resolve_strategy` 工作流设置整台服务器的默认值，用 `node_resolve_strategy` 工作流为单个受管部署节点覆盖。
+
+服务器：先以 read 范围读取 `GET /api/v1/servers/{id}`，再以 write 范围向 `PUT /api/v1/servers/{id}` 提交完整可编辑字段。创建时也可在 `POST /api/v1/servers` 指定。
+
+- `resolve_strategy` 取 `prefer_ipv4`（默认）、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`。更新时省略该字段保留原值，其他取值返回 400 `resolve_strategy_invalid`。
+- `ipv4_only` 与旧布尔字段 `ipv4_only=true` 是同一设置，响应中两者始终一致。只需提交 `resolve_strategy`；`ipv4_only=true` 与其他取值同时提交返回 400 `resolve_strategy_conflict`。只提交布尔字段的旧客户端仍可开关该限制。
+- 首次改为 `prefer_ipv6` 或 `ipv6_only` 时，已上报诊断的 agent 必须支持该设置，否则返回 409 `agent_upgrade_required` 且不保存。从未上报的 agent 可以保存，由取配置时的同一约束兜底。
+
+节点：`PUT /api/v1/nodes/{id}/resolve-strategy`，body 为 `{"resolve_strategy": "ipv6_only"}`，空字符串表示继承服务器。响应和 `GET /api/v1/nodes/{id}` 中的 `resolve_strategy` 是保存的覆盖值，`effective_resolve_strategy` 是继承和限制后的生效值。
+
+- 仅受管部署节点可设置。Snell 节点只接受空、`prefer_ipv4` 或 `ipv4_only`；其余情况返回 400 `resolve_strategy_unsupported`。
+- 服务器为 `ipv4_only` 时新增或修改覆盖返回 409 `resolve_strategy_restricted`，清空仍可提交。已保存的覆盖保留但不生效，解除限制后恢复。
+- 任何非空覆盖都要求 agent 支持该设置，条件与服务器相同。
+
+两处的共同语义：
+
+- PUT 200 只表示已保存并发布。读取节点所在服务器的详情，等 `desired.in_sync=true` 且 `desired.error` 为空才算内核配置已应用。超时先 GET 核对，重复提交相同值是幂等的。
+- 只有服务器的 `ipv4_only` 是硬限制。其余取值和节点覆盖只决定域名目标使用哪些解析结果：`ipv6_only` 下没有 AAAA 记录的域名无法访问，客户端直接发送的 IP 字面量不受影响。显式 `ipv4`/`ipv6` 的节点出口、隧道端点解析和固定转发目标不受影响。范围和内核映射见[网络与中转指南](network.md#36-出口解析策略)。
+
+### 1.6.4 控制端构建类型、结构版本预检与预发布通道
+
+`GET /api/v1/system/maintenance` 返回 `build`、`schema_version`、`supported_schema_version` 和 `prerelease_channel`：
+
+| 字段 | 取值与用途 |
+|---|---|
+| `build` | `release`、`prerelease` 或 `development`。带 git describe 后缀（如 `v0.1.10-3-gabc1234`）、`-dirty`、只有提交号或 `dev` 的程序为 `development` |
+| `schema_version` | 现有数据库的结构版本 |
+| `supported_schema_version` | 当前程序能打开的最高结构版本 |
+| `prerelease_channel` | 是否接收预发布版本，默认 `false` |
+
+开发构建不参与版本先后比较。要回到正式版，把 `GET /api/v1/system/maintenance/latest` 返回的 `version` 作为 update 目标提交；二次认证、固定下载仓库和发行包校验不变。
+
+升级执行器在停止服务之前读取目标发行包的 `SCHEMA_VERSION`，并与现有数据库比较。目标较低时任务结束为 `status=failed`、`stage=schema_preflight`，`message` 写明两个版本号；此时服务未停止，程序和数据未改动。处理方法只有两种：安装结构版本不低于 `schema_version` 的版本，或由主机管理员按 [运维手册第 6.3 节](operations.md#63-从测试或开发构建回到正式版)恢复测试前备份后再安装。恢复备份目前没有 API，需要主机 root 终端。早于此功能的发行包不含 `SCHEMA_VERSION`，不做预检，仍由启动检查和自动恢复兜底。
+
+预发布通道是设置 `maintenance.prerelease_channel`，取值只能是 `"0"` 或 `"1"`：
+
+```json
+{"maintenance.prerelease_channel": "1"}
+```
+
+用 `PUT /api/v1/settings` 提交，需管理员和 `write` scope；`read` key 和成员返回 403，其他取值返回 400。取值实际变化时写入 `maintenance.prerelease_channel` 审计（`detail.enabled`），审计无法写入时返回 `503 audit_unavailable` 且不更改通道。开启后 `latest` 仅在存在比最新正式版更新的预发布版时返回它并带 `prerelease=true`，否则仍返回正式版。通道由已保存的设置决定，请求参数不能选择；它只影响查询结果，安装仍要单独提交维护任务。
+
+通道关闭时，向预发布版本发起控制端升级（`POST /api/v1/system/maintenance`，`action=update` 且 `version` 为预发布标签）返回 409 `prerelease_channel_disabled`，任务不会创建；改用正式版本，或由管理员先开启通道。
+
+### 1.6.5 agent 能力依赖
+
+`GET /api/v1/servers/{id}/maintenance` 返回 `required_capabilities`，列出这台服务器当前配置依赖的 agent 能力，始终是数组：
+
+| 字段 | 含义 |
+|---|---|
+| `name` | 稳定的能力标识，如 `resolve_strategy` |
+| `label` | 面板显示的名称 |
+| `since` | 首个实现该能力的 agent 版本 |
+| `missing` | 在线 agent 已上报且不具备该能力时为 `true`；agent 从未上报时为 `false` |
+
+列表非空时，不支持其中任一能力的 agent 拉取配置会收到 409，agent 自身也会拒绝被这样的程序替换。要安装更早的 agent，先关闭对应设置并等待新配置应用；回到默认值后该能力从列表中消失。部分历史能力启用后会保留下限，不随设置关闭而释放。
+### 1.6.6 转发与线路连通性
+
+连通状态由 agent 实测并随心跳上报，与 `status=applied` 是两件事。对应 workflow 是 `forward_reachability`，全部接口需要管理员；GET 需要 `read` scope，立即复测需要 `write` scope。
+
+| 接口 | 用途 |
+|---|---|
+| `GET /api/v1/servers/{id}/reachability` | 一次读取该服务器全部转发的状态和最近 6 小时序列（`recent`），以及它参与的专线（`routes`）和托管中转（`transits`）的线路状态 |
+| `GET /api/v1/forwards/{id}/reachability` | 单条转发的当前状态 |
+| `GET /api/v1/forwards/{id}/reachability/history?hours=24` | 10 分钟一档的历史，`hours` 为 1–48 |
+| `POST /api/v1/forwards/{id}/reachability/probe` | 排队一次立即复测，返回 202 |
+| `GET /api/v1/forward-probes/{probe}` | 按编号查询立即复测的进展和结果 |
+| `GET /api/v1/access-routes/{op}/reachability` | 专线各段状态与决定线路状态的那一段 |
+| `GET /api/v1/transits/{op}/reachability` | 托管中转入口到落地一段的状态 |
+
+单条状态的字段：
+
+| 字段 | 说明 |
+|---|---|
+| `state` | `reachable`、`degraded`、`unreachable`、`unsupported` 或 `unknown` |
+| `reason` | 机器可读原因。失败：`refused`、`timeout`、`unreachable`、`bind`、`error`；恢复中：`recovering`；不支持：`udp_only`、`tunnel_egress`、`budget`、`platform`、`wireguard_udp`；未知：`agent_upgrade_required`、`agent_offline`、`pending`、`stale`、`not_applied`、`disabled`、`retired`、`quota_blocked`（配额用尽被阻断，agent 不探测；此时不返回阻断前的结果，立即探测返回 409） |
+| `message` | 给人看的中文说明 |
+| `method` | 固定为 `tcp_connect` |
+| `latency_ms` | 最近一次成功握手的耗时，仅在最近一次探测成功时出现 |
+| `consecutive_failures`、`failing_since`、`last_ok_at` | 连续失败次数、本轮失败开始时间、最近一次成功时间 |
+| `checked_at`、`since` | 最近一次探测时间、进入当前状态的时间 |
+| `revision` | 结果对应的转发 revision |
+
+判定规则：
+
+- `reachable` 只表示转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手成功。它不验证协议、认证、UDP、入口监听端口或客户端到入口的链路。
+- `unsupported` 和 `unknown` 都不是可达。仅 UDP 的转发、经隧道或代理出口的转发、WireGuard 中转为 `unsupported`；agent 过旧（`agent_upgrade_required`）、离线、尚无结果或结果超过 15 分钟为 `unknown`。
+- 连续 3 次失败才进入 `unreachable`，恢复需连续 2 次成功，其间为 `degraded`。
+- 线路的 `state` 由各段合成：有一段 `unreachable` 即为 `unreachable`，其次 `degraded`、`unknown`、`unsupported`，全部 `reachable` 才是 `reachable`。`deciding_hop` 是决定结果的那一段在 `hops` 中的下标，`hops[].forward_id` 可继续查询该段。线路未处于 `applied` 阶段时 `state=unknown`、`reason=not_applied`。
+
+立即复测是异步的：
+
+1. `POST /api/v1/forwards/{id}/reachability/probe`，正文可为空，或携带 `{"operation_id": "<32 位小写十六进制>"}` 作为幂等编号。202 的响应只表示已排队，`status=queued`，没有 `result`。
+2. 按响应的 `id` 退避轮询 `GET /api/v1/forward-probes/{probe}`。`status` 依次为 `queued`（等待 agent 下一次心跳，约 10 秒）、`sent`（已下发）、`done`（`result` 给出这一次握手的 `outcome`、`reason`、`latency_ms`，`reachability` 给出带滞后判定的当前状态）。
+3. `expires_at`（创建后约 11 分钟）之前没有结果则 `status=expired`，表示没有测得任何数据，可重新提交。
+
+超时或断连后用同一 `operation_id` 重放，或直接按编号查询；同一转发在等待期间重复提交会返回原请求，不会重复探测。错误：`409 agent_upgrade_required`（先升级该服务器的 agent）、`409 probe_unavailable`（转发已停用或正在清理）、`409 probe_request_conflict`（编号已用于另一条转发）、`429 probe_busy`（该服务器已有 16 个请求在等待）、`400`（编号格式不对）。
+
+状态变化时 `GET /api/v1/events` 推送 `forward.reachability`（`server_id`、`subject_kind`、`subject_id`、`from`、`to`）。探测结果本身不改变任何配置、revision 或网络代次。只有配置了备用目标的转发才会依据它自动切换，见 1.6.8。
+
+### 1.6.7 服务器与节点设置的影响预览
+
+同一台服务器上的全部 sing-box 节点和由 sing-box 承载的转发共用一个进程。会改变该进程配置的设置（服务器的 `resolve_strategy`、`ipv4_only`、`cert_mode`、`public_host`、`enabled`，节点的解析策略覆盖等）保存后会让它重新加载，其中的节点和转发短暂中断。`setting_impact_preview` 工作流在保存前给出范围：
+
+- 服务器：`POST /api/v1/servers/{id}/preview`，请求体与 `PUT /api/v1/servers/{id}` 相同。
+- 节点：`POST /api/v1/nodes/{id}/resolve-strategy/preview`，请求体与 `PUT /api/v1/nodes/{id}/resolve-strategy` 相同。
+
+两者只读，不保存、不发布，read 范围的 key 即可调用，仍要求管理员。响应：
+
+```json
+{
+  "changed": true,
+  "impact": {
+    "server_id": 1,
+    "server_enabled": true,
+    "runtime_change": true,
+    "restart_count": 4,
+    "other_restart_nodes": 2,
+    "other_restart_forwards": 1,
+    "restart_scope": "server_singbox",
+    "nodes": [{"node_id": 7, "name": "tokyo-ss", "protocol": "ss", "core": "singbox", "listen_port": 21001, "effect": "strategy", "restart_possible": true}],
+    "forwards": [{"forward_id": 3, "name": "relay", "listen_port": 25001, "effect": "restart", "restart_possible": true}]
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `changed` | 保存后 agent 收到的配置是否不同。为 false 时保存不会发布新版本 |
+| `impact.runtime_change` | 是否有进程或内核规则变化。名称等 agent 不使用的字段只让 `changed` 为 true |
+| `impact.restart_scope` | `server_singbox` 表示共享的 sing-box 进程重新加载；`kernel_forward` 表示只有内核转发规则变化；空表示只涉及独立运行的节点或没有重启 |
+| `impact.nodes`、`impact.forwards` | 受影响的节点和转发，含编号与名称。`effect` 为 `restart`（随进程重启，短暂中断）、`strategy`（被修改的节点本身）、`disable`（停止服务）、`resume`（恢复服务）或 `engine` |
+| `impact.restart_count` | 列表中会重启的总数，包含被修改的节点 |
+| `impact.other_restart_nodes`、`impact.other_restart_forwards` | 除被修改节点外，会随进程重启的节点数和转发数。两者均为 0 时不需要额外确认 |
+
+影响由控制端分别构建当前配置和保存后的配置，再按进程比较各内核实际使用的输入得出，不按修改了哪个字段推断：
+
+- Snell、Xray、mieru 节点各自独立运行，只有自身配置变化时才列出。例如 Snell 只能关闭 IPv6，服务器在两种“优先”取值之间切换不会重启它。
+- 内核（nftables）转发不属于 sing-box 进程，不随其重新加载而中断。
+- 已停用的服务器没有运行中的节点和转发，修改其设置不会中断任何连接。
+- sing-box 的权限组由 agent 本机决定，控制端按整个共享进程估计，`restart_possible` 表示可能重启。
+
+列表依据预览时刻已保存的配置计算，不代表实时运行状态；预览与保存之间节点或转发有增减时范围会变化，需要时重新预览。保存接口不变，不需要也不接受预览结果，未预览直接保存的行为与之前一致。预览返回与保存相同的字段校验和 agent 能力错误；服务器 IPv6 地址可达性、NAT 公网地址等只在保存时检查。
+
+### 1.6.8 转发备用目标与自动故障切换
+
+一条固定转发可以有一个备用目标。对应 workflow 是 `forward_failover`，全部接口需要管理员；GET 需要 `read` scope，其余需要 `write` scope。
+
+| 接口 | 用途 |
+|---|---|
+| `POST /api/v1/servers/{id}/forwards/preview`、`POST /api/v1/forwards/{id}/preview` | 请求体的 `failover` 字段配置、更换或移除备用目标；预览返回是否允许及原因 |
+| `POST /api/v1/servers/{id}/forwards`、`PUT /api/v1/forwards/{id}` | 按预览提交，返回 202 与 network operation |
+| `GET /api/v1/forwards/{id}` | `failover.backup_host`、`failover.backup_port`、`failover.active`；`config` 始终是主目标 |
+| `GET /api/v1/forwards/{id}/failover` | 故障切换状态，按转发编号稳定可读 |
+| `POST /api/v1/forwards/{id}/failover/switch` | 手动切换，返回 202 |
+| `POST /api/v1/forwards/{id}/failover/pause` | 暂停或恢复自动切换，返回最新状态 |
+
+配置：在转发的预览和提交请求中加入
+
+```json
+{"failover": {"backup_host": "203.0.113.20", "backup_port": 8443}}
+```
+
+更新时省略 `failover` 表示保持不变，`{"failover": {}}` 表示移除备用目标（转发回到主目标）。两个目标都必须是 IP 地址。预览在 `checks` 中增加四项，任一 `ready=false` 即不能提交：
+
+| `code` | 不通过的含义 |
+|---|---|
+| `failover_agent` | 该服务器的 agent 不支持备用目标探测，先升级 agent |
+| `failover_measurable` | 这条转发无法探测：仅 UDP、出口为隧道或代理、主目标是域名 |
+| `failover_backup_target` | 备用目标与主目标相同，或不满足主目标要满足的地址、本机授权、地址族限制 |
+| `failover_backup_engine` | 备用目标不能由主目标使用的转发引擎承载 |
+
+备用目标格式错误（域名、端口越界）直接返回 400。专线或中转管理的转发返回 `409 route_owned`。
+
+状态字段（`GET /api/v1/forwards/{id}/failover`）：
+
+| 字段 | 说明 |
+|---|---|
+| `configured` | 是否有备用目标；`false` 时 `message` 说明原因，`managed=true` 表示由专线或中转管理 |
+| `active`、`active_host`、`active_port` | 当前使用 `primary` 还是 `backup` 及其地址。这是已保存的配置，是否已在 VPS 生效看 `last_switch.operation_id` 对应的 operation |
+| `active_since`、`active_cause`、`active_reason` | 切到当前目标的时间、原因类别（`auto`、`manual`、`config`）和原因代码；从未切换时不出现 |
+| `targets[]` | 两个目标各自的 `role`、`host`、`port`、`active` 和 `reachability`（字段同 1.6.6） |
+| `last_switch`、`events[]` | 最近的切换记录（`events` 最多 64 条，新的在前）：`at`、`from`、`to`、`cause`、`reason`、`message`、`operation_id`、`revision`。记录保留 30 天 |
+| `switches_last_hour`、`suspended_by_cap` | 最近一小时的自动切换次数；达到上限时为 `true` |
+| `paused`、`paused_at`、`manual_hold` | 是否暂停自动切换；`manual_hold=true` 表示手动切到了备用目标，不会自动切回 |
+| `automatic` | 此刻的判断：`code`、`message`，被限制时的 `wanted`（本来要做的切换）和 `not_before`（最早可切换的时间），以及最近一次被常规检查拒绝的 `last_error`、`last_error_at` |
+| `agent_online` | agent 是否在线；离线时不自动切换 |
+| `quota_blocked` | 转发因配额用尽被阻断（`GET /api/v1/forwards/{id}` 的 `blocked=quota`）；此时不探测、不自动切换 |
+| `limits` | 固定常量：`min_switch_interval_seconds=180`、`switch_back_dwell_seconds=300`、`max_switches_per_hour=4` |
+
+`automatic.code` 的取值：将要切换为 `active_unreachable`、`primary_recovered`；不切换为 `healthy`、`paused`、`disabled`、`quota_blocked`、`agent_offline`、`active_unmeasured`、`standby_unreachable`、`standby_unconfirmed`、`standby_unmeasurable`、`manual_hold`、`primary_unconfirmed`、`dwell`、`min_interval`、`hourly_cap`。
+
+判定规则：
+
+- 切走：当前目标 `state=unreachable`（连续 3 次失败），且另一个目标不是 `degraded`、`unreachable`、`unsupported`。另一个目标为 `unknown`（尚未测出）时允许切走。
+- 切回：当前为 `backup`、没有 `manual_hold`，且主目标 `state=reachable` 已持续 5 分钟。
+- 两次切换至少间隔 3 分钟；每条转发每小时最多自动切换 4 次。手动切换不受这两项限制，也不计入次数，但会重新开始 3 分钟间隔。
+- agent 离线、结果超过 15 分钟或属于旧 revision 时目标为 `unknown`，不会据此切换。
+- 配额与限速（`limits`）和备用目标可同时设置。切换请求不改动 `limits`，本期用量不清零。转发因配额阻断期间期望配置不含待命目标，`automatic.code=quota_blocked`，不自动切换；阻断解除后重新探测并继续判断。阻断期间手动切换仍返回 202，转发保持阻断，解除后使用所选目标。
+
+切换是异步的，也是一次普通的转发更新：
+
+1. 自动或手动切换都会让转发的 `revision` 加一，产生一条 `kind=forward_update` 的 network operation 和一条 `action=forward.switch` 的审计记录。自动切换的操作者为 `system`，`detail.switch` 含 `from`、`to`、`cause`、`automatic`、`reason`、`message`。
+2. 手动切换：`POST /api/v1/forwards/{id}/failover/switch`，正文 `{"target": "backup", "operation_id": "<32 位小写十六进制>"}`，`operation_id` 可省略。202 的响应含 `operation`，只表示已保存并入队。
+3. 按 `operation.id`（自动切换用 `last_switch.operation_id`）退避轮询 `GET /api/v1/network/operations/{op}`，`status=applied` 才表示 agent 已使用新目标。`apply_failed` 按普通转发的重试流程处理。
+4. 切换后两个目标的探测结果从新的 revision 重新开始，短时间内为 `unknown`。
+
+超时或断连后用同一 `operation_id` 重放手动切换会返回原来那次切换，不会切第二次；也可以直接读取状态。错误：`409 failover_already_active`（已在该目标）、`409 failover_not_configured`（没有备用目标）、`409 route_owned`、`409 network_conflict` 或 `409 network_impact_changed`（转发或其影响范围同时被修改，重新读取后再试）、`409 network_not_ready`（常规检查不通过，`message` 给出原因）、`400`（`target` 或编号格式不对）。暂停：`POST /api/v1/forwards/{id}/failover/pause`，正文 `{"paused": true}` 或 `{"paused": false}`，不改变 revision，重复提交结果相同。
+
+切换时 `GET /api/v1/events` 推送 `forward.failover`（`server_id`、`forward_id`、`from`、`to`、`cause`、`reason`、`operation_id`），事件不含目标地址，只作提示，结论以按编号读取的状态为准。自动切换另经已配置的 Telegram 通知发送一条消息。
+
+限制：备用目标只有一个；待命目标没有历史曲线和立即复测；每次切换消耗一个转发 revision（上限 4096）；判断只依据 TCP 握手，不代表业务可用。
 
 ## 1.7 本地验证与后续扩展
 

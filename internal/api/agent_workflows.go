@@ -99,14 +99,67 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		}, Completion: "报告实际状态与证据；离线、失败、待应用分别说明。", Recovery: "限制查询范围与事件数量；429 遵循 Retry-After，不自动重试写操作。"},
 		{ID: "fixed_port", Title: "独立端口转发", Steps: []agentWorkflowStep{
 			step("确认协议和授权。零节点服务器无需占位节点，未安装内核时以转发预览的 ready 为准", "GET", "/api/v1/servers/{id}/network/capabilities"),
-			step("传 action=create、expected_revision=0。config.listen_port=0 可自动选端口，核对 ready 和 impact", "POST", "/api/v1/servers/{id}/forwards/preview"),
+			step("传 action=create、expected_revision=0。config.listen_port=0 可自动选端口；engine 可选 auto（省略时的默认值）、singbox、nftables。核对 ready、impact 以及 engine.effective、engine.reason，选中 nftables 时阅读 engine.differences", "POST", "/api/v1/servers/{id}/forwards/preview"),
 			step("自动选端口时将 resolved_listen_port 回填 config.listen_port，省略 action，提交固定 operation_id 和 expected_impact=impact.token", "POST", "/api/v1/servers/{id}/forwards"),
 			step("按 operation_id 退避轮询，首次启用可能需要等待自动安装锁定版 sing-box", "GET", "/api/v1/network/operations/{op}"),
-			step("按 resource_id 核对 server_id、revision 和监听端口", "GET", "/api/v1/forwards/{id}"),
-		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision，UDP 还需实际业务验证。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。"},
+			step("按 resource_id 核对 server_id、revision、监听端口和 effective_engine", "GET", "/api/v1/forwards/{id}"),
+			step("切换已有转发的引擎：传 action=update、当前 revision、完整 config 与新的 engine，核对 impact 中该转发的 effect=engine，再按预览提交", "POST", "/api/v1/forwards/{id}/preview"),
+			step("配额与限速见 forward_limits 流程", "GET", "/api/v1/forwards/{id}"),
+		}, Completion: "202 仅表示已入队。等待 status=applied 并核对 resource_revision 与 effective_engine，UDP 还需实际业务验证。impact.restart_scope=kernel_forward 表示只改内核规则、不重启 sing-box。", Recovery: "超时先查原 operation_id。apply_failed 修复后按 retry_revision 提交 expected_retry_revision 重试。端口或影响冲突时重新预览，避免重复创建。forward_engine 检查不通过时按 message 处理，或改用 engine=auto / singbox；agent 返回 agent_upgrade_required 时先升级 agent，或把该转发改回 singbox。切换引擎由 agent 先建立新路径、确认后再移除旧路径，失败时旧路径继续承载并报告 apply_failed。已有转发不会自动迁移。"},
+		{ID: "forward_limits", Title: "转发流量配额与限速", Steps: []agentWorkflowStep{
+			step("读取转发的 revision、config、limits；设有配额时 quota 为本期用量，blocked=quota 表示已因配额阻断", "GET", "/api/v1/forwards/{id}"),
+			step("传 action=update、当前 revision、name、enabled、完整 config 与 limits（quota_bytes、quota_billing、rate_up_bytes_per_second、rate_down_bytes_per_second，整体替换，{} 为清除）。核对 ready、limits.quota、limits.blocks_now、limits.resumes_now 并阅读 limits.consequences；设有限速时 forward_limit_agent 检查须通过", "POST", "/api/v1/forwards/{id}/preview"),
+			step("省略 action，提交固定 operation_id 和 expected_impact=impact.token，body 其余字段与预览一致", "PUT", "/api/v1/forwards/{id}"),
+			step("按 operation_id 退避轮询到 applied", "GET", "/api/v1/network/operations/{op}"),
+			step("核对 limits 已保存，并按需轮询 quota.billed、quota.exhausted 与 blocked", "GET", "/api/v1/forwards/{id}"),
+		}, Completion: "202 仅表示已入队。status=applied 且单条转发的 limits 与请求一致才算设置完成。配额由控制端按转发自身账本和所属服务器账期判定：用量随 agent 心跳结算，达到配额后经下一版期望配置阻断，实际用量可能略超配额；blocked=quota 期间转发、端口预留与历史流量都保留，账期重置、提高或移除配额后自动恢复，无需再次启用。限速是丢包实现的上限，不是保证速率。", Recovery: "超时先查原 operation_id，不要换编号重复提交。forward_limit_agent 检查不通过或 agent 返回 agent_upgrade_required 时先升级 agent，或把两个速率设为 0 后保存；只设配额不需要新 agent。想立即恢复被阻断的转发，提高或移除配额并按预览提交。由转发线路创建的转发不支持配额与限速，接口返回归属冲突。"},
+		{ID: "forward_reachability", Title: "转发与线路连通性探测", Steps: []agentWorkflowStep{
+			step("一次读取服务器全部转发的 state、reason、latency_ms、最近序列，以及所在专线和中转的线路状态；agent_supported=false 表示需要先升级 agent", "GET", "/api/v1/servers/{id}/reachability"),
+			step("按转发编号读取当前状态、连续失败次数与 failing_since", "GET", "/api/v1/forwards/{id}/reachability"),
+			step("用 hours（1–48，默认 24）读取 10 分钟一档的成功/失败次数与握手延迟", "GET", "/api/v1/forwards/{id}/reachability/history"),
+			step("需要立即复测时提交固定 operation_id；202 只表示已排队", "POST", "/api/v1/forwards/{id}/reachability/probe"),
+			step("按返回的 id 退避轮询到 status=done 或 expired，读取 result 与 reachability", "GET", "/api/v1/forward-probes/{probe}"),
+			step("读取专线各段状态与 deciding_hop（决定线路状态的那一段）", "GET", "/api/v1/access-routes/{op}/reachability"),
+			step("读取中转入口到落地一段的状态；WireGuard 为 unsupported", "GET", "/api/v1/transits/{op}/reachability"),
+		}, Completion: "state=reachable 表示转发所在服务器经该转发使用的直连网卡，到目标 IP 和端口的 TCP 握手连续成功，latency_ms 为握手耗时。它与 status=applied 是两件事：applied 只说明配置已下发生效。探测不发送业务数据，不验证协议、UDP、入口监听端口或客户端到入口的链路。unsupported（仅 UDP、经隧道或代理出口、WireGuard 中转）与 unknown（agent 过旧或离线、尚无结果、结果超过 15 分钟）都不是可达；线路只有每一段均为 reachable 才是 reachable。连续 3 次失败才判为 unreachable，恢复需连续 2 次成功。", Recovery: "立即复测的 202 不是结果：超时后用同一 operation_id 重放或直接按 id 查询，同一转发在等待期间不会重复排队。agent 下一次心跳（约 10 秒）领取请求，约 11 分钟未返回即 expired，表示没有测得数据，可重新提交。409 agent_upgrade_required 时先走 agent_maintenance 升级；409 probe_unavailable 表示转发已停用；429 probe_busy 表示该服务器排队已满（16 个），稍后再试。探测本身不会改变任何配置或 revision。只有配置了备用目标的转发才会依据探测结果自动切换，见 forward_failover。"},
+		{ID: "forward_failover", Title: "转发备用目标与自动故障切换", Steps: []agentWorkflowStep{
+			step("读取转发当前的 revision、config 与 failover（没有该字段表示未配置备用目标）", "GET", "/api/v1/forwards/{id}"),
+			step("传 action=update、当前 revision、完整 config 和 failover.backup_host/backup_port（均为 IP 与端口）。核对 ready 以及 failover_agent、failover_measurable、failover_backup_target、failover_backup_engine 四项检查的 message", "POST", "/api/v1/forwards/{id}/preview"),
+			step("省略 action，提交固定 operation_id 与 expected_impact=impact.token；202 仅表示已入队", "PUT", "/api/v1/forwards/{id}"),
+			step("按 operation_id 退避轮询到 status=applied", "GET", "/api/v1/network/operations/{op}"),
+			step("读取 active、active_cause、active_reason、active_since、两个目标各自的 reachability、last_switch、switches_last_hour、suspended_by_cap、paused、quota_blocked 与 automatic（此刻自动切换的判断及 not_before）；quota_blocked=true 时转发因配额用尽被阻断，不探测也不自动切换，解除后自动恢复", "GET", "/api/v1/forwards/{id}/failover"),
+			step("手动切换：传 target=primary 或 backup 和固定 operation_id；202 返回 operation，按其 id 轮询到 applied", "POST", "/api/v1/forwards/{id}/failover/switch"),
+			step("传 paused=true 暂停自动切换，paused=false 恢复；不改变目标和 revision，手动切换仍可用", "POST", "/api/v1/forwards/{id}/failover/pause"),
+			step("需要长时间观察时有界监听 forward.failover 事件，事件只是提示，结论以按编号读取的状态为准", "GET", "/api/v1/events"),
+		}, Completion: "配置完成的判定：保存操作 status=applied，且 GET failover 返回 configured=true、两个目标的 reachability.state 均不是 unsupported。自动切换的规则固定：当前目标连续 3 次握手失败被确认为 unreachable，且另一个目标没有被测为 degraded、unreachable 或 unsupported 时切换；位于备用目标时，主目标持续 reachable 满 5 分钟后切回。两次切换至少间隔 3 分钟，每条转发每小时最多自动切换 4 次，达到上限后 suspended_by_cap=true，一小时窗口滑出后自动恢复。agent 离线、结果超过 15 分钟或属于旧 revision 时不切换。每次切换都是一次普通的转发更新：revision 加一、产生一条 network operation 和一条 action=forward.switch 的审计记录（自动切换的操作者为 system，detail.switch.automatic=true），切换是否已在 VPS 生效仍以该 operation 的 status=applied 为准。手动切到备用目标后不会被自动切回，除非备用目标自身被确认不可达；手动切回主目标即恢复自动。", Recovery: "超时后用同一 operation_id 重放手动切换，或直接读取 failover 状态与 last_switch.operation_id，不要换编号重复切换。409 failover_already_active 表示已在该目标；409 failover_not_configured 表示没有备用目标；409 route_owned 表示转发由专线或中转管理。预览的 failover_agent 不通过时先走 agent_maintenance 升级该服务器的 agent，其他服务器不受影响；failover_measurable 不通过说明这条转发无法探测（仅 UDP、隧道或代理出口、域名目标），不能启用故障切换。automatic.last_error 非空表示一次自动切换被常规检查拒绝（例如 agent 维护中、本机策略暂停、端口或授权变化），原因消除后会自动重试。切换后的 operation 为 apply_failed 时按普通转发的 retry_revision 流程处理，未应用的 revision 没有探测结果，期间不会继续自动切换。要彻底停用，提交 failover={} 移除备用目标，转发回到主目标。"},
 		{ID: "nat_mapping", Title: "NAT 端口映射", Steps: []agentWorkflowStep{
 			step("读取当前 revision 与商家映射", "GET", "/api/v1/servers/{id}/nat"), step("提交 expected_revision 与明确配置", "PUT", "/api/v1/servers/{id}/nat"), step("核对当前映射及 agent 确认", "GET", "/api/v1/servers/{id}/nat"),
 		}, Completion: "映射已被 agent 确认；面板不会代替商家建立公网转发。", Recovery: "版本冲突重新读取；本机 root 文件优先时遵守只读约束。"},
+		{ID: "server_traffic_settings", Title: "服务器流量单位与出站分段补偿", Steps: []agentWorkflowStep{
+			step("读取当前服务器配置与原始配额字节数", "GET", "/api/v1/servers/{id}"),
+			step("保留完整可编辑配置，设置 traffic_unit 和 tx_compensation", "PUT", "/api/v1/servers/{id}"),
+			step("核对单位、补偿版本、最近采样状态与本期补偿字节数", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "核对返回的 tx_compensation_revision 和设置。启用后等待在线 agent 的 usage.tx_compensation_status=active，关闭为 off。", Recovery: "超时先查询同一编号。pending、waiting 或 baseline 时等待采样并检查 agent 版本，unavailable 或 inconsistent 时检查计费网卡和根队列。关闭后保留本期已记补偿。"},
+		{ID: "server_resolve_strategy", Title: "服务器出口解析策略（IPv4 / IPv6 优先或仅用一种）", Steps: []agentWorkflowStep{
+			step("读取当前 resolve_strategy 与 desired.revision", "GET", "/api/v1/servers/{id}"),
+			step("可选：用同一请求体预览影响，核对将随进程重启的其他节点与转发", "POST", "/api/v1/servers/{id}/preview"),
+			step("保留完整可编辑配置，设置 resolve_strategy 为 prefer_ipv4、prefer_ipv6、ipv4_only 或 ipv6_only；不要同时提交与之矛盾的 ipv4_only", "PUT", "/api/v1/servers/{id}"),
+			step("退避轮询，核对 resolve_strategy 已保存、desired.revision 已前进且 desired.in_sync=true", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "PUT 200 只表示已保存并发布新配置。等待在线 agent 使 desired.in_sync=true 且 desired.error 为空，才算内核配置已应用。prefer_* 只调整域名解析的先后；ipv6_only 只使用 AAAA 记录，无 IPv6 记录的域名将无法访问，客户端发送 IPv4 字面量时仍走 IPv4；ipv4_only 是硬限制并覆盖全部节点。Snell 节点只能关闭 IPv6。", Recovery: "400 resolve_strategy_conflict 时去掉 ipv4_only 字段只提交 resolve_strategy。409 agent_upgrade_required 时设置未保存，先升级该服务器 agent 再重试同一请求。超时先读取服务器详情，重复提交相同值是幂等的；desired.error 非空或 ipv6_only 导致站点不可达时改回 prefer_ipv6 或 prefer_ipv4。"},
+		{ID: "node_resolve_strategy", Title: "单个节点覆盖出口解析策略", Steps: []agentWorkflowStep{
+			step("读取节点的 server_id、resolve_strategy 与 effective_resolve_strategy", "GET", "/api/v1/nodes/{id}"),
+			step("可选：用同一请求体预览影响，核对将随进程重启的其他节点与转发", "POST", "/api/v1/nodes/{id}/resolve-strategy/preview"),
+			step("设置覆盖值，空字符串表示继承服务器", "PUT", "/api/v1/nodes/{id}/resolve-strategy"),
+			step("核对 resolve_strategy 与 effective_resolve_strategy", "GET", "/api/v1/nodes/{id}"),
+			step("退避轮询节点所在服务器，直到 desired.in_sync=true", "GET", "/api/v1/servers/{id}"),
+		}, Completion: "PUT 200 只表示已保存并发布。节点 effective_resolve_strategy 与预期一致，且所在服务器 desired.in_sync=true、desired.error 为空，才算已应用。节点级取值只影响该节点域名目标的解析；不需要客户端更新订阅。", Recovery: "409 resolve_strategy_restricted 时服务器为 ipv4_only，先按 server_resolve_strategy 修改服务器或放弃覆盖。400 resolve_strategy_unsupported 表示节点不是受管部署节点或 Snell 不支持该取值。409 agent_upgrade_required 时未保存，升级 agent 后重试。超时先读取节点，重复提交相同值是幂等的；要撤销提交空字符串。"},
+		{ID: "setting_impact_preview", Title: "保存服务器或节点设置前预览影响范围", Steps: []agentWorkflowStep{
+			step("读取服务器当前可编辑配置", "GET", "/api/v1/servers/{id}"),
+			step("服务器设置：提交与 PUT /api/v1/servers/{id} 相同的完整请求体，只预览不保存", "POST", "/api/v1/servers/{id}/preview"),
+			step("节点解析策略覆盖：提交与 PUT 相同的请求体，只预览不保存", "POST", "/api/v1/nodes/{id}/resolve-strategy/preview"),
+			step("核对影响并取得用户确认后，按原流程保存服务器设置", "PUT", "/api/v1/servers/{id}"),
+			step("或按原流程保存节点覆盖", "PUT", "/api/v1/nodes/{id}/resolve-strategy"),
+		}, Completion: "预览只读，read 范围即可调用，不保存也不发布。changed=false 表示 agent 收到的配置不变；impact.runtime_change=false 表示没有进程或内核规则变化。impact.restart_scope=server_singbox 表示该服务器共享的 sing-box 进程重新加载，impact.nodes 与 impact.forwards 中 effect=restart 的其他节点和转发会短暂中断，数量见 other_restart_nodes、other_restart_forwards；effect=strategy 是被修改的节点本身，disable、resume 表示停止或恢复服务。Snell、Xray、mieru 节点各自独立运行，只在自身配置变化时列出；内核（nftables）转发不随 sing-box 重新加载而中断。保存不需要预览结果，直接 PUT 的行为不变。", Recovery: "列表依据预览时刻已保存的配置计算，不代表实时运行状态；预览后节点或转发有增减时重新预览。预览返回与保存相同的字段校验错误（如 resolve_strategy_invalid、resolve_strategy_restricted、agent_upgrade_required），按对应保存流程处理；服务器 IPv6 地址可达性等只在保存时检查。预览没有副作用，超时可直接重试。"},
 		{ID: "network_billing", Title: "网卡流量计费来源", Steps: []agentWorkflowStep{
 			step("读取现有计费来源与 revision", "GET", "/api/v1/servers/{id}/network/billing"), step("按用户要求修改来源", "PUT", "/api/v1/servers/{id}/network/billing"), step("核对配置与实际应用状态", "GET", "/api/v1/servers/{id}/network/billing"),
 		}, Completion: "来源配置已被 agent 确认；计费来源不等于业务出口。", Recovery: "按整个账期方向聚合后计费；不要用节点计量要求网卡计量数值相同。"},
@@ -114,8 +167,11 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 			step("查询目标主机维护能力、版本与任务", "GET", "/api/v1/servers/{id}/maintenance"), step("按明确授权提交带二次认证及目标确认的任务", "POST", "/api/v1/servers/{id}/maintenance"), step("查询同一任务并核对结果", "GET", "/api/v1/servers/{id}/maintenance"),
 		}, Completion: "对应任务 succeeded；升级后 agent 在线且版本符合控制端分发目标。", Recovery: "202 或主机失联不能当成功；先查原任务，保留固定任务编号和备份。"},
 		{ID: "maintenance", Title: "原生安装升级或卸载", Steps: []agentWorkflowStep{
-			step("确认控制端维护能力及阻塞原因", "GET", "/api/v1/system/maintenance"), step("核对实际发行目标", "GET", "/api/v1/system/maintenance/latest"), step("仅授权时提交目标任务，需密码与已启用的两步验证", "POST", "/api/v1/system/maintenance"), step("按返回任务编号核对结果", "GET", "/api/v1/system/maintenance"),
-		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。"},
+			step("确认控制端维护能力、阻塞原因、build（release/prerelease/development）、schema_version 与 prerelease_channel", "GET", "/api/v1/system/maintenance"), step("核对实际发行目标；prerelease=true 表示来自已开启的预发布通道", "GET", "/api/v1/system/maintenance/latest"), step("仅授权时提交目标任务，需密码与已启用的两步验证", "POST", "/api/v1/system/maintenance"), step("按返回任务编号核对结果", "GET", "/api/v1/system/maintenance"),
+		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。build=development 时不比较版本先后，直接把 latest 返回的版本作为目标安装正式版。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。任务 failed 且 stage=schema_preflight 表示目标支持的数据库结构版本低于现有数据库，服务未停止、未改动：改装结构版本不低于 schema_version 的版本，或由主机管理员按 docs/operations.md 第 6.3 节恢复测试前备份后再安装；相同目标重试不会成功。"},
+		{ID: "maintenance_prerelease_channel", Title: "开启或关闭预发布更新通道", Steps: []agentWorkflowStep{
+			step("读取当前通道 prerelease_channel 与构建类型", "GET", "/api/v1/system/maintenance"), step("仅在管理员明确要求时提交 maintenance.prerelease_channel 为 \"1\"（接收预发布版本）或 \"0\"（仅正式版）", "PUT", "/api/v1/settings"), step("核对通道已变化", "GET", "/api/v1/system/maintenance"), step("查询该通道下的发行目标", "GET", "/api/v1/system/maintenance/latest"),
+		}, Completion: "GET /api/v1/system/maintenance 的 prerelease_channel 与提交值一致。默认关闭；开启后 latest 仅在存在比最新正式版更新的预发布版时返回它（prerelease=true），否则仍返回正式版。通道同时约束查询结果和升级请求：关闭时向预发布版本发起升级返回 409 prerelease_channel_disabled。安装仍需单独提交带二次认证的维护任务，下载仓库、标签格式和发行包校验不变。", Recovery: "PUT 可用相同值重放，只有实际变化才写入 maintenance.prerelease_channel 审计。400 表示取值不是 \"0\" 或 \"1\"；503 audit_unavailable 表示审计未写入且通道未更改。不要为了让升级通过而自行开启，测试机用完后改回 \"0\"。"},
 	}
 	// Keep the original workflow ID discoverable for existing clients.
 	for _, flow := range items {

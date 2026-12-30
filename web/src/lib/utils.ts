@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { trafficIO } from "./traffic-billing.ts";
+import { trafficIO, type TrafficUnit } from "./traffic-billing.ts";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -11,22 +11,27 @@ export function displayName(u?: { display_name?: string; nickname?: string; user
   return n || "—";
 }
 
-export function fmtBytes(n: number | undefined | null, digits = 1): string {
+export function fmtBytes(n: number | undefined | null, digits = 1, unit?: TrafficUnit): string {
   if (n === undefined || n === null || Number.isNaN(n)) return "-";
   if (n === 0) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  const base = unit === "GB" ? 1000 : 1024;
+  const units = unit === "GB" ? ["B", "kB", "MB", "GB", "TB", "PB"] : ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   let i = 0;
   let v = Math.abs(n);
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
+  while (v >= base && i < units.length - 1) {
+    v /= base;
     i++;
   }
   return `${n < 0 ? "-" : ""}${v.toFixed(i === 0 ? 0 : digits)} ${units[i]}`;
 }
 
-export function fmtRate(bps: number | undefined): string {
+export function trafficFormat(unit?: TrafficUnit) {
+  return (value?: number | null, digits = 2) => fmtBytes(value, digits, unit);
+}
+
+export function fmtRate(bps: number | undefined, unit?: TrafficUnit): string {
   if (!bps) return "0 B/s";
-  return fmtBytes(bps) + "/s";
+  return fmtBytes(bps, 1, unit) + "/s";
 }
 
 export function fmtDate(s?: string | null, withTime = true): string {

@@ -35,12 +35,16 @@ type request struct {
 	NetworkBindingVersion   int `json:",omitempty"`
 	NetworkIngressVersion   int `json:",omitempty"`
 	IPv6IngressVersion      int `json:",omitempty"`
+	ResolveStrategyVersion  int `json:",omitempty"`
 	NetworkEgressVersion    int `json:",omitempty"`
 	MitaVersion             int `json:",omitempty"`
 	NetworkSSHVersion       int `json:",omitempty"`
 	NetworkWireGuardVersion int `json:",omitempty"`
 	NetworkForwardVersion   int `json:",omitempty"`
 	ForwardUDPVersion       int `json:",omitempty"`
+	ForwardNftablesVersion  int `json:",omitempty"`
+	ForwardLimitVersion     int `json:",omitempty"`
+	ForwardFailoverVersion  int `json:",omitempty"`
 }
 type response struct {
 	Status int
@@ -110,6 +114,12 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 			}
 			in.IPv6IngressVersion = networkconfig.IPv6IngressVersion
 		}
+		if version := r.Header.Get(networkconfig.ResolveStrategyHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ResolveStrategyVersion) {
+				return nil, errors.New("unsupported resolve preference request version")
+			}
+			in.ResolveStrategyVersion = networkconfig.ResolveStrategyVersion
+		}
 		if version := r.Header.Get(networkconfig.EgressHeader); version != "" {
 			if version != fmt.Sprint(networkconfig.EgressVersion) || in.NetworkBindingVersion != networkconfig.BindingVersion {
 				return nil, errors.New("unsupported network egress request version")
@@ -145,6 +155,24 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 				return nil, errors.New("unsupported UDP forwarding request version")
 			}
 			in.ForwardUDPVersion = networkconfig.ForwardUDPVersion
+		}
+		if version := r.Header.Get(networkconfig.ForwardNftablesHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ForwardNftablesVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
+				return nil, errors.New("unsupported nftables forwarding request version")
+			}
+			in.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+		}
+		if version := r.Header.Get(networkconfig.ForwardLimitHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ForwardLimitVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
+				return nil, errors.New("unsupported forward limit request version")
+			}
+			in.ForwardLimitVersion = networkconfig.ForwardLimitVersion
+		}
+		if version := r.Header.Get(networkconfig.ForwardFailoverHeader); version != "" {
+			if version != fmt.Sprint(networkconfig.ForwardFailoverVersion) || in.NetworkForwardVersion != networkconfig.ForwardVersion {
+				return nil, errors.New("unsupported forward failover request version")
+			}
+			in.ForwardFailoverVersion = networkconfig.ForwardFailoverVersion
 		}
 	}
 	b, err := json.Marshal(in)
@@ -284,6 +312,12 @@ func Entry(args []string) (bool, error) {
 			r.Header.Set(networkconfig.IPv6IngressHeader, fmt.Sprint(in.IPv6IngressVersion))
 		}
 	}
+	if in.ResolveStrategyVersion != 0 {
+		if in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" || in.ResolveStrategyVersion != networkconfig.ResolveStrategyVersion {
+			return true, errors.New("unsupported resolve preference request version")
+		}
+		r.Header.Set(networkconfig.ResolveStrategyHeader, fmt.Sprint(in.ResolveStrategyVersion))
+	}
 	if in.NetworkEgressVersion != 0 {
 		if in.NetworkEgressVersion != networkconfig.EgressVersion || in.NetworkBindingVersion != networkconfig.BindingVersion {
 			return true, errors.New("unsupported network egress request version")
@@ -329,6 +363,24 @@ func Entry(args []string) (bool, error) {
 			return true, errors.New("unsupported UDP forwarding request version")
 		}
 		r.Header.Set(networkconfig.ForwardUDPHeader, fmt.Sprint(in.ForwardUDPVersion))
+	}
+	if in.ForwardNftablesVersion != 0 {
+		if in.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
+			return true, errors.New("unsupported nftables forwarding request version")
+		}
+		r.Header.Set(networkconfig.ForwardNftablesHeader, fmt.Sprint(in.ForwardNftablesVersion))
+	}
+	if in.ForwardLimitVersion != 0 {
+		if in.ForwardLimitVersion != networkconfig.ForwardLimitVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
+			return true, errors.New("unsupported forward limit request version")
+		}
+		r.Header.Set(networkconfig.ForwardLimitHeader, fmt.Sprint(in.ForwardLimitVersion))
+	}
+	if in.ForwardFailoverVersion != 0 {
+		if in.ForwardFailoverVersion != networkconfig.ForwardFailoverVersion || in.NetworkForwardVersion != networkconfig.ForwardVersion || in.Public || in.Method != http.MethodGet || u.Path != "/api/agent/v1/desired" {
+			return true, errors.New("unsupported forward failover request version")
+		}
+		r.Header.Set(networkconfig.ForwardFailoverHeader, fmt.Sprint(in.ForwardFailoverVersion))
 	}
 	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{Proxy: nil, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 32 << 10}}
 	if in.Public {

@@ -33,8 +33,16 @@ func networkOperationError(err error) error {
 		return httpx.E(409, "network_impact_capacity", err.Error())
 	case errors.Is(err, store.ErrEgressRequest):
 		return httpx.BadRequest(err.Error())
+	case errors.Is(err, store.ErrForwardFailover):
+		return httpx.BadRequest(err.Error())
+	case errors.Is(err, store.ErrFailoverNotConfigured):
+		return httpx.E(409, "failover_not_configured", err.Error())
+	case errors.Is(err, store.ErrFailoverAlreadyActive):
+		return httpx.E(409, "failover_already_active", err.Error())
 	case errors.Is(err, store.ErrForwardRequest):
 		return httpx.BadRequest(err.Error())
+	case errors.Is(err, store.ErrForwardEngine):
+		return httpx.E(409, "forward_engine_unavailable", err.Error())
 	case errors.Is(err, store.ErrListenPortConflict):
 		return httpx.E(409, "listen_port_conflict", err.Error())
 	case errors.Is(err, store.ErrForwardCapacity), errors.Is(err, store.ErrForwardRetired):

@@ -8,7 +8,7 @@ import { useToast } from "@/components/toast";
 
 type Record = NetworkView["interfaces"][number] & { archived: boolean };
 type Page = { items: Record[]; has_more: boolean; next_id: number };
-export function InterfaceHistory({serverID}:{serverID:number}) {
+export function InterfaceHistory({serverID,unit}:{serverID:number;unit?:import("@/lib/traffic-billing").TrafficUnit}) {
  const toast=useToast();
  const [archived,setArchived]=React.useState(false), [pages,setPages]=React.useState<number[]>([0]), [selected,setSelected]=React.useState(0);
  const qc=useQueryClient(); const before=pages[pages.length-1];
@@ -23,7 +23,7 @@ export function InterfaceHistory({serverID}:{serverID:number}) {
  {q.data.items.map(n=><div key={n.id} className="flex items-center justify-between gap-2 text-sm"><span>{n.interface.name} · #{n.id} · {n.present?"当前接口":"已消失"}</span><Button size="sm" variant="outline" disabled={(!n.archived&&n.present)||m.isPending} onClick={()=>m.mutate(n)}>{n.archived?"取消归档":"归档"}</Button></div>)}
  {!q.data.items.length&&<p className="text-sm text-muted-foreground">暂无记录</p>}
  <div className="flex gap-2"><Button size="sm" variant="outline" disabled={pages.length===1} onClick={()=>setPages(p=>p.slice(0,-1))}>上一页</Button><Button size="sm" variant="outline" disabled={!q.data.has_more} onClick={()=>setPages(p=>[...p,q.data.next_id])}>下一页</Button></div>
- {!!q.data.items.length&&<><Select aria-label="归档接口历史" value={id} onChange={e=>setSelected(Number(e.target.value))}>{q.data.items.map(n=><option key={n.id} value={n.id}>{n.interface.name} · #{n.id} · 近90天</option>)}</Select>{traffic.data?.has_data?<TrafficBars points={traffic.data.points}/>:<p className="text-xs text-muted-foreground">暂无历史增量</p>}</>}
+ {!!q.data.items.length&&<><Select aria-label="归档接口历史" value={id} onChange={e=>setSelected(Number(e.target.value))}>{q.data.items.map(n=><option key={n.id} value={n.id}>{n.interface.name} · #{n.id} · 近90天</option>)}</Select>{traffic.data?.has_data?<TrafficBars unit={unit} points={traffic.data.points}/>:<p className="text-xs text-muted-foreground">暂无历史增量</p>}</>}
  </>}
  </CardContent></Card>;
 }

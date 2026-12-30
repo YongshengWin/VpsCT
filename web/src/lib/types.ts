@@ -159,6 +159,9 @@ export interface Agent {
 }
 
 export interface ServerUsage {
+  tx_compensation_status?: "off" | "pending" | "waiting" | "baseline" | "active" | "unavailable" | "inconsistent";
+  tx_compensation_sampled_at?: string;
+  tx_compensation_bytes?: number;
   server_id: number;
   period_start: string;
   next_reset?: string;
@@ -184,6 +187,15 @@ export interface ServerUsage {
 
 export type ServerQuotaBilling = BillingMode;
 
+export type ResolveStrategy = "prefer_ipv4" | "prefer_ipv6" | "ipv4_only" | "ipv6_only";
+
+export const RESOLVE_STRATEGY_LABELS: Record<ResolveStrategy, string> = {
+  prefer_ipv4: "双栈，IPv4 优先",
+  prefer_ipv6: "双栈，IPv6 优先",
+  ipv4_only: "仅 IPv4",
+  ipv6_only: "仅 IPv6",
+};
+
 export interface Server {
   xhttp_block_reason?: string;
   tls_transport_block_reason?: string;
@@ -198,9 +210,14 @@ export interface Server {
   notes: string;
   quota_bytes: number;
   quota_reset_day: number;
+  traffic_unit?: import("./traffic-billing").TrafficUnit;
+  tx_compensation?: boolean;
+  tx_compensation_revision?: number;
   quota_billing: ServerQuotaBilling;
   core_mode: "stable" | "lean";
   ipv4_only: boolean;
+  /** How domain targets are resolved; ipv4_only mirrors the flag above. Absent on older controllers. */
+  resolve_strategy?: ResolveStrategy;
   cert_mode: string;
   enabled: boolean;
   created_at: string;
@@ -216,6 +233,10 @@ export interface Server {
 
 export interface Node {
   ipv6_ingress_ready?: boolean;
+  /** Deployed nodes: override of the server strategy; absent inherits. */
+  resolve_strategy?: ResolveStrategy;
+  /** Strategy in force after inheritance; absent when the core cannot follow it. */
+  effective_resolve_strategy?: ResolveStrategy;
   exit_region?: string;
   original_name?: string;
   network?: NodeNetworkPolicy | null;

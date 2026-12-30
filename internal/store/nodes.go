@@ -15,7 +15,7 @@ import (
 
 const nodeCols = `id, name, protocol, server, port, params, server_params, source, server_id, listen_port, core, share_id, external_sub_id, chain_front_node_id, enabled, owner_user_id, tags, sort_order, revoked, created_at, updated_at,
  (SELECT policy FROM node_networks WHERE node_id=nodes.id),
- (SELECT revision FROM node_networks WHERE node_id=nodes.id), original_name, exit_region`
+ (SELECT revision FROM node_networks WHERE node_id=nodes.id), original_name, exit_region, resolve_strategy`
 
 func (s *Store) scanNode(sc interface{ Scan(...any) error }) (domain.Node, error) {
 	var n domain.Node
@@ -25,7 +25,7 @@ func (s *Store) scanNode(sc interface{ Scan(...any) error }) (domain.Node, error
 	var network sql.NullString
 	var networkRevision sql.NullInt64
 	if err := sc.Scan(&n.ID, &n.Name, &n.Protocol, &n.Server, &n.Port, s.scanSecret("nodes.params", &params), s.scanSecret("nodes.server_params", &serverParams), &n.Source, &serverID, &n.ListenPort, &n.Core,
-		&shareID, &extID, &chainID, &enabled, &n.OwnerUserID, &tags, &n.SortOrder, &revoked, &created, &updated, &network, &networkRevision, &n.OriginalName, &n.ExitRegion); err != nil {
+		&shareID, &extID, &chainID, &enabled, &n.OwnerUserID, &tags, &n.SortOrder, &revoked, &created, &updated, &network, &networkRevision, &n.OriginalName, &n.ExitRegion, &n.ResolveStrategy); err != nil {
 		return n, err
 	}
 	n.Params = rawOrEmpty(params)
@@ -67,6 +67,57 @@ func (s *Store) SetNodeExitRegion(ctx context.Context, id int64, region string) 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetNodeResolveStrategy stores a deployed node's override of the server
+// strategy; an empty value inherits again. It changes how the node resolves
+// business targets, never its credentials, endpoint or network policy.
+func (s *Store) SetNodeResolveStrategy(ctx context.Context, id int64, strategy string) (domain.Node, error) {
+	var out domain.Node
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		n, err := s.scanNode(tx.QueryRowContext(ctx, `SELECT `+nodeCols+` FROM nodes WHERE id=?`, id))
+		if isNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := s.checkNodeResolveStrategy(ctx, tx, n, strategy); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET resolve_strategy=?,updated_at=? WHERE id=?`, strategy, fmtTime(s.Now()), id); err != nil {
+			return err
+		}
+		n.ResolveStrategy = strategy
+		out = n
+		return nil
+	})
+	return out, err
+}
+
+// checkNodeResolveStrategy holds the rules for a node's override and returns
+// the server they were checked against.
+func (s *Store) checkNodeResolveStrategy(ctx context.Context, q querier, n domain.Node, strategy string) (domain.Server, error) {
+	if n.Source != domain.NodeDeployed || n.ServerID == nil || n.Revoked {
+		return domain.Server{}, ErrResolveStrategyUnsupported
+	}
+	if strategy != "" && !networkconfig.ValidResolveStrategy(strategy) {
+		return domain.Server{}, ErrResolveStrategy
+	}
+	sv, err := scanServer(q.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id=?`, *n.ServerID))
+	if err != nil {
+		return sv, err
+	}
+	if strategy != "" {
+		if sv.IPv4Only {
+			return sv, ErrResolveStrategyRestricted
+		}
+		// Snell can only switch IPv6 off.
+		if n.Core == domain.CoreSnell && strategy != networkconfig.IPv4Only && strategy != networkconfig.PreferIPv4 {
+			return sv, ErrResolveStrategyUnsupported
+		}
+	}
+	return sv, nil
 }
 
 func (s *Store) nodeArgs(n *domain.Node) []any {

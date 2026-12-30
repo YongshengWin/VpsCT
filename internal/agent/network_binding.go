@@ -543,6 +543,9 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 	if ds.TLSTransportVersion != 0 {
 		a.State.TLSIntentRevision, a.State.TLSIntentHash = ds.Revision, ds.Hash
 	}
+	// Not sticky: the default needs no cleanup by a newer agent, so returning
+	// to it everywhere releases the downgrade floor again.
+	volatileChanged := a.State.followVolatileCapabilities(ds)
 	a.State.TLSTransportVersion = ds.TLSTransportVersion
 	a.State.XrayVersion = ds.XrayVersion
 	a.State.MitaVersion = ds.MitaVersion
@@ -552,6 +555,12 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 		}
 	}
 	for _, f := range ds.Forwards {
+		if f.Engine == networkconfig.ForwardEngineNftables {
+			// Sticky: only the kernel engine clears it, after it removed its
+			// table and gave the forwarding switch back.
+			a.State.ForwardNftablesVersion = networkconfig.ForwardNftablesVersion
+			continue
+		}
 		if f.Config.Network != "tcp" {
 			if !f.Blocked && ds.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
 				return errors.New("UDP 固定转发缺少会话管理版本")
@@ -571,7 +580,7 @@ func (a *Agent) rememberNetworkIntent(ds *agentproto.DesiredState) error {
 		}
 	}
 	if ds.NetworkBindingVersion == 0 {
-		if mitaRequired > 0 || ds.XrayVersion > 0 || ds.TLSTransportVersion > 0 {
+		if mitaRequired > 0 || ds.XrayVersion > 0 || ds.TLSTransportVersion > 0 || volatileChanged {
 			return a.State.Save(a.StateDir)
 		}
 		return nil

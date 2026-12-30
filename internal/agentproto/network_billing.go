@@ -1,11 +1,13 @@
 package agentproto
 
 import (
-	"ctlvps/internal/networkconfig"
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"time"
+
+	"ctlvps/internal/networkconfig"
 )
 
 const NetworkBillingVersion = networkconfig.BillingVersion
@@ -39,6 +41,12 @@ func (p NetworkBillingPolicy) Validate() error {
 
 func (p NetworkBillingPolicy) Equal(q NetworkBillingPolicy) bool {
 	return p.Revision == q.Revision && p.Mode == q.Mode && slices.Equal(p.InterfaceIDs, q.InterfaceIDs)
+}
+
+// LegacyNetworkIncluded keeps raw accounting and optional TX queue selection
+// on the same interfaces, including hosts without a default IPv4 route.
+func LegacyNetworkIncluded(name, iface string) bool {
+	return name != "lo" && !strings.HasPrefix(name, "docker") && !strings.HasPrefix(name, "veth") && !strings.HasPrefix(name, "br-") && !strings.HasPrefix(name, "tun") && !strings.HasPrefix(name, "wg") && (iface == "" || name == iface)
 }
 
 type LegacyNetworkCounters struct {

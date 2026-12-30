@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 	"time"
@@ -42,6 +43,25 @@ func agentEgressConfigSchema() map[string]any {
 // agentDescribeRequestBody returns a fresh outer schema so registering one
 // route cannot mutate the shared generated contract used by another route.
 func agentDescribeRequestBody(handler string, body map[string]any) map[string]any {
+	if handler == "createServer" || handler == "updateServer" {
+		result := maps.Clone(body)
+		original, ok := body["properties"].(map[string]any)
+		if !ok {
+			return body
+		}
+		props := maps.Clone(original)
+		props["traffic_unit"] = map[string]any{"type": "string", "enum": []string{"GiB", "GB"}, "description": "服务器流量显示和输入单位。GiB 为 2^30 字节，GB 为 10^9 字节。创建默认 GiB，更新省略保留原值。配额和校准字段始终传整数 bytes。"}
+		props["tx_compensation"] = map[string]any{"type": "boolean", "description": "出站分段补偿，创建默认 false，更新省略保留。读取服务器详情核对 tx_compensation_revision 及 usage.tx_compensation_status，active 表示已有连续采样。"}
+		props["resolve_strategy"] = map[string]any{"type": "string", "enum": []string{"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}, "description": "服务器的出口解析策略，节点默认继承，可用 PUT /api/v1/nodes/{id}/resolve-strategy 单独覆盖。创建默认 prefer_ipv4，更新省略保留原值。prefer_ipv4、prefer_ipv6 只调整域名解析结果的先后；ipv6_only 只使用 AAAA 记录，没有 IPv6 记录的域名无法访问，客户端直接发送的 IPv4 地址不受影响；ipv4_only 等同旧字段 ipv4_only=true，同时限制监听和出口绑定为 IPv4，并覆盖全部节点。响应中两个字段始终一致；只需提交本字段，ipv4_only=true 与其他取值同时提交返回 400 resolve_strategy_conflict。显式 ipv4/ipv6 的节点出口、隧道端点解析和固定转发目标不受影响；Snell 只能关闭 IPv6。agent 过旧返回 409 agent_upgrade_required。保存后以服务器详情 desired.in_sync 核对是否已应用。"}
+		result["properties"] = props
+		return result
+	}
+	if handler == "setNodeResolveStrategy" {
+		result := maps.Clone(body)
+		result["required"] = []string{"resolve_strategy"}
+		result["properties"] = map[string]any{"resolve_strategy": map[string]any{"type": "string", "enum": []string{"", "prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}, "description": "受管部署节点对服务器出口解析策略的覆盖；空字符串表示继承服务器。节点级取值只影响该节点域名目标的解析，不改变监听和出口绑定。服务器为 ipv4_only 时返回 409 resolve_strategy_restricted（清空仍可提交）；Snell 节点只接受空、prefer_ipv4 或 ipv4_only，其余及非受管节点返回 400 resolve_strategy_unsupported；agent 过旧返回 409 agent_upgrade_required 且不保存。响应的 effective_resolve_strategy 为继承和限制后的生效值。"}}
+		return result
+	}
 	if handler == "createShare" || handler == "updateShare" {
 		return agentShareEntryRequestSchema(body)
 	}

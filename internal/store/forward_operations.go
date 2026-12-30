@@ -8,9 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 
 	"ctlvps/internal/domain"
+	"ctlvps/internal/failover"
 	"ctlvps/internal/networkconfig"
 )
 
@@ -24,6 +27,43 @@ type PortForwardRequest struct {
 	Name             string                 `json:"name"`
 	Enabled          bool                   `json:"enabled"`
 	Config           *networkconfig.Forward `json:"config,omitempty"`
+	// Engine is auto, singbox or nftables. Omitted, a new forward uses auto
+	// and an existing one keeps the engine it was saved with.
+	Engine string `json:"engine,omitempty"`
+	// Failover sets the backup target; an empty host with port 0 removes it.
+	// Omitted, an existing forward keeps what it has.
+	Failover *ForwardFailoverRequest `json:"failover,omitempty"`
+	// Activate moves an existing forward to primary or backup. It is set by
+	// the switch operations, never by a forward edit.
+	Activate   string `json:"activate,omitempty"`
+	switchMeta forwardSwitchMeta
+	// Limits replaces the traffic quota and the bandwidth ceiling as a whole.
+	// Omitted, a new forward has none and an existing one keeps its own.
+	Limits *domain.ForwardLimits `json:"limits,omitempty"`
+}
+
+// requestedLimits is the limits a request asks for on top of what is stored.
+func (in PortForwardRequest) requestedLimits(stored domain.ForwardLimits) domain.ForwardLimits {
+	if in.Limits != nil {
+		return *in.Limits
+	}
+	if in.Action == "create" {
+		return domain.ForwardLimits{QuotaBilling: domain.BillingDual}
+	}
+	return stored
+}
+
+// requestedEngine is the engine a request asks for on top of what is stored.
+func (in PortForwardRequest) requestedEngine(stored string) string {
+	switch {
+	case in.Engine != "":
+		return in.Engine
+	case in.Action == "create":
+		return networkconfig.ForwardEngineAuto
+	case stored != "":
+		return stored
+	}
+	return networkconfig.ForwardEngineSingBox
 }
 
 func (in *PortForwardRequest) normalize() (string, error) {
@@ -44,6 +84,22 @@ func (in *PortForwardRequest) normalize() (string, error) {
 		}
 	default:
 		return "", errors.New("转发操作类型无效")
+	}
+	if in.Engine != "" && (in.Action == "delete" || !networkconfig.ValidForwardEngine(in.Engine)) {
+		return "", errors.New("转发引擎须为 auto、singbox 或 nftables，删除请求不能携带引擎")
+	}
+	if err := in.normalizeFailover(); err != nil {
+		return "", err
+	}
+	if in.Limits != nil {
+		if in.Action == "delete" {
+			return "", errors.New("删除请求不能携带配额或限速")
+		}
+		limits, err := in.Limits.Normalize()
+		if err != nil {
+			return "", err
+		}
+		in.Limits = &limits
 	}
 	if in.Action == "delete" {
 		if in.Config != nil || in.Name != "" || in.Enabled {
@@ -86,6 +142,7 @@ func (s *Store) requestPortForward(ctx context.Context, in PortForwardRequest, a
 	}
 	kind := "forward_" + in.Action
 	var op NetworkOperation
+	var switched *ForwardSwitchEvent
 	err = s.Tx(ctx, func(tx *sql.Tx) error {
 		// Reserve the SQLite writer before taking the review snapshot. Upgrading
 		// a read transaction can return SQLITE_BUSY immediately if an agent is
@@ -147,9 +204,36 @@ func (s *Store) requestPortForward(ctx context.Context, in PortForwardRequest, a
 		switch in.Action {
 		case "create":
 			f.Config = *in.Config
+			f.Engine = in.requestedEngine("")
+			if f.Failover, err = in.failoverEdit().apply(nil); err != nil {
+				return err
+			}
 			f, err = s.createPortForward(ctx, tx, f)
+			if err == nil && in.Limits != nil {
+				err = setForwardLimits(ctx, tx, &f, *in.Limits)
+			}
 		case "update":
-			f, err = s.updatePortForward(ctx, tx, f.ID, in.ExpectedRevision, in.Name, in.Enabled, *in.Config)
+			before := f
+			if in.Activate != "" {
+				if before.Failover == nil {
+					return ErrFailoverNotConfigured
+				}
+				if before.Failover.Active == in.Activate {
+					return ErrFailoverAlreadyActive
+				}
+				if in.switchMeta.cause == failover.CauseAuto {
+					if err := s.guardAutomaticSwitch(ctx, tx, f); err != nil {
+						return err
+					}
+				}
+			}
+			f, err = s.updatePortForwardFailover(ctx, tx, f.ID, in.ExpectedRevision, in.Name, in.Enabled, *in.Config, in.requestedEngine(f.Engine), in.failoverEdit())
+			if err == nil {
+				switched, err = s.recordForwardSwitch(ctx, tx, before, f, in.switchMeta, in.ID)
+			}
+			if err == nil && in.Limits != nil {
+				err = setForwardLimits(ctx, tx, &f, *in.Limits)
+			}
 		case "delete":
 			f, err = s.retirePortForward(ctx, tx, f.ID, in.ExpectedRevision)
 		}
@@ -172,7 +256,17 @@ func (s *Store) requestPortForward(ctx context.Context, in PortForwardRequest, a
 			return err
 		}
 		audit.Action, audit.Target = "forward."+in.Action, fmt.Sprint(f.ID)
-		audit.Detail, _ = json.Marshal(map[string]any{"operation_id": op.ID, "forward_id": f.ID, "revision": f.Revision, "generation": generation})
+		detail := map[string]any{"operation_id": op.ID, "forward_id": f.ID, "revision": f.Revision, "generation": generation}
+		if switched != nil {
+			// A switch is recorded as what it is, with who or what caused it.
+			if in.Activate != "" {
+				audit.Action = "forward.switch"
+			}
+			host, port := f.ActiveTarget()
+			detail["switch"] = map[string]any{"from": switched.From, "to": switched.To, "cause": switched.Cause, "automatic": switched.Cause == failover.CauseAuto,
+				"reason": switched.Reason, "message": switched.Message, "target": net.JoinHostPort(host, strconv.Itoa(port))}
+		}
+		audit.Detail, _ = json.Marshal(detail)
 		return s.addAudit(ctx, tx, audit)
 	})
 	if err != nil {

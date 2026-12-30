@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/domain"
 	"ctlvps/internal/httpx"
+	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/provision"
 	"ctlvps/internal/proxynode"
 	"ctlvps/internal/store"
@@ -33,19 +35,22 @@ type NodeView struct {
 	IPv6IngressReady *bool                 `json:"ipv6_ingress_ready,omitempty"`
 	Traffic          *store.TrafficSummary `json:"traffic,omitempty"`
 	domain.Node
-	URI            string `json:"uri,omitempty"`
-	ServerName     string `json:"server_name,omitempty"`
-	ShareName      string `json:"share_name,omitempty"`
-	ExternalName   string `json:"external_name,omitempty"`
-	ChainFrontName string `json:"chain_front_name,omitempty"`
+	// Deployed nodes: the strategy in force after inheritance and the
+	// server's IPv4 restriction. Empty when the node's core cannot follow it.
+	EffectiveResolveStrategy string `json:"effective_resolve_strategy,omitempty"`
+	URI                      string `json:"uri,omitempty"`
+	ServerName               string `json:"server_name,omitempty"`
+	ShareName                string `json:"share_name,omitempty"`
+	ExternalName             string `json:"external_name,omitempty"`
+	ChainFrontName           string `json:"chain_front_name,omitempty"`
 }
 
 func (a *API) nodeViews(r *http.Request, nodes []domain.Node) []NodeView {
 	ctx := r.Context()
-	servers := map[int64]string{}
+	servers := map[int64]domain.Server{}
 	if list, err := a.Store.ListServers(ctx); err == nil {
 		for _, s := range list {
-			servers[s.ID] = s.Name
+			servers[s.ID] = s
 		}
 	}
 	shares := map[int64]string{}
@@ -74,7 +79,11 @@ func (a *API) nodeViews(r *http.Request, nodes []domain.Node) []NodeView {
 			v.Traffic = &summary
 		}
 		if n.ServerID != nil {
-			v.ServerName = servers[*n.ServerID]
+			sv := servers[*n.ServerID]
+			v.ServerName = sv.Name
+			if n.Source == domain.NodeDeployed && sv.ID != 0 {
+				v.EffectiveResolveStrategy = effectiveNodeStrategy(sv, n)
+			}
 		}
 		if n.ShareID != nil {
 			v.ShareName = shares[*n.ShareID]
@@ -546,6 +555,70 @@ func (a *API) setNodeExitRegion(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	_ = a.audit(r, "node.exit_region.update", strconv.FormatInt(id, 10), map[string]any{"exit_region": region})
+	httpx.OK(w, a.nodeViews(r, []domain.Node{n})[0])
+	return nil
+}
+
+type nodeResolveStrategyInput struct {
+	ResolveStrategy string `json:"resolve_strategy"`
+}
+
+// effectiveNodeStrategy mirrors what the agent renders. Snell can only turn
+// IPv6 off, so every other strategy is reported as not in force.
+func effectiveNodeStrategy(sv domain.Server, n domain.Node) string {
+	strategy := networkconfig.EffectiveStrategy(sv.IPv4Only, sv.ResolveStrategy, n.ResolveStrategy)
+	if n.Core == domain.CoreSnell && strategy != networkconfig.IPv4Only {
+		return ""
+	}
+	return strategy
+}
+
+func nodeResolveStrategyError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return httpx.ErrNotFound
+	case errors.Is(err, store.ErrResolveStrategy):
+		return httpx.E(http.StatusBadRequest, "resolve_strategy_invalid", err.Error())
+	case errors.Is(err, store.ErrResolveStrategyRestricted):
+		return httpx.E(http.StatusConflict, "resolve_strategy_restricted", err.Error()+"；请先把服务器的 resolve_strategy 改为其他取值")
+	case errors.Is(err, store.ErrResolveStrategyUnsupported):
+		return httpx.E(http.StatusBadRequest, "resolve_strategy_unsupported", "仅受管部署节点可设置；Snell 节点只支持留空、prefer_ipv4 或 ipv4_only")
+	}
+	return err
+}
+
+// setNodeResolveStrategy overrides the server's resolve strategy for one
+// deployed node; an empty value inherits again. The change is applied by the
+// agent, so success here means saved and published, not applied.
+func (a *API) setNodeResolveStrategy(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.PathInt64(r, "id")
+	if err != nil {
+		return err
+	}
+	var in nodeResolveStrategyInput
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.ResolveStrategy != "" && !networkconfig.ValidResolveStrategy(in.ResolveStrategy) {
+		return httpx.E(http.StatusBadRequest, "resolve_strategy_invalid", "resolve_strategy 须为空（继承服务器）或 prefer_ipv4、prefer_ipv6、ipv4_only、ipv6_only")
+	}
+	current, err := a.Store.GetNode(r.Context(), id)
+	if err != nil {
+		return httpx.ErrNotFound
+	}
+	if current.ServerID != nil {
+		if in.ResolveStrategy != "" && in.ResolveStrategy != current.ResolveStrategy {
+			if err := a.requireAgentCapability(r.Context(), *current.ServerID, agentcap.ResolveStrategy); err != nil {
+				return err
+			}
+		}
+	}
+	n, err := a.Store.SetNodeResolveStrategy(r.Context(), id, in.ResolveStrategy)
+	if err != nil {
+		return nodeResolveStrategyError(err)
+	}
+	_, _, _ = a.Desired.Publish(r.Context(), *n.ServerID)
+	_ = a.audit(r, "node.resolve_strategy.update", strconv.FormatInt(id, 10), map[string]any{"resolve_strategy": in.ResolveStrategy})
 	httpx.OK(w, a.nodeViews(r, []domain.Node{n})[0])
 	return nil
 }

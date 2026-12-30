@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ctlvps/internal/agentproto"
+	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/openrc"
 )
 
@@ -69,10 +70,14 @@ func XrayConfig(ds *agentproto.DesiredState, n agentproto.NodeSpec) ([]byte, err
 	}
 	host := str(p, "handshake_server")
 	listen := "::"
-	strategy := "UseIP"
+	// Force* fails a target without a usable answer instead of falling back
+	// to the system resolver, which is what "only" promises. Plain UseIP is
+	// not a preference: official Xray picks one address at random across both
+	// families, so a dual-stack name alternates egress and intermittently
+	// fails on a host without IPv6.
+	strategy := map[string]string{networkconfig.PreferIPv4: "UseIPv4v6", networkconfig.PreferIPv6: "UseIPv6v4", networkconfig.IPv4Only: "ForceIPv4", networkconfig.IPv6Only: "ForceIPv6"}[nodeStrategy(ds, n)]
 	if ds.IPv4Only {
 		listen = "0.0.0.0"
-		strategy = "ForceIPv4"
 	}
 	inbound := map[string]any{"listen": listen, "port": n.ListenPort, "protocol": "vless", "settings": map[string]any{"decryption": "none", "clients": []any{map[string]any{"id": p["uuid"]}}}, "streamSettings": map[string]any{"network": "xhttp", "security": "reality", "xhttpSettings": x, "realitySettings": map[string]any{"target": host + ":443", "serverNames": []string{host}, "privateKey": p["reality_private_key"], "shortIds": []any{p["reality_short_id"]}}}}
 	return json.Marshal(map[string]any{"log": map[string]string{"loglevel": "none"}, "inbounds": []any{inbound}, "outbounds": []any{map[string]any{"protocol": "freedom", "settings": map[string]string{"domainStrategy": strategy}}}})

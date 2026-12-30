@@ -15,12 +15,61 @@ import (
 )
 
 // ValidateDesired is repeated at the final privileged execution boundary.
+// UsesForwardNftables reports whether a forward, live or awaiting cleanup,
+// names the kernel engine.
+func (d *DesiredState) UsesForwardNftables() bool {
+	for _, f := range d.Forwards {
+		if f.Engine == networkconfig.ForwardEngineNftables {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesForwardLimit reports whether a forward carries a bandwidth ceiling an
+// agent without that capability would silently ignore.
+func (d *DesiredState) UsesForwardLimit() bool {
+	for _, f := range d.Forwards {
+		if f.Limit != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesForwardFailover reports whether a forward names a standby target.
+func (d *DesiredState) UsesForwardFailover() bool {
+	for _, f := range d.Forwards {
+		if f.Standby != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesResolveStrategy reports whether the state carries a resolve strategy an
+// agent without that capability would silently ignore.
+func (d *DesiredState) UsesResolveStrategy() bool {
+	if d.ResolveStrategy != "" {
+		return true
+	}
+	for _, n := range d.Nodes {
+		if n.ResolveStrategy != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash string) error {
 	if d == nil || d.ServerID != serverID || d.Revision < 1 || d.Revision < lastRevision || (d.Revision == lastRevision && lastHash != "" && d.Hash != lastHash) {
 		return errors.New("配置身份或代次无效")
 	}
 	if len(d.Nodes) > 2048 || len(d.Hash) != 64 || d.Hash != ContentHash(d) {
 		return errors.New("配置大小或摘要无效")
+	}
+	if d.ForwardNftablesVersion != 0 && (d.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion || !d.UsesForwardNftables()) {
+		return errors.New("nftables 固定转发能力声明无效")
 	}
 	if d.ForwardUDPVersion < 0 || d.ForwardUDPVersion > networkconfig.ForwardUDPVersion {
 		return errors.New("UDP 会话管理版本不支持")
@@ -50,6 +99,13 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 	}
 	if d.NetworkBindingVersion != 0 && d.NetworkBindingVersion != NetworkBindingVersion {
 		return errors.New("不支持的网络绑定配置版本")
+	}
+	overrides := make([]string, 0, len(d.Nodes))
+	for _, n := range d.Nodes {
+		overrides = append(overrides, n.ResolveStrategy)
+	}
+	if !networkconfig.ValidWireStrategy(d.ResolveStrategy, d.IPv4Only, overrides...) {
+		return errors.New("解析策略无效或与仅 IPv4 冲突")
 	}
 	if d.IPv6IngressVersion != 0 && (d.IPv6IngressVersion != networkconfig.IPv6IngressVersion || d.NetworkBindingVersion != NetworkBindingVersion) {
 		return errors.New("仅 IPv6 接入能力版本无效")
@@ -172,7 +228,19 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 				return errors.New("UDP 转发总会话预算超过服务器上限")
 			}
 		}
-		if !f.Blocked && f.Config.Network != "tcp" && d.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
+		kernel := f.Engine == networkconfig.ForwardEngineNftables
+		if f.Engine != "" && !kernel {
+			return errors.New("固定转发引擎无效")
+		}
+		if kernel && d.ForwardNftablesVersion != networkconfig.ForwardNftablesVersion {
+			return errors.New("nftables 固定转发缺少能力声明")
+		}
+		if kernel && !f.Blocked {
+			if err := f.KernelEligible(); err != nil {
+				return err
+			}
+		}
+		if !kernel && !f.Blocked && f.Config.Network != "tcp" && d.ForwardUDPVersion != networkconfig.ForwardUDPVersion {
 			return errors.New("UDP 固定转发缺少会话管理版本")
 		}
 		if err := f.Validate(); err != nil {
@@ -181,7 +249,7 @@ func ValidateDesired(d *DesiredState, serverID, lastRevision int64, lastHash str
 		if !f.Blocked && f.SS2022 != nil && !corecompat.SS2022Outbound(d.Versions["sing-box"].Version) {
 			return errors.New(corecompat.SS2022Requirement)
 		}
-		if !f.Blocked && f.Config.Network != "tcp" && !corecompat.UDPForward(d.Versions["sing-box"].Version) {
+		if !kernel && !f.Blocked && f.Config.Network != "tcp" && !corecompat.UDPForward(d.Versions["sing-box"].Version) {
 			return errors.New(corecompat.UDPForwardUnavailable)
 		}
 		if forwardIDs[f.ForwardID] || ports[f.Config.ListenPort] {

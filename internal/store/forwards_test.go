@@ -279,7 +279,11 @@ func TestForwardImpactIncludesPinnedConsumersAndHistoricalListeners(t *testing.T
 	}
 	old := f.Config
 	old.ListenPort--
-	payload, _ := json.Marshal(agentproto.DesiredState{ServerID: f.ServerID, Forwards: []agentproto.ForwardSpec{{ForwardID: f.ID, Revision: 1, Config: old}}})
+	payload, _ := json.Marshal(agentproto.DesiredState{ServerID: f.ServerID, Forwards: []agentproto.ForwardSpec{
+		{ForwardID: f.ID, Revision: 1, Config: old},
+		// A live kernel forward is outside the sing-box process: not an old entry.
+		{ForwardID: f.ID + 1, Revision: 1, Engine: networkconfig.ForwardEngineNftables, Config: f.Config},
+	}})
 	if _, err := s.CreateDesiredState(ctx, f.ServerID, payload, strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}

@@ -60,7 +60,31 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 限制节点入口来源时保留完整 `network` 走 preview/PUT：`network.ingress.mode=relay_only` 只允许落地实际看到的中转出口 `source_cidrs`；`deny_countries` 只按控制端在“设置 → IP 数据”中选定并固定版本的 GeoIP 地址集合拒绝实际源 IP，不能识别被中转隐藏的原始地区。预览响应中的 `network` 必须原样提交，等待网络 operation `status=applied`；地区库刷新使用 `POST /api/v1/geoip/refresh`，完成后逐服务器核对 desired 和 agent 回执。
 - 部署仅 IPv6 节点时复用 `deploy_ipv6_node` workflow。读取独立 `public_host_ipv6` 或节点独立地址，可在保存服务器前调用 `GET /api/v1/servers/{id}/ipv6-endpoint/check`。核对预览的监听地址、DNS 和端口，带固定操作 ID 部署。等单节点详情显示 `ipv6_ingress_ready=true` 后再导出客户端参数。
 
-- 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。当前没有延迟或代理可用性探测接口。
+- 不可用端口黑名单包含换端口顺手记录、agent 检测到本机端口冲突自动记录以及管理员通过 `/api/v1/servers/{id}/unavailable-ports/{port}` 维护的记录。部署新节点、创建分享与随机换端口会自动跳过匹配传输的黑名单端口；显式指定端口仅在 preview 中提醒而不阻断。节点本身没有延迟或代理可用性探测接口；转发和线路的连通性见下一节。
+
+## 转发配额与限速
+
+- 独立端口转发可设本期流量配额与上下行带宽上限，复用 `forward_limits` workflow，字段见 [线路与出口](references/api.md#18-转发线路两台三台及导入落地)。修改前先预览并向用户转述 `limits.consequences`；`blocks_now=true` 表示保存后该转发立即被阻断，需用户确认。
+- 用户问“转发为什么不通”时先读 `GET /api/v1/forwards/{id}`：`blocked=quota` 是配额用尽，不是故障。不要擅自提高或移除配额，报告 `quota.billed`、`quota.quota` 和 `quota.next_reset` 后由用户决定。
+- 限速是丢包实现的上限，不整形、不保证速率；不要把设定值描述为用户能得到的速度。
+
+## 转发与线路连通性
+
+- `status=applied` 只说明配置已生效，连不连得上另看 reachability。用户问“通不通”“延迟多少”“哪一段断了”时复用 `forward_reachability` workflow：整机用 `GET /api/v1/servers/{id}/reachability`，单条用 `GET /api/v1/forwards/{id}/reachability`，线路用 `GET /api/v1/access-routes/{op}/reachability` 或 `GET /api/v1/transits/{op}/reachability`。
+- 只有 `state=reachable` 可以报告为可达，并说明它的含义是“转发所在服务器到目标 IP 和端口的 TCP 握手成功”，不代表协议、UDP 或客户端到入口可用。`unsupported`（仅 UDP、隧道或代理出口、WireGuard 中转）和 `unknown`（agent 过旧、离线、尚无结果、结果过期）要按 `message` 原样说明，不能说成可达或不通。
+- 线路不通时报告 `deciding_hop` 指向的那一段及其 `message`。连续 3 次失败才是 `unreachable`，`degraded` 表示尚未确认。
+- 立即复测用 `POST /api/v1/forwards/{id}/reachability/probe`，202 不是结果；按返回的 `id` 轮询 `GET /api/v1/forward-probes/{probe}` 到 `done` 或 `expired`。字段与错误码见 [请求示例](references/api.md#112-转发与线路连通性)。
+- 探测结果本身不改变配置；不要因为 `unreachable` 擅自修改转发、出口或线路。只有配置了备用目标的转发会由控制端自动切换，见下一节。
+
+## 转发备用目标与故障切换
+
+- 用户要“主备”“备用目标”“自动切换”时复用 `forward_failover` workflow：在转发的 preview/提交请求里加 `failover.backup_host`、`failover.backup_port`（都必须是 IP），`config` 仍填主目标。预览的 `failover_agent`、`failover_measurable`、`failover_backup_target`、`failover_backup_engine` 任一不通过就不能配置，把 `message` 原样告诉用户，不要改用域名、UDP 或隧道出口去绕过。
+- 状态用 `GET /api/v1/forwards/{id}/failover`：报告 `active`、`active_reason`、`active_since`、两个目标的 `reachability.state`、`last_switch`、`switches_last_hour`、`suspended_by_cap`、`paused`，以及 `automatic.message`（此刻为什么不切换）。`GET /api/v1/forwards/{id}` 的 `config` 是主目标，实际在用哪个看 `failover.active`。
+- 规则是固定的：当前目标连续 3 次握手失败且另一个目标未被测为异常时切走；在备用目标上、主目标持续可达 5 分钟后切回；两次切换至少间隔 3 分钟；每小时最多自动切换 4 次。不要向用户承诺可调的阈值或秒级切换。
+- 切换（自动或手动）是一次转发更新：revision 加一并产生 network operation。手动切换 `POST /api/v1/forwards/{id}/failover/switch` 返回 202，必须按 `operation.id` 轮询到 `status=applied` 才能说“已切换生效”；超时用同一 `operation_id` 重放。
+- 手动切换和暂停（`POST /api/v1/forwards/{id}/failover/pause`）是写操作，只在用户明确要求时执行。手动切到备用目标后不会自动切回，执行前告诉用户；需要恢复自动时切回主目标。
+- 备用目标可与配额、限速同时使用，切换不改动 `limits`。状态里 `quota_blocked=true`（`automatic.code=quota_blocked`）表示转发因配额用尽被阻断：此时不探测也不自动切换，这不是目标故障，不要为此手动切换或擅自改配额，按“转发配额与限速”一节报告用量；阻断解除后自动恢复判断。
+- 修改带备用目标的转发前重新读取 revision：自动切换随时可能让 revision 变化，409 后重新读取并预览，不要强行覆盖。字段与示例见 [请求示例](references/api.md#113-转发备用目标与故障切换)。
 
 ## 产品语义
 
@@ -73,5 +97,9 @@ SSE 用 GET `/api/v1/events --stream`，逐事件输出 `{"event":"...","data":.
 - 节点实际出口地区可由管理员用 `PUT /api/v1/nodes/{id}/exit-region` 设置两位代码或用空字符串清除，再通过节点 GET 核对。链式和转发线路设置最终落地节点；未经核实的地区不要猜测。该设置不会更改网络出口。
 - 链式节点通过 `POST /api/v1/nodes/chain`（`front_id`、`landing_id`、可选 `name`）创建；`landing_id` 为已有 `source=chain` 节点时原地更换前置并保留原节点 ID 与既有订阅引用，`front_id=0` 表示解除。前置必须为未撤销的原始节点，不能嵌套链式。`POST /api/v1/nodes/reorder` 支持按子集调整自定义订阅顺序，仅在子集原有槽位内重排，不与其他来源节点产生排序碰撞。详见 [链式节点与排序](references/api.md#111-链式节点与自定义排序)。
 - 历史模板使用 `GET /api/v1/me/templates/{id}/versions` 或公共模板的 `GET /api/v1/templates/{id}/versions` 查询。历史快照可能含秘密；按需将选中版本创建为新副本，预览后应用，保留现有可用模板。
+- 使用 `server_traffic_settings` 工作流修改单台服务器。先 GET 再 PUT 完整可编辑配置，`traffic_unit` 为 GiB 或 GB，切换单位时保持所有 bytes 数值不变。`tx_compensation` 默认 false，按用户选择开启。超时先 GET 原服务器核对开关及 `tx_compensation_revision`。在线且最新 `usage.tx_compensation_status=active` 表示连续采样，pending/waiting/baseline 需等待或核对 agent 版本，unavailable/inconsistent 时核对计费网卡及根队列。关闭为 off，保留已记值。不要在 `usage.billed` 上重复加 `usage.tx_compensation_bytes`。
+- 使用 `server_resolve_strategy` 工作流设置服务器的出口解析策略：先 GET 再 PUT 完整可编辑配置，`resolve_strategy` 为 `prefer_ipv4`（默认）、`prefer_ipv6`、`ipv4_only` 或 `ipv6_only`，省略保留原值；不要再同时提交矛盾的 `ipv4_only`（返回 `resolve_strategy_conflict`）。单个受管部署节点用 `node_resolve_strategy` 工作流：`PUT /api/v1/nodes/{id}/resolve-strategy`，空字符串表示继承服务器，以节点的 `effective_resolve_strategy` 核对生效值；服务器为 `ipv4_only` 时返回 `resolve_strategy_restricted`，Snell 或非受管节点返回 `resolve_strategy_unsupported`。agent 过旧返回 `agent_upgrade_required` 且不保存。PUT 成功后等服务器详情 `desired.in_sync=true` 才算已应用。只有服务器的 `ipv4_only` 是硬限制，其余只影响域名目标的解析：`ipv6_only` 下无 IPv6 记录的域名无法访问，客户端直接发送的 IP 地址不受影响；需要连 IP 字面量一起限制时改用节点出口的 `ipv4`/`ipv6`。
+- 保存服务器设置或节点解析策略覆盖前，可用 `setting_impact_preview` 工作流预览影响：`POST /api/v1/servers/{id}/preview`（请求体同 `PUT /api/v1/servers/{id}`）或 `POST /api/v1/nodes/{id}/resolve-strategy/preview`，只读，read 范围即可。`impact.other_restart_nodes` 或 `impact.other_restart_forwards` 大于 0 时，同一服务器共享 sing-box 进程的其他节点和转发会短暂中断，先向用户说明数量和 `impact.nodes`、`impact.forwards` 中的名称并取得确认再保存。Snell、Xray、mieru 节点只在自身配置变化时受影响，内核（nftables）转发不随 sing-box 重新加载而中断，不要把它们说成会中断。列表反映预览时刻的配置；保存不需要预览结果，直接保存的行为不变。
 - 入站 = RX，出站 = TX。配额按整个账期聚合后应用 `dual`、`up`、`down` 或 `max`，`max` 不能逐次取大相加。服务器网卡与节点/分享采集对象不同。重置日 1–28 是固定日期，31 表示每月最后一天，0 表示不重置。
+- 控制端升级前读取 `GET /api/v1/system/maintenance` 的 `build`、`schema_version` 和 `prerelease_channel`。开发构建（`build=development`）不比较版本先后，直接安装 `latest` 返回的版本；任务以 `stage=schema_preflight` 失败表示目标支持的数据库结构版本低于现有数据库，服务未停止，不要重试同一目标。预发布通道（`maintenance.prerelease_channel`）默认关闭，只在管理员明确要求时按 `maintenance_prerelease_channel` 工作流开启。
 - 内核版本选中保存才升级，保留管理员钉选的官方版本；不能以自行编译/修改 sing-box 实现未支持的能力。在线 GeoIP 默认关闭，不为本任务静默开启。

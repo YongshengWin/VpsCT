@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"ctlvps/internal/agentcap"
 	"ctlvps/internal/agentproto"
 	"ctlvps/internal/networkconfig"
 	"ctlvps/internal/safehttp"
@@ -24,6 +25,10 @@ type MeterIdentity struct {
 
 type State struct {
 	ForwardUDPVersion       int                              `json:"forward_udp_version,omitempty"`
+	ForwardNftablesVersion  int                              `json:"forward_nftables_version,omitempty"`
+	ForwardLimitVersion     int                              `json:"forward_limit_version,omitempty"`
+	KernelForward           *kernelForwardState              `json:"kernel_forward,omitempty"`
+	ForwardEngines          map[int64]string                 `json:"forward_engines,omitempty"`
 	OpenRCMieruVersion      int                              `json:"openrc_mieru_version,omitempty"`
 	OpenRCVersion           int                              `json:"openrc_version,omitempty"`
 	NATVersion              int                              `json:"nat_version,omitempty"`
@@ -38,6 +43,7 @@ type State struct {
 	ForwardAckRevision      int64                            `json:"forward_ack_revision,omitempty"`
 	NetworkBindingVersion   int                              `json:"network_binding_version,omitempty"`
 	IPv6IngressVersion      int                              `json:"ipv6_ingress_version,omitempty"`
+	ResolveStrategyVersion  int                              `json:"resolve_strategy_version,omitempty"`
 	NetworkIngressVersion   int                              `json:"network_ingress_version,omitempty"`
 	NetworkSSHVersion       int                              `json:"network_ssh_version,omitempty"`
 	NetworkWireGuardVersion int                              `json:"network_wireguard_version,omitempty"`
@@ -119,6 +125,9 @@ func LoadState(dir string) (*State, error) {
 	if s.IPv6IngressVersion != 0 && (s.IPv6IngressVersion != networkconfig.IPv6IngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("本机仅 IPv6 接入协议版本不兼容")
 	}
+	if err := s.validateVolatileCapabilities(); err != nil {
+		return nil, err
+	}
 	if s.NetworkIngressVersion != 0 && (s.NetworkIngressVersion != agentproto.NetworkIngressVersion || s.NetworkBindingVersion != agentproto.NetworkBindingVersion) {
 		return nil, errors.New("unsupported persisted network ingress version")
 	}
@@ -132,6 +141,9 @@ func LoadState(dir string) (*State, error) {
 		if version < 0 || version > 1 {
 			return nil, errors.New("unsupported persisted network feature version")
 		}
+	}
+	if s.ForwardNftablesVersion < 0 || s.ForwardNftablesVersion > networkconfig.ForwardNftablesVersion {
+		return nil, errors.New(agentcap.ForwardNftables.Hints.Persisted)
 	}
 	if s.ForwardUDPVersion < 0 || s.ForwardUDPVersion > networkconfig.ForwardUDPVersion {
 		return nil, errors.New("unsupported persisted UDP feature version")

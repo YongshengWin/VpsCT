@@ -302,3 +302,37 @@ func TestUDPIsolationCandidateRemainsRecognizableToLegacyUpdater(t *testing.T) {
 		t.Fatal("legacy candidate admitted after isolation activation")
 	}
 }
+
+func TestResolveStrategyPreventsAgentDowngrade(t *testing.T) {
+	dir := t.TempDir()
+	state, binary := filepath.Join(dir, "state.json"), filepath.Join(dir, "candidate")
+	for _, tc := range []struct {
+		state     string
+		supported bool
+		allowed   bool
+	}{
+		{`{"resolve_strategy_version":1}`, false, false},
+		{`{"resolve_strategy_version":1}`, true, true},
+		// Back on the default the floor is released again.
+		{`{}`, false, true},
+		{`{"resolve_strategy_version":2}`, true, false},
+	} {
+		if err := os.WriteFile(state, []byte(tc.state), 0600); err != nil {
+			t.Fatal(err)
+		}
+		capabilities := networkconfig.CurrentCapabilities()
+		if !tc.supported {
+			capabilities.ResolveStrategy = 0
+		}
+		raw, err := json.Marshal(capabilities)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s' '"+string(raw)+"'\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckAgentCompatibility(context.Background(), binary, state); (err == nil) != tc.allowed {
+			t.Fatalf("state=%s supported=%v: %v", tc.state, tc.supported, err)
+		}
+	}
+}
