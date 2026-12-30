@@ -866,3 +866,65 @@ func TestForwardFailoverWithQuota(t *testing.T) {
 		t.Fatalf("desired once it runs again: %+v %+v %+v", spec, spec.Limit, spec.Standby)
 	}
 }
+
+// The agent does not probe a quota-blocked forward, so the last result from
+// before the block must not be reported as its present reachability.
+func TestReachabilityOfQuotaBlockedForward(t *testing.T) {
+	f := newFailoverFixture(t)
+	ctx := context.Background()
+	f.diag.ForwardLimitVersion = networkconfig.ForwardLimitVersion
+	f.advance(0)
+	limits := domain.ForwardLimits{QuotaBytes: 1000, QuotaBilling: domain.BillingUp}
+	f.request(f.update(func(in *PortForwardRequest) { in.Limits = &limits }), true)
+	f.probes("ok", "ok")
+	current := func() Reachability {
+		t.Helper()
+		r, err := f.s.ForwardReachability(ctx, f.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	listed := func() Reachability {
+		t.Helper()
+		all, err := f.s.ServerReachability(ctx, f.forward().ServerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range all.Forwards {
+			if r.SubjectID == f.id {
+				return r
+			}
+		}
+		t.Fatal("forward missing from the server view")
+		return Reachability{}
+	}
+	if r := current(); r.State != reachability.Reachable {
+		t.Fatalf("before the quota: %+v", r)
+	}
+
+	addForwardTraffic(t, f.s, f.id, f.clock, 1000, 0)
+	views := map[string]Reachability{"single": current(), "server": listed()}
+	for _, target := range f.state().Targets {
+		views["failover "+target.Role] = target.Reachability
+	}
+	if len(views) != 4 {
+		t.Fatalf("views: %v", views)
+	}
+	for name, r := range views {
+		if r.State != reachability.Unknown || r.Reason != ProbeReasonQuotaBlocked || r.Message == "" || r.LatencyMS != nil {
+			t.Fatalf("%s view of a blocked forward: %+v", name, r)
+		}
+	}
+	if _, _, err := f.s.RequestForwardProbe(ctx, f.id, strings.Repeat("a", 32)); !errors.Is(err, ErrProbeUnavailable) {
+		t.Fatalf("on-demand probe of a blocked forward: %v", err)
+	}
+
+	// Raising the quota unblocks it; the stored result is current again.
+	limits.QuotaBytes = 5000
+	f.request(f.update(func(in *PortForwardRequest) { in.Limits = &limits }), true)
+	f.probes("ok", "ok")
+	if r := current(); r.State != reachability.Reachable {
+		t.Fatalf("after raising the quota: %+v", r)
+	}
+}

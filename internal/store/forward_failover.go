@@ -503,7 +503,11 @@ func (s *Store) failoverSnapshot(ctx context.Context, q querier, f domain.PortFo
 		return snap, err
 	}
 	now := s.Now()
-	meta := probeSubjectMeta{subject: probeSubject{agentproto.ProbeForward, f.ID}, serverID: f.ServerID, revision: f.Revision, enabled: f.Enabled, retired: f.Retired, network: f.Config.Network}
+	blocked, err := forwardQuotaBlocked(ctx, q, f, now)
+	if err != nil {
+		return snap, err
+	}
+	meta := probeSubjectMeta{subject: probeSubject{agentproto.ProbeForward, f.ID}, serverID: f.ServerID, revision: f.Revision, enabled: f.Enabled, retired: f.Retired, network: f.Config.Network, quotaBlocked: blocked}
 	row, err := probeStateOf(ctx, q, meta.subject)
 	if err != nil {
 		return snap, err
@@ -514,10 +518,6 @@ func (s *Store) failoverSnapshot(ctx context.Context, q querier, f domain.PortFo
 		return snap, err
 	}
 	snap.standby = effectiveReachability(meta, row, snap.agent, now)
-	blocked, err := forwardQuotaBlocked(ctx, q, f, now)
-	if err != nil {
-		return snap, err
-	}
 	in := failover.Input{Now: now, Configured: f.Failover != nil, Enabled: f.Enabled && !f.Retired, QuotaBlocked: blocked, Paused: snap.state.paused, ManualHold: snap.state.manualHold,
 		AgentOnline: snap.agent.online, Active: domain.ForwardTargetPrimary,
 		ActiveProbe: failoverProbe(snap.active), StandbyProbe: failoverProbe(snap.standby)}

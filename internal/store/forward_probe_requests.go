@@ -123,7 +123,7 @@ func (s *Store) RequestForwardProbe(ctx context.Context, forwardID int64, id str
 	created := false
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		created = false
-		meta, err := forwardProbeMeta(ctx, tx, forwardID)
+		meta, err := forwardProbeMeta(ctx, tx, forwardID, s.Now())
 		if err != nil {
 			return err
 		}
@@ -142,6 +142,9 @@ func (s *Store) RequestForwardProbe(ctx context.Context, forwardID int64, id str
 		}
 		if meta.retired || !meta.enabled {
 			return fmt.Errorf("%w：转发已停用或正在清理", ErrProbeUnavailable)
+		}
+		if meta.quotaBlocked {
+			return fmt.Errorf("%w：转发因流量配额用尽被阻断，agent 不探测", ErrProbeUnavailable)
 		}
 		agent, err := s.probeAgentOf(ctx, tx, meta.serverID)
 		if err != nil {

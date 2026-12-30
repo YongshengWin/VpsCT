@@ -47,6 +47,7 @@ const (
 	ProbeReasonAgentOffline = "agent_offline"
 	ProbeReasonPending      = "pending"
 	ProbeReasonStale        = "stale"
+	ProbeReasonQuotaBlocked = "quota_blocked"
 	ProbeReasonNotApplied   = "not_applied"
 	ProbeReasonWireGuard    = "wireguard_udp"
 )
@@ -461,6 +462,7 @@ var probeReasonText = map[string]string{
 	ProbeReasonAgentOffline: "agent 离线，暂无探测结果",
 	ProbeReasonPending:      "等待 agent 对当前配置的首次探测",
 	ProbeReasonStale:        "超过 15 分钟没有新的探测结果",
+	ProbeReasonQuotaBlocked: "流量配额已用尽，转发被阻断，不探测；账期重置、调高或取消配额后恢复",
 	ProbeReasonWireGuard:    "WireGuard 中转使用 UDP，TCP 握手无法代表它是否连通，不做探测",
 }
 
@@ -472,6 +474,31 @@ type probeSubjectMeta struct {
 	enabled  bool
 	retired  bool
 	network  string // forwards only: tcp | udp | both
+	// quotaBlocked: the forward is held by its traffic quota. The agent does
+	// not probe a blocked forward, so a stored state describes the time
+	// before the block and must not be reported as the present.
+	quotaBlocked bool
+}
+
+// quotaBlockedForwards names the forwards of a server which their traffic
+// quota blocks right now, judged the way the desired state judges it.
+// forwardID narrows the question to one forward; zero asks for all.
+func quotaBlockedForwards(ctx context.Context, q querier, serverID, forwardID int64, now time.Time) (map[int64]bool, error) {
+	var resetDay int
+	if err := q.QueryRowContext(ctx, `SELECT quota_reset_day FROM servers WHERE id=?`, serverID).Scan(&resetDay); err != nil && !isNoRows(err) {
+		return nil, err
+	}
+	quotas, err := ForwardQuotas(ctx, q, serverID, resetDay, forwardID, now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for id, usage := range quotas {
+		if usage.Exhausted {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 func usToMS(us int64) *float64 {
@@ -500,6 +527,8 @@ func effectiveReachability(meta probeSubjectMeta, row *probeRow, agent probeAgen
 		return unknown(ProbeReasonRetired)
 	case !meta.enabled:
 		return unknown(ProbeReasonDisabled)
+	case meta.quotaBlocked:
+		return unknown(ProbeReasonQuotaBlocked)
 	}
 	current := row != nil && row.serverID == meta.serverID && row.revision == meta.revision && reachability.Fresh(row.status, now)
 	if !current {
@@ -541,7 +570,7 @@ func effectiveReachability(meta probeSubjectMeta, row *probeRow, agent probeAgen
 	return out
 }
 
-func forwardProbeMeta(ctx context.Context, q querier, forwardID int64) (probeSubjectMeta, error) {
+func forwardProbeMeta(ctx context.Context, q querier, forwardID int64, now time.Time) (probeSubjectMeta, error) {
 	meta := probeSubjectMeta{subject: probeSubject{agentproto.ProbeForward, forwardID}}
 	var enabled, retired int
 	var network sql.NullString
@@ -550,6 +579,11 @@ func forwardProbeMeta(ctx context.Context, q querier, forwardID int64) (probeSub
 		return meta, ErrNotFound
 	}
 	meta.enabled, meta.retired, meta.network = enabled == 1, retired == 1, network.String
+	if err != nil || !meta.enabled || meta.retired {
+		return meta, err
+	}
+	blocked, err := quotaBlockedForwards(ctx, q, meta.serverID, forwardID, now)
+	meta.quotaBlocked = blocked[forwardID]
 	return meta, err
 }
 
@@ -578,7 +612,7 @@ func (s *Store) reachabilityOf(ctx context.Context, q querier, meta probeSubject
 
 // ForwardReachability returns the current reachability of one forward.
 func (s *Store) ForwardReachability(ctx context.Context, forwardID int64) (Reachability, error) {
-	meta, err := forwardProbeMeta(ctx, s.db, forwardID)
+	meta, err := forwardProbeMeta(ctx, s.db, forwardID, s.Now())
 	if err != nil {
 		return Reachability{}, err
 	}
@@ -596,7 +630,7 @@ func probePoint(bucket, ok, fail, sum, lo, hi int64) ProbePoint {
 // ForwardProbeHistory returns the stored series of a forward, oldest first.
 // hours is clamped to the retention.
 func (s *Store) ForwardProbeHistory(ctx context.Context, forwardID int64, hours int) (ProbeHistory, error) {
-	if _, err := forwardProbeMeta(ctx, s.db, forwardID); err != nil {
+	if _, err := forwardProbeMeta(ctx, s.db, forwardID, s.Now()); err != nil {
 		return ProbeHistory{}, err
 	}
 	return s.probeHistory(ctx, probeSubject{agentproto.ProbeForward, forwardID}, hours)

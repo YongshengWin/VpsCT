@@ -175,6 +175,11 @@ func (s *Store) ServerReachability(ctx context.Context, serverID int64) (ServerR
 		return out, err
 	}
 	now := s.Now()
+	blocked, err := quotaBlockedForwards(ctx, s.db, serverID, 0, now)
+	if err != nil {
+		rows.Close()
+		return out, err
+	}
 	for rows.Next() {
 		meta := probeSubjectMeta{serverID: serverID}
 		var enabled, retired int
@@ -183,6 +188,7 @@ func (s *Store) ServerReachability(ctx context.Context, serverID int64) (ServerR
 			return out, err
 		}
 		meta.subject.kind, meta.enabled, meta.retired = agentproto.ProbeForward, enabled == 1, retired == 1
+		meta.quotaBlocked = meta.enabled && !meta.retired && blocked[meta.subject.id]
 		r := effectiveReachability(meta, states[meta.subject], agent, now)
 		r.Recent = recent[meta.subject.id]
 		out.Forwards = append(out.Forwards, r)
