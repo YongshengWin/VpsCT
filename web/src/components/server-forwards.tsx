@@ -11,7 +11,7 @@ import { ServerEgress } from "@/components/server-egress";
 import { EgressEditor } from "@/components/egress-editor";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Dialog, Empty, Field, Input, Select, Spinner, Switch, Textarea } from "@/components/ui";
 import { NetworkAddressSelect } from "@/components/network-address";
-import { NetworkChecks, NetworkOperationReceipt, NetworkOperations } from "@/components/network-operations";
+import { NetworkChecks, NetworkOperationReceipt, NetworkOperations, ReviewRow } from "@/components/network-operations";
 import { NetworkImpactPreview } from "@/components/network-impact";
 import { cn, fmtBytes } from "@/lib/utils";
 import { trafficIO } from "@/lib/traffic-billing";
@@ -289,19 +289,20 @@ export function ServerForwards({ server, standaloneOnly = false, showOperations 
   </div>;
 }
 
+// 预览确认页里的引擎一行。原因只在系统替用户做了选择、或引擎发生变化时才显示。
 function ForwardEngineReview({ choice }: { choice: NonNullable<NetworkReadiness["engine"]> }) {
-  return <div className="space-y-2 rounded-xl border p-3">
-    <p className="font-medium">转发引擎：{forwardEngineLabels[choice.effective]}
-      {choice.previous && <span className="ml-2 text-xs font-normal text-muted-foreground">原为 {forwardEngineLabels[choice.previous]}</span>}
-    </p>
-    <p className="text-xs text-muted-foreground wrap-anywhere">{choice.reason}</p>
-    {choice.unavailable && <p role="alert" className="text-destructive wrap-anywhere">无法使用该引擎：{choice.unavailable}</p>}
-    {choice.previous && <p className="text-xs text-muted-foreground">切换引擎时 agent 先建立新路径、确认后再移除旧路径；经旧路径建立的连接会随之结束，需要客户端重连。</p>}
-    {!!choice.differences?.length && <details open={!!choice.previous}>
-      <summary className="cursor-pointer text-xs font-medium">内核转发与 sing-box 的行为差异（{choice.differences.length}）</summary>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{choice.differences.map(d => <li key={d}>{d}</li>)}</ul>
+  const explain = choice.requested === "auto" || !!choice.previous;
+  return <ReviewRow label="引擎">
+    {forwardEngineLabels[choice.effective]}
+    {choice.previous && <span className="ml-2 text-xs text-muted-foreground">原为 {forwardEngineLabels[choice.previous]}</span>}
+    {explain && choice.reason && <p className="text-xs text-muted-foreground">{choice.reason}</p>}
+    {choice.unavailable && <p role="alert" className="text-destructive">无法使用该引擎：{choice.unavailable}</p>}
+    {choice.previous && <p className="text-amber-700 dark:text-amber-300">切换引擎后，这条转发上已有的连接会断开，需要客户端重连。</p>}
+    {!!choice.differences?.length && <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer">内核转发和 sing-box 有什么不同</summary>
+      <ul className="mt-1 list-disc space-y-1 pl-4">{choice.differences.map(d => <li key={d}>{d}</li>)}</ul>
     </details>}
-  </div>;
+  </ReviewRow>;
 }
 
 function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, profiles, onClose, onSaved }: { serverID: number; draft: Draft; inventory?: NetworkView; profiles: EgressProfile[]; onClose: () => void; onSaved: (op: NetworkOperation) => void }) {
@@ -385,21 +386,20 @@ function ForwardEditor({ serverID, draft: { initial, deleting }, inventory, prof
     </>}
   >
     {review ? <div className="space-y-4 text-sm">
-      {review.request.config && <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
-        <p className="font-medium wrap-anywhere">{review.request.name} · {review.request.enabled ? "启用" : "停用"}</p>
+      {review.request.config && <div className="rounded-xl border px-3 py-2">
+        <p className="pb-1 font-medium wrap-anywhere">{review.request.name}{!review.request.enabled && <span className="ml-2 text-xs font-normal text-muted-foreground">停用</span>}</p>
         {portMissing ? (
           <p role="alert" className="text-destructive">未获得有效监听端口，请返回编辑后重新预览或手动指定端口。</p>
-        ) : <>
-          <p>{autoPort ? "自动分配的监听端口" : "监听端口"} <strong className="font-mono text-base">{review.request.config.listen_port}</strong></p>
-          <ForwardPath config={review.request.config} />
-          {review.request.failover?.backup_host && <p className="text-xs text-muted-foreground wrap-anywhere">备用目标 <span className="font-mono">{networkEndpoint(review.request.failover.backup_host, review.request.failover.backup_port ?? 0)}</span>，按连通性探测自动切换</p>}
-          {review.request.failover && !review.request.failover.backup_host && <p className="text-xs text-muted-foreground">将移除备用目标，转发回到主目标。</p>}
-        </>}
+        ) : <dl className="divide-y">
+          <ReviewRow label="路径"><ForwardPath config={review.request.config} />{autoPort && <p className="text-xs text-muted-foreground">监听端口由系统自动分配</p>}</ReviewRow>
+          {review.request.failover?.backup_host && <ReviewRow label="备用目标"><span className="font-mono">{networkEndpoint(review.request.failover.backup_host, review.request.failover.backup_port ?? 0)}</span><p className="text-xs text-muted-foreground">主目标不通时自动切换</p></ReviewRow>}
+          {review.request.failover && !review.request.failover.backup_host && <ReviewRow label="备用目标">移除，转发回到主目标</ReviewRow>}
+          {review.result.engine && <ForwardEngineReview choice={review.result.engine} />}
+          {review.result.limits && <ForwardLimitsReview preview={review.result.limits} />}
+        </dl>}
       </div>}
-      {review.request.config && review.result.engine && <ForwardEngineReview choice={review.result.engine} />}
-      {review.request.config && review.result.limits && <ForwardLimitsReview preview={review.result.limits} />}
       <NetworkChecks view={review.result} />{review.result.impact && <NetworkImpactPreview impact={review.result.impact} />}
-      {initial && <p>旧监听端口在清理确认前保持占用。</p>}
+      {initial && initial.config.listen_port !== review.request.config?.listen_port && <p className="text-xs text-muted-foreground">原端口 {initial.config.listen_port} 要等清理完成后才释放。</p>}
       {save.isError && <p role="alert" className="text-destructive">{save.error.message}。{networkRequestUncertain(save.error) ? "请重试同一请求确认结果。" : "请返回编辑并重新预览。"}</p>}
     </div> : deleting ? <p className="text-sm">将停用并删除此转发。关闭监听和结算流量后才释放端口；同一代理进程中的连接可能中断。</p> : <fieldset disabled={busy} className="min-w-0 space-y-4">
       <Field label="转发名称"><Input aria-label="转发名称" value={name} maxLength={128} placeholder="例如 转发到美国落地或 SSH" onChange={(e) => setName(e.target.value)} /></Field>

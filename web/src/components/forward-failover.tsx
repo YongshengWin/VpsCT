@@ -57,28 +57,22 @@ function ForwardFailoverDialog({ forwardID, name, onClose }: { forwardID: number
       : q.isError || !s ? <p role="alert" className="text-sm text-destructive">{q.error?.message || "无法读取故障切换状态"}</p>
       : !s.configured ? <p className="text-sm">{s.message || "这条转发没有配置备用目标。"}</p>
       : <div className="space-y-4 text-sm">
-        <div className="space-y-1 rounded-xl border bg-muted/20 p-3">
-          <p className="font-medium wrap-anywhere">当前使用{targetRoleLabels[s.active ?? "primary"]} <span className="font-mono">{networkEndpoint(s.active_host ?? "", s.active_port ?? 0)}</span></p>
-          <p className="text-xs text-muted-foreground wrap-anywhere">
-            {s.active_since ? `${fmtDate(s.active_since)} 起 · ${switchCauseLabels[s.active_cause ?? "auto"]}${s.last_switch?.message ? ` · ${s.last_switch.message}` : ""}` : "尚未发生过切换"}
-          </p>
-        </div>
-        <ul className="space-y-1.5">
+        <ul className="divide-y rounded-xl border px-3">
           {(s.targets ?? []).map(t => {
             const view = reachabilityView(t.reachability);
-            return <li key={t.role} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            return <li key={t.role} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 py-2">
               <span className="w-16 shrink-0 text-muted-foreground">{targetRoleLabels[t.role]}</span>
               <span className="font-mono wrap-anywhere">{networkEndpoint(t.host, t.port)}</span>
               <span className={cn("text-xs font-medium", view.tone === "success" ? "text-emerald-700 dark:text-emerald-300" : view.tone === "destructive" ? "text-rose-700 dark:text-rose-300" : view.tone === "warning" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{view.label}</span>
-              {t.active && <span className="text-xs text-muted-foreground">使用中</span>}
+              {t.active && <span className="ml-auto text-xs font-medium">使用中{s.active_since ? ` · ${fmtDate(s.active_since)} 起（${switchCauseLabels[s.active_cause ?? "auto"]}）` : ""}</span>}
               {t.reachability.state !== "reachable" && view.detail && <span className="w-full text-xs text-muted-foreground wrap-anywhere">{view.detail}</span>}
             </li>;
           })}
         </ul>
         <div className="space-y-1 text-xs text-muted-foreground">
           <p className="wrap-anywhere"><span className="font-medium text-foreground">自动切换：</span>{s.automatic.message}{s.automatic.not_before ? `（最早 ${fmtDate(s.automatic.not_before)}）` : ""}</p>
-          <p>最近一小时自动切换 {s.switches_last_hour} / {s.limits.max_switches_per_hour} 次{s.suspended_by_cap ? "，已达上限，自动切换暂停至窗口滑出" : ""}</p>
-          {s.manual_hold && <p>已手动切到备用目标：主目标恢复后不会自动切回，备用目标不通时仍会切回。</p>}
+          {(s.switches_last_hour > 0 || s.suspended_by_cap) && <p className={s.suspended_by_cap ? "text-amber-700 dark:text-amber-300" : undefined}>最近一小时已自动切换 {s.switches_last_hour} 次（上限 {s.limits.max_switches_per_hour} 次）{s.suspended_by_cap ? "，已暂停，稍后自动恢复" : ""}</p>}
+          {s.manual_hold && <p>你手动切到了备用目标，主目标恢复后不会自动切回；备用目标不通时仍会切回主目标。</p>}
           {!s.agent_online && <p className="text-amber-700 dark:text-amber-300">agent 离线，期间不会自动切换。</p>}
           {s.automatic.last_error && <p role="alert" className="text-destructive wrap-anywhere">最近一次自动切换被拒绝（{fmtAgo(s.automatic.last_error_at)}）：{s.automatic.last_error}</p>}
         </div>
@@ -86,7 +80,7 @@ function ForwardFailoverDialog({ forwardID, name, onClose }: { forwardID: number
           <Button size="sm" variant="outline" disabled={busy || !s.enabled} loading={change.isPending} onClick={() => change.mutate(other)}>切到{targetRoleLabels[other]}</Button>
           <Button size="sm" variant="outline" disabled={busy} loading={pause.isPending} onClick={() => pause.mutate(!s.paused)}>{s.paused ? "恢复自动切换" : "暂停自动切换"}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">切换与修改转发目标相同：产生一个新版本并等待 agent 应用，已建立的连接可能中断。手动切换不受间隔和每小时上限限制。</p>
+        <p className="text-xs text-muted-foreground">切换时这条转发上已有的连接可能断开。</p>
         {!!s.events?.length && <details>
           <summary className="cursor-pointer text-xs font-medium">切换记录（{s.events.length}）</summary>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">

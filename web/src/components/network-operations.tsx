@@ -7,17 +7,24 @@ import { fmtAgo } from "@/lib/utils";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Spinner } from "@/components/ui";
 import { useToast } from "@/components/toast";
 
+// 预览确认页里的一行：左边是项目名，右边是将要保存的值。
+export function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 py-1.5">
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className="min-w-0 wrap-anywhere">{children}</dd>
+  </div>;
+}
+
+// 通过时不占版面；只在不能保存或有需要知道的事时才出现。
 export function NetworkChecks({ view }: { view: NetworkReadiness }) {
-  return <div className="space-y-2 rounded-lg border p-3 text-sm" role="status">
+  const firstInstall = view.ready && !view.installed_core_version;
+  return <div className="space-y-2 text-sm empty:hidden" role="status">
     <UnavailablePortWarning record={view.unavailable_port} />
-    <p className="font-medium">{view.ready ? "当前条件检查通过" : "当前条件尚不满足"}</p>
-    {view.ready && !view.installed_core_version && (
-      <p className="rounded-lg bg-primary/5 px-3 py-2 leading-relaxed">
-        该服务器尚未安装 sing-box，提交后将首次自动安装锁定版本 {view.pinned_core_version}，等待应用回执可能需数十秒。
-      </p>
-    )}
-    {!view.ready && <ul className="list-disc space-y-1 pl-5 text-amber-700 dark:text-amber-300">{view.checks.filter((c) => !c.ready).map((c) => <li key={c.code}>{c.message}</li>)}</ul>}
-    <p className="text-xs text-muted-foreground">架构：{view.architecture || "未知"} · 锁定内核：{view.pinned_core_version || "未知"}。提交时会再次检查；最终以服务器应用回执为准。</p>
+    {firstInstall && <p className="rounded-lg bg-primary/5 px-3 py-2">这台服务器还没装 sing-box，保存后会自动安装 {view.pinned_core_version}，可能要等几十秒。</p>}
+    {!view.ready && <div className="rounded-lg border border-amber-500/40 p-3">
+      <p className="font-medium">现在还不能保存</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-amber-700 dark:text-amber-300">{view.checks.filter((c) => !c.ready).map((c) => <li key={c.code}>{c.message}</li>)}</ul>
+    </div>}
   </div>;
 }
 

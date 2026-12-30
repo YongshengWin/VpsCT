@@ -1,4 +1,5 @@
 import { Field, Input, Select } from "@/components/ui";
+import { ReviewRow } from "@/components/network-operations";
 import { BILLING_OPTIONS, billingLabel, trafficPeriodDate, type BillingMode } from "@/lib/traffic-billing";
 import { forwardLimitsError, forwardRateLabel, type ForwardLimits, type ForwardLimitsDraft, type ForwardLimitsPreview, type ForwardQuotaUsage } from "@/lib/forward-limits";
 import { cn, fmtBytes } from "@/lib/utils";
@@ -54,21 +55,28 @@ export function ForwardLimitsFields({ draft, onChange }: { draft: ForwardLimitsD
   </details>;
 }
 
+// 预览确认页里的配额、限速两行，以及保存后立刻发生的事。细节默认收起。
 export function ForwardLimitsReview({ preview }: { preview: ForwardLimitsPreview }) {
-  const l = preview.limits;
-  const rated = l.rate_up_bytes_per_second > 0 || l.rate_down_bytes_per_second > 0;
-  return <div className="space-y-2 rounded-xl border p-3">
-    <p className="font-medium">配额与限速</p>
-    <p className="text-xs text-muted-foreground wrap-anywhere">
-      配额 {l.quota_bytes > 0 ? `${fmtBytes(l.quota_bytes)}（${billingLabel(l.quota_billing)}）` : "不限"} · 上行 {forwardRateLabel(l.rate_up_bytes_per_second)} · 下行 {forwardRateLabel(l.rate_down_bytes_per_second)}
-      {preview.previous && <span className="ml-2">原为 配额 {preview.previous.quota_bytes > 0 ? fmtBytes(preview.previous.quota_bytes) : "不限"} · ↑{forwardRateLabel(preview.previous.rate_up_bytes_per_second)} ↓{forwardRateLabel(preview.previous.rate_down_bytes_per_second)}</span>}
-    </p>
-    {preview.quota && <p className="text-xs text-muted-foreground">本期已用 {fmtBytes(preview.quota.billed)} / {fmtBytes(preview.quota.quota)}（入站 {fmtBytes(preview.quota.inbound)}，出站 {fmtBytes(preview.quota.outbound)}）{preview.quota.next_reset ? ` · ${trafficPeriodDate(preview.quota.next_reset)} 重置` : ""}</p>}
-    {preview.blocks_now && <p role="alert" className="text-destructive">本期用量已达到此配额，保存后转发会立即被阻断。</p>}
-    {preview.resumes_now && <p role="status" className="text-emerald-700 dark:text-emerald-300">此转发当前因配额被阻断，保存后恢复。</p>}
-    {!!preview.consequences?.length && <details open={preview.blocks_now || (rated && !preview.previous)}>
-      <summary className="cursor-pointer text-xs font-medium">保存前须知（{preview.consequences.length}）</summary>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{preview.consequences.map(c => <li key={c}>{c}</li>)}</ul>
-    </details>}
-  </div>;
+  const l = preview.limits, was = preview.previous;
+  const rate = (up: number, down: number) => up > 0 || down > 0 ? `上行 ${forwardRateLabel(up)} · 下行 ${forwardRateLabel(down)}` : "不限";
+  const quota = (bytes: number, billing: string) => bytes > 0 ? `${fmtBytes(bytes)}（${billingLabel(billing)}）` : "不限";
+  const quotaWas = was && (was.quota_bytes !== l.quota_bytes || was.quota_billing !== l.quota_billing);
+  const rateWas = was && (was.rate_up_bytes_per_second !== l.rate_up_bytes_per_second || was.rate_down_bytes_per_second !== l.rate_down_bytes_per_second);
+  return <>
+    <ReviewRow label="配额">
+      {quota(l.quota_bytes, l.quota_billing)}
+      {quotaWas && <span className="ml-2 text-xs text-muted-foreground">原为 {quota(was.quota_bytes, was.quota_billing)}</span>}
+      {preview.quota && <p className="text-xs text-muted-foreground">本期已用 {fmtBytes(preview.quota.billed)}{preview.quota.next_reset ? ` · ${trafficPeriodDate(preview.quota.next_reset)} 重置` : ""}</p>}
+      {preview.blocks_now && <p role="alert" className="text-destructive">本期用量已超过这个配额，保存后转发会立即被阻断。</p>}
+      {preview.resumes_now && <p role="status" className="text-emerald-700 dark:text-emerald-300">转发现在因配额被阻断，保存后恢复。</p>}
+    </ReviewRow>
+    <ReviewRow label="限速">
+      {rate(l.rate_up_bytes_per_second, l.rate_down_bytes_per_second)}
+      {rateWas && <span className="ml-2 text-xs text-muted-foreground">原为 {rate(was.rate_up_bytes_per_second, was.rate_down_bytes_per_second)}</span>}
+      {!!preview.consequences?.length && <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer">配额和限速是怎么执行的</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-4">{preview.consequences.map(c => <li key={c}>{c}</li>)}</ul>
+      </details>}
+    </ReviewRow>
+  </>;
 }
