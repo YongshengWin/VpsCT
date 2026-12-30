@@ -71,6 +71,8 @@ done
   package="$fixture/package"
   mkdir -p "$package" "$INSTALL_DIR/data"
   printf 'CTLVPS_DATA_DIR=%s\n' "$INSTALL_DIR/data" > "$ENV_FILE"
+  # The stub is literal script text; nothing here should expand.
+  # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ "$1" = schema-version ] && [ $# = 1 ] && echo 40\n' > "$package/ctlvpsd"
   chmod 0755 "$package/ctlvpsd"
   installed_schema=40
