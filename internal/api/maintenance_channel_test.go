@@ -140,3 +140,30 @@ func TestControllerMaintenanceReportsDevelopmentBuild(t *testing.T) {
 		}
 	}
 }
+
+// The channel is enforced by the server, not only by what the panel offers.
+func TestControllerUpdateToPrereleaseNeedsTheChannel(t *testing.T) {
+	c := newTestAPI(t)
+	fake := &fakeMaintenance{}
+	c.api.Deps.Maintenance = fake
+	c.do("POST", "/api/v1/auth/setup", map[string]any{"setup_token": testSetupToken, "username": "admin", "password": "password123"}, 200)
+	const path = "/api/v1/system/maintenance"
+	update := func(version string) maintenanceInput {
+		return maintenanceInput{Request: maintenance.Request{ID: maintenance.NewID(), Role: "controller", Action: "update", Version: version}, Password: "password123"}
+	}
+	refused := maintenanceHTTP(t, c, path, update("v0.2.1-pre.1"), c.srv.URL, "", 409)
+	if detail, _ := refused["error"].(map[string]any); detail["code"] != "prerelease_channel_disabled" || fake.calls != 0 {
+		t.Fatalf("prerelease update not refused before the executor: %v calls=%d", refused, fake.calls)
+	}
+	maintenanceHTTP(t, c, path, update("v0.2.0"), c.srv.URL, "", 202)
+	if fake.calls != 1 {
+		t.Fatalf("stable update did not reach the executor: %d", fake.calls)
+	}
+	if err := c.api.Store.SetSetting(context.Background(), domain.SettingMaintenancePrerelease, "1"); err != nil {
+		t.Fatal(err)
+	}
+	maintenanceHTTP(t, c, path, update("v0.2.1-pre.1"), c.srv.URL, "", 202)
+	if fake.calls != 2 {
+		t.Fatalf("enabled channel still refused the prerelease: %d", fake.calls)
+	}
+}

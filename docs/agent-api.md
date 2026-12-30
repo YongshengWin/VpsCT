@@ -261,6 +261,8 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 
 用 `PUT /api/v1/settings` 提交，需管理员和 `write` scope；`read` key 和成员返回 403，其他取值返回 400。取值实际变化时写入 `maintenance.prerelease_channel` 审计（`detail.enabled`），审计无法写入时返回 `503 audit_unavailable` 且不更改通道。开启后 `latest` 仅在存在比最新正式版更新的预发布版时返回它并带 `prerelease=true`，否则仍返回正式版。通道由已保存的设置决定，请求参数不能选择；它只影响查询结果，安装仍要单独提交维护任务。
 
+通道关闭时，向预发布版本发起控制端升级（`POST /api/v1/system/maintenance`，`action=update` 且 `version` 为预发布标签）返回 409 `prerelease_channel_disabled`，任务不会创建；改用正式版本，或由管理员先开启通道。
+
 ### 1.6.5 agent 能力依赖
 
 `GET /api/v1/servers/{id}/maintenance` 返回 `required_capabilities`，列出这台服务器当前配置依赖的 agent 能力，始终是数组：
@@ -292,7 +294,7 @@ Trojan 使用同形的 `trojan` 对象。gRPC 改用 `{"transport":"grpc","secur
 | 字段 | 说明 |
 |---|---|
 | `state` | `reachable`、`degraded`、`unreachable`、`unsupported` 或 `unknown` |
-| `reason` | 机器可读原因。失败：`refused`、`timeout`、`unreachable`、`bind`、`error`；恢复中：`recovering`；不支持：`udp_only`、`tunnel_egress`、`budget`、`platform`、`wireguard_udp`；未知：`agent_upgrade_required`、`agent_offline`、`pending`、`stale`、`not_applied`、`disabled`、`retired` |
+| `reason` | 机器可读原因。失败：`refused`、`timeout`、`unreachable`、`bind`、`error`；恢复中：`recovering`；不支持：`udp_only`、`tunnel_egress`、`budget`、`platform`、`wireguard_udp`；未知：`agent_upgrade_required`、`agent_offline`、`pending`、`stale`、`not_applied`、`disabled`、`retired`、`quota_blocked`（配额用尽被阻断，agent 不探测；此时不返回阻断前的结果，立即探测返回 409） |
 | `message` | 给人看的中文说明 |
 | `method` | 固定为 `tcp_connect` |
 | `latency_ms` | 最近一次成功握手的耗时，仅在最近一次探测成功时出现 |

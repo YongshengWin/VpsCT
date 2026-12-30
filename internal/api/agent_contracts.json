@@ -1756,7 +1756,7 @@
   },
   "agentMaintenanceNeedsRetry": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:494"
+    "source": "internal/api/maintenance.go:500"
   },
   "agentNATConfigSchema": {
     "query_parameters": [],
@@ -1973,7 +1973,7 @@
   },
   "cancelObsoleteAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:447"
+    "source": "internal/api/maintenance.go:453"
   },
   "changeNodePort": {
     "request_body": {
@@ -2052,7 +2052,7 @@
   },
   "checkForwardQuotas": {
     "query_parameters": [],
-    "source": "internal/api/forward_quota.go:30"
+    "source": "internal/api/forward_quota.go:32"
   },
   "checkIPv6Deployment": {
     "query_parameters": [],
@@ -2084,7 +2084,7 @@
   },
   "claimMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:291"
+    "source": "internal/api/maintenance.go:297"
   },
   "clearSharePersonalTemplate": {
     "query_parameters": [],
@@ -5067,7 +5067,7 @@
   },
   "jobBearer": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:279"
+    "source": "internal/api/maintenance.go:285"
   },
   "latestController": {
     "query_parameters": [],
@@ -5355,7 +5355,7 @@
   },
   "maintenanceTarget": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:433"
+    "source": "internal/api/maintenance.go:439"
   },
   "materializeIngress": {
     "query_parameters": [],
@@ -5405,9 +5405,13 @@
     "query_parameters": [],
     "source": "internal/api/ratelimit.go:21"
   },
+  "newlyExhausted": {
+    "query_parameters": [],
+    "source": "internal/api/forward_quota.go:79"
+  },
   "nextAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:350"
+    "source": "internal/api/maintenance.go:356"
   },
   "nodePortCandidate": {
     "query_parameters": [],
@@ -5451,6 +5455,10 @@
   "normalizeChainFront": {
     "query_parameters": [],
     "source": "internal/api/nodes.go:249"
+  },
+  "notifyForwardQuota": {
+    "query_parameters": [],
+    "source": "internal/api/forward_quota.go:97"
   },
   "officialAgentCommand": {
     "query_parameters": [],
@@ -7455,7 +7463,7 @@
   },
   "queueAutomaticAgentUpdate": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:376"
+    "source": "internal/api/maintenance.go:382"
   },
   "randomID": {
     "query_parameters": [],
@@ -7645,7 +7653,7 @@
   },
   "reconcileAgentMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:462"
+    "source": "internal/api/maintenance.go:468"
   },
   "redact": {
     "query_parameters": [],
@@ -7822,11 +7830,11 @@
         }
       },
       "type": "object",
-      "x-decode-source": "internal/api/maintenance.go:330",
+      "x-decode-source": "internal/api/maintenance.go:336",
       "x-source": "internal/maintenance/types.go:71"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:323"
+    "source": "internal/api/maintenance.go:329"
   },
   "requestForwardProbe": {
     "request_body": {
@@ -7850,7 +7858,7 @@
   },
   "requireNoMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:480"
+    "source": "internal/api/maintenance.go:486"
   },
   "requireSystemTemplateForDelegatedManager": {
     "query_parameters": [],
@@ -7858,7 +7866,7 @@
   },
   "requiredCapabilities": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:181"
+    "source": "internal/api/maintenance.go:187"
   },
   "resetAgentToken": {
     "query_parameters": [],
@@ -8594,7 +8602,7 @@
   },
   "serverMaintenance": {
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:142"
+    "source": "internal/api/maintenance.go:148"
   },
   "serverNAT": {
     "query_parameters": [],
@@ -8989,7 +8997,7 @@
       "x-source": "internal/api/maintenance.go:22"
     },
     "query_parameters": [],
-    "source": "internal/api/maintenance.go:204"
+    "source": "internal/api/maintenance.go:210"
   },
   "startControllerMaintenance": {
     "request_body": {

@@ -127,6 +127,12 @@ func (a *API) startControllerMaintenance(w http.ResponseWriter, r *http.Request)
 	if in.Action == "uninstall" && in.Confirm != "VpsCT" {
 		return httpx.BadRequest("请输入 VpsCT 确认卸载控制端")
 	}
+	// The channel setting is the only way to opt in to a prerelease. Without
+	// this check the panel would hide prereleases while the endpoint still
+	// installed one for any caller that named its tag.
+	if in.Action == "update" && maintenance.BuildKind(in.Version) == maintenance.BuildPrerelease && !a.prereleaseChannel(r.Context()) {
+		return httpx.E(409, "prerelease_channel_disabled", "目标版本 "+in.Version+" 是预发布版本，而「接收预发布版本」未开启。请先在设置中开启该通道，或选择正式版本")
+	}
 	if err := a.audit(r, "maintenance.request."+in.Action, "controller", in.Request); err != nil {
 		return httpx.E(503, "audit_unavailable", "无法持久化安全审计，未启动任务")
 	}

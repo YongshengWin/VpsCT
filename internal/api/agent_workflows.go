@@ -171,7 +171,7 @@ func agentWorkflows(operations []agentOperation) []agentWorkflow {
 		}, Completion: "对应任务 succeeded；Docker 部署使用宿主机 Compose 流程，不调用原生维护执行器。build=development 时不比较版本先后，直接把 latest 返回的版本作为目标安装正式版。", Recovery: "同一任务编号查询结果；升级失败核对备份和回滚状态，不能将 202 当成功。任务 failed 且 stage=schema_preflight 表示目标支持的数据库结构版本低于现有数据库，服务未停止、未改动：改装结构版本不低于 schema_version 的版本，或由主机管理员按 docs/operations.md 第 6.3 节恢复测试前备份后再安装；相同目标重试不会成功。"},
 		{ID: "maintenance_prerelease_channel", Title: "开启或关闭预发布更新通道", Steps: []agentWorkflowStep{
 			step("读取当前通道 prerelease_channel 与构建类型", "GET", "/api/v1/system/maintenance"), step("仅在管理员明确要求时提交 maintenance.prerelease_channel 为 \"1\"（接收预发布版本）或 \"0\"（仅正式版）", "PUT", "/api/v1/settings"), step("核对通道已变化", "GET", "/api/v1/system/maintenance"), step("查询该通道下的发行目标", "GET", "/api/v1/system/maintenance/latest"),
-		}, Completion: "GET /api/v1/system/maintenance 的 prerelease_channel 与提交值一致。默认关闭；开启后 latest 仅在存在比最新正式版更新的预发布版时返回它（prerelease=true），否则仍返回正式版。通道只影响查询结果，安装仍需单独提交带二次认证的维护任务，下载仓库、标签格式和发行包校验不变。", Recovery: "PUT 可用相同值重放，只有实际变化才写入 maintenance.prerelease_channel 审计。400 表示取值不是 \"0\" 或 \"1\"；503 audit_unavailable 表示审计未写入且通道未更改。不要为了让升级通过而自行开启，测试机用完后改回 \"0\"。"},
+		}, Completion: "GET /api/v1/system/maintenance 的 prerelease_channel 与提交值一致。默认关闭；开启后 latest 仅在存在比最新正式版更新的预发布版时返回它（prerelease=true），否则仍返回正式版。通道同时约束查询结果和升级请求：关闭时向预发布版本发起升级返回 409 prerelease_channel_disabled。安装仍需单独提交带二次认证的维护任务，下载仓库、标签格式和发行包校验不变。", Recovery: "PUT 可用相同值重放，只有实际变化才写入 maintenance.prerelease_channel 审计。400 表示取值不是 \"0\" 或 \"1\"；503 audit_unavailable 表示审计未写入且通道未更改。不要为了让升级通过而自行开启，测试机用完后改回 \"0\"。"},
 	}
 	// Keep the original workflow ID discoverable for existing clients.
 	for _, flow := range items {

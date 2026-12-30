@@ -171,6 +171,8 @@ VLESS 普通 TLS 的 TCP、WS、gRPC 及 Trojan WS/gRPC 先检查 `tls_transport
 
 预发布通道默认关闭。只有管理员明确要求时，才用 `PUT /api/v1/settings` 提交 `{"maintenance.prerelease_channel":"1"}`（关闭为 `"0"`，其他值返回 400）；需管理员和 `write` scope，变化会写入 `maintenance.prerelease_channel` 审计。开启后 `GET /api/v1/system/maintenance/latest` 仅在存在比最新正式版更新的预发布版时返回它，并带 `prerelease=true`；通道不能通过请求参数选择，也不改变下载仓库、标签格式、发行包校验和二次认证。
 
+通道关闭时，向预发布版本发起控制端升级（`POST /api/v1/system/maintenance`，`action=update` 且 `version` 为预发布标签）返回 409 `prerelease_channel_disabled`，任务不会创建；改用正式版本，或由管理员先开启通道。
+
 ## 1.6 设置与动态字段
 
 `PUT /api/v1/settings` 是合并更新，只提交本次要修改的允许键；可写键及范围查看部署版本的接口合约。不要把 `GET /api/v1/settings` 整份回传，其中可能包含内部键、不可写键和密钥掩码。在线 GeoIP 默认关闭，启用需用户明确请求。
